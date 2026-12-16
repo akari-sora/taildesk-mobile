@@ -1,0 +1,28 @@
+[workspace]
+members = [
+    "crates/tr-proto",
+    "crates/tr-input",
+    "crates/tr-rtc",
+    "crates/tr-ffi",
+    "tools/desktop-smoke",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89.0"
+
+[workspace.dependencies]
+str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+mio = { version = "1.0", features = ["net", "os-poll"] }
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "unwind"      # 必須保留 unwind，讓 tr-ffi 的 catch_unwind 攔截錯誤不殺死 App
+strip = "debuginfo"   # 保留基礎符號表供真機 Crash 堆疊定位

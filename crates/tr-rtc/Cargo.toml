@@ -1,0 +1,14 @@
+[package]
+name = "tr-rtc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tr-proto = { path = "../tr-proto" }
+tr-input = { path = "../tr-input" }
+str0m.workspace = true
+mio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "desktop-smoke"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tr-proto = { path = "../../crates/tr-proto" }
+tr-rtc = { path = "../../crates/tr-rtc" }
+ureq = { version = "2.10", features = ["json"] }
+serde_json.workspace = true
