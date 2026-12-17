@@ -328,6 +328,10 @@ class SessionController(
         }
         // 啟動之前送進去的輸入和關鍵幀要求，原生那邊會安靜地略過
         liveHandle = handle
+        // 上面讀模式和這裡賦值之間使用者可能切換了模式：那時 liveHandle 還是舊的，
+        // 切換只存進欄位、沒下發到這個 handle。賦值後重讀一次最新選擇套上；
+        // 之後的切換會直接打到 liveHandle，不會再漏。原生那邊啟動前會先存著。
+        textInputMode?.let { mode -> handle.use { NativeBridge.setTextInputMode(it, mode.nativeValue) } }
         postMain { view.bindSession(handle) }
 
         val (remoteId, answerSdp) = api.sendOffer(

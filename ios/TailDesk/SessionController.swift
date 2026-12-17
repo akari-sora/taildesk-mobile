@@ -593,6 +593,12 @@ final class SessionController: RemoteInputSink {
                 self?.handleCoreEvent(stream: stream, kind: kind, detail: detail)
             }
         }
+        // sendOffer 等待期間使用者可能切換了文字模式：那時 native 還是 nil，
+        // 切換只存進設定、沒下發到這個 session。啟動前重讀一次最新選擇套上，
+        // 之後 native 已賦值，切換會直接下發，不會再漏。
+        if let mode = AppSettings.shared.textInputMode {
+            session.setTextInputMode(mode)
+        }
         native = session
         activeStream = stream
         remoteSessionId = answer.sessionId
