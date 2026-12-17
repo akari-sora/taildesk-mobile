@@ -527,6 +527,172 @@ enum TrackpadCursor {
     }
 }
 
+/// 手勢的門檻和時間，數值跟 Android（RemoteSessionView.kt）一致：單位是點（≈ dp），時間是秒。
+/// 輕點看距按下點的總位移有沒有超過 `touchSlop`，手指微抖不會擋住長按。
+enum GestureTiming {
+    /// 系統觸控門檻的近似值（Android scaledTouchSlop 約 8 dp）
+    static let touchSlop: CGFloat = 8
+    /// 單指按住這麼久就按下左鍵（計時器到就按，不等移動事件）
+    static let longPress: TimeInterval = 0.35
+    /// 輕點放開後這麼久內再按下，算雙擊（第二下移動就是拖曳）；雙指雙擊重置縮放也用這個窗
+    static let doubleTapWindow: TimeInterval = 0.30
+    /// 雙指／三指輕點的時間上限：按住超過就不算輕點（不送右鍵／中鍵）
+    static let multiTapMaxDuration: TimeInterval = 0.40
+
+    /// 這一次按下是不是緊接在上一次輕點之後（窗內、位置接近），移動就進拖曳
+    static func isDoubleTapCandidate(elapsed: TimeInterval, distance: CGFloat) -> Bool {
+        elapsed > 0 && elapsed <= doubleTapWindow && distance <= touchSlop * 2
+    }
+
+    /// 雙指／三指放開時還算不算輕點
+    static func isMultiTap(duration: TimeInterval) -> Bool {
+        duration >= 0 && duration <= multiTapMaxDuration
+    }
+
+    /// 放大時連續兩次雙指輕點：第二次是不是在窗內（重置縮放，不送右鍵）
+    static func isSecondMultiTap(elapsedSinceLast: TimeInterval) -> Bool {
+        elapsedSinceLast > 0 && elapsedSinceLast <= doubleTapWindow
+    }
+}
+
+/// 雙指這次觸控鎖定的模式。指距變化和中心位移哪個先超過門檻就鎖定哪個，
+/// 這次觸控不再切換，免得縮放時誤捲動、捲動時誤縮放。
+enum TwoFingerMode: Equatable {
+    case undecided
+    case scroll
+    case pinch
+
+    /// 還沒鎖定時看目前的累積量決定；已經鎖定的由呼叫端自己留著，不再呼叫這個。
+    /// 慢速 pinch 時中心也會慢慢漂過捲動門檻，所以兩個都超過時比「超過門檻的倍數」，
+    /// 指距贏了就鎖 pinch，不會被先漂過線的中心誤鎖成捲動。
+    static func decide(spanDelta: CGFloat, centerDelta: CGFloat) -> TwoFingerMode {
+        let slop = GestureTiming.touchSlop
+        let spanThreshold = slop * 1.5
+        if spanDelta > spanThreshold && spanDelta / spanThreshold >= centerDelta / slop {
+            return .pinch
+        }
+        if centerDelta > slop {
+            return .scroll
+        }
+        return .undecided
+    }
+}
+
+/// 畫面縮放和平移。`scale` 是 1 到 4 倍；`pan` 是放大後畫面中心相對
+/// 「沒縮放時的畫面矩形」（等比例置中那一塊）中心的偏移，單位是點。
+/// 所有計算都以沒縮放的畫面矩形為基準，呼叫端把算出的矩形套到影像圖層上。
+struct ZoomPan: Equatable {
+    var scale: CGFloat = 1
+    var pan: CGPoint = .zero
+
+    static let minScale: CGFloat = 1
+    static let maxScale: CGFloat = 4
+    /// 倍率低於這個就吸附回 1 並置中歸位
+    static let snapScale: CGFloat = 1.05
+    /// 放大跟隨游標的邊距下限（點）；實際邊距取這個與可視寬高 12% 的較大者
+    static let followMargin: CGFloat = 56
+    static let followMarginFraction: CGFloat = 0.12
+
+    var isZoomed: Bool { scale > Self.minScale }
+
+    /// 夾住倍率和平移：倍率接近 1 吸附歸位；放大後畫面要蓋住原本的畫面矩形，
+    /// 不可拖出露出大片黑邊。View 尺寸變（旋轉）時用新的矩形再夾一次，倍率保留。
+    func clamped(baseRect: CGRect) -> ZoomPan {
+        guard scale.isFinite else { return ZoomPan() }
+        if scale < Self.snapScale {
+            return ZoomPan()
+        }
+        let clampedScale = min(Self.maxScale, max(Self.minScale, scale))
+        // 還不知道畫面矩形（View 還沒排版）時先留著倍率和平移，不要清掉縮放
+        guard baseRect.width > 0, baseRect.height > 0 else {
+            return ZoomPan(scale: clampedScale, pan: pan)
+        }
+        let maxPanX = max(0, (baseRect.width * clampedScale - baseRect.width) / 2)
+        let maxPanY = max(0, (baseRect.height * clampedScale - baseRect.height) / 2)
+        return ZoomPan(
+            scale: clampedScale,
+            pan: CGPoint(
+                x: min(maxPanX, max(-maxPanX, pan.x.isFinite ? pan.x : 0)),
+                y: min(maxPanY, max(-maxPanY, pan.y.isFinite ? pan.y : 0))
+            )
+        )
+    }
+
+    /// 放大後畫面在 View 裡佔的矩形（可以超出 View 邊界，靠裁切處理）
+    func zoomedRect(baseRect: CGRect) -> CGRect {
+        let width = baseRect.width * scale
+        let height = baseRect.height * scale
+        return CGRect(
+            x: baseRect.midX + pan.x - width / 2,
+            y: baseRect.midY + pan.y - height / 2,
+            width: width,
+            height: height
+        )
+    }
+
+    /// 雙指捏合的一個取樣：倍率乘上指距比，以雙指中心為錨點——
+    /// 上一個中心下的畫面內容，縮放後要落在新的中心下，中心移動同時就是平移。
+    func pinched(
+        spanRatio: CGFloat,
+        fromCenter: CGPoint,
+        toCenter: CGPoint,
+        baseRect: CGRect
+    ) -> ZoomPan {
+        guard spanRatio.isFinite, spanRatio > 0, baseRect.width > 0, baseRect.height > 0 else {
+            return clamped(baseRect: baseRect)
+        }
+        let current = zoomedRect(baseRect: baseRect)
+        guard current.width > 0, current.height > 0 else {
+            return clamped(baseRect: baseRect)
+        }
+        // 錨點在畫面裡的比例位置，縮放前後不變
+        let fx = (fromCenter.x - current.minX) / current.width
+        let fy = (fromCenter.y - current.minY) / current.height
+        let newScale = min(Self.maxScale, max(Self.minScale, scale * spanRatio))
+        let newWidth = baseRect.width * newScale
+        let newHeight = baseRect.height * newScale
+        let next = ZoomPan(
+            scale: newScale,
+            pan: CGPoint(
+                x: toCenter.x - fx * newWidth + newWidth / 2 - baseRect.midX,
+                y: toCenter.y - fy * newHeight + newHeight / 2 - baseRect.midY
+            )
+        )
+        return next.clamped(baseRect: baseRect)
+    }
+
+    /// 放大時畫面跟著游標走（AnyDesk 式邊緣跟隨）：游標越過可視區邊緣的邊距才平移，
+    /// 平移量剛好把游標補回邊距線上，不置中；游標還在邊距內就完全不動——
+    /// 手動 pinch 平移到別處後，移游標不會把畫面搶回來。平移一樣走 clamp，
+    /// 游標在畫面角落時 pan 到上限、游標貼邊即可。
+    func following(cursor: CGPoint, baseRect: CGRect) -> ZoomPan {
+        guard isZoomed, baseRect.width > 0, baseRect.height > 0 else { return self }
+        let marginX = min(
+            max(Self.followMargin, baseRect.width * Self.followMarginFraction),
+            baseRect.width / 2
+        )
+        let marginY = min(
+            max(Self.followMargin, baseRect.height * Self.followMarginFraction),
+            baseRect.height / 2
+        )
+        let point = TrackpadCursor.position(of: cursor, in: zoomedRect(baseRect: baseRect))
+        var shift = CGPoint.zero
+        if point.x < baseRect.minX + marginX {
+            shift.x = baseRect.minX + marginX - point.x
+        } else if point.x > baseRect.maxX - marginX {
+            shift.x = baseRect.maxX - marginX - point.x
+        }
+        if point.y < baseRect.minY + marginY {
+            shift.y = baseRect.minY + marginY - point.y
+        } else if point.y > baseRect.maxY - marginY {
+            shift.y = baseRect.maxY - marginY - point.y
+        }
+        if shift == .zero { return self }
+        return ZoomPan(scale: scale, pan: CGPoint(x: pan.x + shift.x, y: pan.y + shift.y))
+            .clamped(baseRect: baseRect)
+    }
+}
+
 /// 黏滯修飾鍵（Ctrl、Alt、Shift、Meta）：點一下就按住，下一個一般按鍵或送出文字之後自動放開；
 /// 再點一次也會放開。這裡只算「要送哪些按鍵事件」，不碰畫面也不碰網路。
 struct StickyModifiers: Equatable {

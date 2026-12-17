@@ -506,4 +506,192 @@ final class SessionDecisionsTests: XCTestCase {
         XCTAssertEqual(TrackpadCursor.advance(start, dx: 8, dy: 0, pictureSize: size, speed: 0), standard)
         XCTAssertEqual(TrackpadCursor.advance(start, dx: 8, dy: 0, pictureSize: size, speed: .nan), standard)
     }
+
+    // MARK: 手勢門檻（跟 Android 同一組數值）
+
+    func testDoubleTapCandidateWindowAndDistance() {
+        XCTAssertTrue(GestureTiming.isDoubleTapCandidate(elapsed: 0.2, distance: 4))
+        XCTAssertTrue(GestureTiming.isDoubleTapCandidate(elapsed: 0.30, distance: 16))
+        XCTAssertFalse(GestureTiming.isDoubleTapCandidate(elapsed: 0.31, distance: 4))
+        XCTAssertFalse(GestureTiming.isDoubleTapCandidate(elapsed: 0.2, distance: 17))
+        XCTAssertFalse(GestureTiming.isDoubleTapCandidate(elapsed: 0, distance: 0))
+    }
+
+    func testMultiTapDurationLimit() {
+        XCTAssertTrue(GestureTiming.isMultiTap(duration: 0.1))
+        XCTAssertTrue(GestureTiming.isMultiTap(duration: 0.40))
+        XCTAssertFalse(GestureTiming.isMultiTap(duration: 0.41))
+        XCTAssertFalse(GestureTiming.isMultiTap(duration: -0.1))
+    }
+
+    func testSecondMultiTapWindow() {
+        XCTAssertTrue(GestureTiming.isSecondMultiTap(elapsedSinceLast: 0.25))
+        XCTAssertFalse(GestureTiming.isSecondMultiTap(elapsedSinceLast: 0.35))
+        XCTAssertFalse(GestureTiming.isSecondMultiTap(elapsedSinceLast: 0))
+    }
+
+    // MARK: 雙指模式判別
+
+    func testTwoFingerUndecidedUnderThresholds() {
+        XCTAssertEqual(TwoFingerMode.decide(spanDelta: 0, centerDelta: 0), .undecided)
+        XCTAssertEqual(TwoFingerMode.decide(spanDelta: 10, centerDelta: 6), .undecided)
+    }
+
+    func testTwoFingerScrollWhenCenterMovesFirst() {
+        XCTAssertEqual(TwoFingerMode.decide(spanDelta: 2, centerDelta: 20), .scroll)
+    }
+
+    func testTwoFingerPinchWhenSpanChangesFirst() {
+        XCTAssertEqual(TwoFingerMode.decide(spanDelta: 30, centerDelta: 2), .pinch)
+    }
+
+    func testTwoFingerSlowPinchNotLockedToScroll() {
+        // 中心漂了 10 點（已過捲動門檻 8），但指距變了 20 點（過門檻 12 的倍數更大）：
+        // 慢速 pinch 不能被誤鎖成捲動
+        XCTAssertEqual(TwoFingerMode.decide(spanDelta: 20, centerDelta: 10), .pinch)
+        // 反過來：中心漂移的倍數明顯大於指距，就是捲動
+        XCTAssertEqual(TwoFingerMode.decide(spanDelta: 13, centerDelta: 20), .scroll)
+    }
+
+    // MARK: 縮放和平移
+
+    private var gestureBaseRect: CGRect { CGRect(x: 0, y: 100, width: 400, height: 200) }
+
+    func testZoomSnapBackToOne() {
+        let snapped = ZoomPan(scale: 1.04, pan: CGPoint(x: 30, y: 10)).clamped(baseRect: gestureBaseRect)
+        XCTAssertEqual(snapped, ZoomPan())
+        let kept = ZoomPan(scale: 1.05, pan: .zero).clamped(baseRect: gestureBaseRect)
+        XCTAssertEqual(kept.scale, 1.05, accuracy: 0.0001)
+    }
+
+    func testZoomScaleClampedToMax() {
+        let clamped = ZoomPan(scale: 9, pan: .zero).clamped(baseRect: gestureBaseRect)
+        XCTAssertEqual(clamped.scale, 4, accuracy: 0.0001)
+    }
+
+    func testZoomPanClampedSoPictureCoversBaseRect() {
+        // 2 倍時畫面 800x400，中心最多偏 (200, 100)，再多就露出黑邊
+        let clamped = ZoomPan(scale: 2, pan: CGPoint(x: 999, y: -999)).clamped(baseRect: gestureBaseRect)
+        XCTAssertEqual(clamped.pan.x, 200, accuracy: 0.0001)
+        XCTAssertEqual(clamped.pan.y, -100, accuracy: 0.0001)
+        let rect = clamped.zoomedRect(baseRect: gestureBaseRect)
+        XCTAssertLessThanOrEqual(rect.minX, gestureBaseRect.minX)
+        XCTAssertGreaterThanOrEqual(rect.maxX, gestureBaseRect.maxX)
+        XCTAssertLessThanOrEqual(rect.minY, gestureBaseRect.minY)
+        XCTAssertGreaterThanOrEqual(rect.maxY, gestureBaseRect.maxY)
+    }
+
+    func testPinchKeepsAnchorContentUnderFingers() {
+        // 在畫面中心捏合放大 2 倍：中心下的內容（比例 0.5, 0.5）還在中心
+        let center = CGPoint(x: 200, y: 200)
+        let zoomed = ZoomPan().pinched(
+            spanRatio: 2, fromCenter: center, toCenter: center, baseRect: gestureBaseRect
+        )
+        XCTAssertEqual(zoomed.scale, 2, accuracy: 0.0001)
+        XCTAssertEqual(zoomed.pan.x, 0, accuracy: 0.0001)
+        XCTAssertEqual(zoomed.pan.y, 0, accuracy: 0.0001)
+        let rect = zoomed.zoomedRect(baseRect: gestureBaseRect)
+        XCTAssertEqual(rect, CGRect(x: -200, y: 0, width: 800, height: 400))
+    }
+
+    func testPinchOffCenterAnchorAndCenterMovePans() {
+        // 錨點在畫面左四分之一處放大，錨點下的內容要留在錨點下
+        let anchor = CGPoint(x: 100, y: 200)
+        let zoomed = ZoomPan().pinched(
+            spanRatio: 2, fromCenter: anchor, toCenter: anchor, baseRect: gestureBaseRect
+        )
+        let rect = zoomed.zoomedRect(baseRect: gestureBaseRect)
+        XCTAssertEqual(rect.minX + 0.25 * rect.width, anchor.x, accuracy: 0.0001)
+        // 中心同時往右移 40 點，畫面跟著平移 40 點
+        let moved = ZoomPan().pinched(
+            spanRatio: 2,
+            fromCenter: anchor,
+            toCenter: CGPoint(x: anchor.x + 40, y: anchor.y),
+            baseRect: gestureBaseRect
+        )
+        XCTAssertEqual(moved.pan.x, zoomed.pan.x + 40, accuracy: 0.0001)
+    }
+
+    func testPinchOutPastOneSnapsAndResetsPan() {
+        let start = ZoomPan(scale: 1.2, pan: CGPoint(x: 20, y: 0))
+        let center = CGPoint(x: 200, y: 200)
+        let zoomed = start.pinched(
+            spanRatio: 0.5, fromCenter: center, toCenter: center, baseRect: gestureBaseRect
+        )
+        XCTAssertEqual(zoomed, ZoomPan())
+    }
+
+    func testPinchRejectsBadSpanRatio() {
+        let start = ZoomPan(scale: 2, pan: CGPoint(x: 10, y: 0))
+        let center = CGPoint(x: 200, y: 200)
+        for ratio: CGFloat in [0, -1, .nan, .infinity] {
+            let result = start.pinched(
+                spanRatio: ratio, fromCenter: center, toCenter: center, baseRect: gestureBaseRect
+            )
+            XCTAssertEqual(result.scale, 2, accuracy: 0.0001)
+        }
+    }
+
+    // MARK: 放大時游標邊緣跟隨
+
+    func testFollowDoesNothingWhenNotZoomed() {
+        let state = ZoomPan()
+        XCTAssertEqual(state.following(cursor: CGPoint(x: 1, y: 1), baseRect: gestureBaseRect), state)
+    }
+
+    func testFollowDoesNothingInsideMargin() {
+        // 2 倍置中，游標在畫面正中間：邊距內不搶畫面，手動平移的位置不會被拉回來
+        let state = ZoomPan(scale: 2, pan: CGPoint(x: 50, y: 0))
+        XCTAssertEqual(
+            state.following(cursor: CGPoint(x: 0.5, y: 0.5), baseRect: gestureBaseRect),
+            state
+        )
+    }
+
+    func testFollowShiftsJustBackToMarginLine() {
+        // 可視寬 400，邊距取 max(56, 48) = 56；2 倍置中時游標 x=0.9 在
+        // -200 + 0.9*800 = 520，超出右邊距線 400-56=344，畫面左移 176 補回邊距線
+        let state = ZoomPan(scale: 2, pan: .zero)
+        let followed = state.following(cursor: CGPoint(x: 0.9, y: 0.5), baseRect: gestureBaseRect)
+        XCTAssertEqual(followed.pan.x, -176, accuracy: 0.0001)
+        XCTAssertEqual(followed.pan.y, 0, accuracy: 0.0001)
+        let point = TrackpadCursor.position(
+            of: CGPoint(x: 0.9, y: 0.5),
+            in: followed.zoomedRect(baseRect: gestureBaseRect)
+        )
+        XCTAssertEqual(point.x, 344, accuracy: 0.0001)
+    }
+
+    func testFollowMarginUsesFractionOnLargeScreen() {
+        // 可視寬 1000，邊距取 max(56, 120) = 120；游標越過右邊距線時補回 1000-120=880
+        let base = CGRect(x: 0, y: 0, width: 1000, height: 500)
+        let state = ZoomPan(scale: 2, pan: .zero)
+        let followed = state.following(cursor: CGPoint(x: 0.8, y: 0.5), baseRect: base)
+        let point = TrackpadCursor.position(
+            of: CGPoint(x: 0.8, y: 0.5),
+            in: followed.zoomedRect(baseRect: base)
+        )
+        XCTAssertEqual(point.x, 880, accuracy: 0.0001)
+    }
+
+    func testFollowClampsAtPictureCorner() {
+        // 游標在畫面右下角：pan 到上限就停，游標貼邊，不露出黑邊
+        let state = ZoomPan(scale: 2, pan: .zero)
+        let followed = state.following(cursor: CGPoint(x: 1, y: 1), baseRect: gestureBaseRect)
+        XCTAssertEqual(followed.pan.x, -200, accuracy: 0.0001)
+        XCTAssertEqual(followed.pan.y, -100, accuracy: 0.0001)
+        let rect = followed.zoomedRect(baseRect: gestureBaseRect)
+        XCTAssertEqual(rect.maxX, gestureBaseRect.maxX, accuracy: 0.0001)
+        XCTAssertEqual(rect.maxY, gestureBaseRect.maxY, accuracy: 0.0001)
+    }
+
+    func testFollowLeftAndTopEdges() {
+        let state = ZoomPan(scale: 2, pan: .zero)
+        let followed = state.following(cursor: CGPoint(x: 0.1, y: 0.1), baseRect: gestureBaseRect)
+        // x：-200+80=-120，補回左邊距線 56 → pan 右移 176；y：0+40=40，
+        // 上邊距線 100+56=156（高 200，邊距取 max(56,24)=56）→ pan 下移 116，
+        // 但 pan 上限 100，夾住
+        XCTAssertEqual(followed.pan.x, 176, accuracy: 0.0001)
+        XCTAssertEqual(followed.pan.y, 100, accuracy: 0.0001)
+    }
 }
