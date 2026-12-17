@@ -581,7 +581,8 @@ class MainActivity : Activity() {
             cap.setPadding(sidePadding, 0, sidePadding, 0)
         }
         cap.setOnClickListener { view -> onKeyCap(key, view) }
-        if (key.repeatable) installKeyRepeat(cap, key)
+        // 第二列在橫向捲動區裡：按下先不送，確認是輕點或按住才送，滑動找鍵不會誤送
+        if (key.repeatable) installKeyRepeat(cap, key, deferInitial = !weighted)
         val params = if (weighted) {
             LinearLayout.LayoutParams(0, dp(KEYCAP_HEIGHT_DP), 1f)
         } else {
@@ -594,15 +595,21 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 可連發鍵帽的觸控處理：按下就送一次（跟實體鍵盤一樣，不等放開），
-     * 按住超過首延遲後每 50 ms 連發，放開、取消或手指滑出鍵帽就停。
-     * 觸控被這裡吃掉，放開時不會再觸發 click 重複送一次；
-     * click listener 留著給無障礙服務和鍵盤操作用。
-     * 第二列在橫向捲動區裡：開始捲動時父層會攔截觸控、這裡收到取消，連發就停。
+     * 可連發鍵帽的觸控處理：按住超過首延遲後每 50 ms 連發，
+     * 放開、取消或手指滑出鍵帽就停。觸控被這裡吃掉，放開時不會再觸發
+     * click 重複送一次；click listener 留著給無障礙服務和鍵盤操作用。
      * 修飾鍵是黏著切換，不裝這個（[SpecialKeys.Key.repeatable] 為 false）。
+     *
+     * 第一列（固定不捲動）按下就送一次，跟實體鍵盤一樣不等放開。
+     * 第二列在橫向捲動區裡（[deferInitial]）：按下先不送，
+     * 放開時確認是輕點才送一次，按住到首延遲確認是長按才送第一次並開始連發；
+     * 開始捲動時父層攔截觸控、這裡收到取消，什麼都不送，
+     * 滑動找鍵不會誤送方向鍵、也不會把黏著的修飾鍵放掉。
      */
-    private fun installKeyRepeat(cap: TextView, key: SpecialKeys.Key) {
+    private fun installKeyRepeat(cap: TextView, key: SpecialKeys.Key, deferInitial: Boolean) {
         var repeatRunnable: Runnable? = null
+        // 這一次按下已經送出第一次了（或已經取消，不該再補送）
+        var initialSentOrCancelled = false
         fun cancelRepeat() {
             repeatRunnable?.let { cap.removeCallbacks(it) }
             repeatRunnable = null
@@ -617,10 +624,20 @@ class MainActivity : Activity() {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     view.isPressed = true
-                    onKeyCap(key, view)
+                    initialSentOrCancelled = false
+                    if (!deferInitial) {
+                        onKeyCap(key, view)
+                        initialSentOrCancelled = true
+                    }
                     val runnable = object : Runnable {
                         override fun run() {
-                            onKeyCap(key, view, repeat = true)
+                            if (!initialSentOrCancelled) {
+                                // 按住到首延遲，確認是長按：送第一次，之後連發
+                                onKeyCap(key, view)
+                                initialSentOrCancelled = true
+                            } else {
+                                onKeyCap(key, view, repeat = true)
+                            }
                             view.postDelayed(this, SpecialKeys.REPEAT_INTERVAL_MS)
                         }
                     }
@@ -631,10 +648,20 @@ class MainActivity : Activity() {
                     if (event.x < 0f || event.y < 0f ||
                         event.x > view.width || event.y > view.height
                     ) {
+                        // 滑出鍵帽：取消連發，這一次按下也不補送
+                        initialSentOrCancelled = true
                         cancelRepeat()
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cancelRepeat()
+                MotionEvent.ACTION_UP -> {
+                    val wasDeferredTap = deferInitial && !initialSentOrCancelled
+                    cancelRepeat()
+                    if (wasDeferredTap) onKeyCap(key, view)
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    initialSentOrCancelled = true
+                    cancelRepeat()
+                }
             }
             true
         }

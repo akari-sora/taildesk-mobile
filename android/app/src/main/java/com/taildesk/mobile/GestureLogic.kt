@@ -55,11 +55,15 @@ class GestureLogic(
          * 只重畫一次。快速滑動時游標不會走折線，輸入也不會一幀送好幾次。
          * [pictureWidthPx]、[pictureHeightPx] 是當下畫面矩形的大小（已含縮放），
          * 手指距離除以它換成游標的 0 到 1 比例；放大時同樣的手指距離游標走得更細。
+         * [cursorX]、[cursorY] 是移動前游標的比例位置：逐點套用 0 到 1 的夾取再合併，
+         * 一批取樣點裡先撞到邊緣再反向時，結果和逐點送出一致，不會因為合併而卡在邊緣。
          */
         data class MoveSingle(
             val samples: List<Pointer>,
             val pictureWidthPx: Float,
-            val pictureHeightPx: Float
+            val pictureHeightPx: Float,
+            val cursorX: Float,
+            val cursorY: Float
         ) : Event()
 
         /** 雙指以上移動；[pointers] 是全部的手指 */
@@ -330,14 +334,19 @@ class GestureLogic(
             return emptyList()
         }
         val actions = mutableListOf<Action>()
-        var accumulatedX = 0f
-        var accumulatedY = 0f
+        // 逐點夾取的邏輯游標位置；flush 送的是這一段夾取後的淨位移
+        var logicalX = event.cursorX.coerceIn(0f, 1f)
+        var logicalY = event.cursorY.coerceIn(0f, 1f)
+        var segmentStartX = logicalX
+        var segmentStartY = logicalY
         fun flush() {
-            if (accumulatedX != 0f || accumulatedY != 0f) {
-                actions += Action.MoveCursor(accumulatedX, accumulatedY)
-                accumulatedX = 0f
-                accumulatedY = 0f
+            val dx = logicalX - segmentStartX
+            val dy = logicalY - segmentStartY
+            if (dx != 0f || dy != 0f) {
+                actions += Action.MoveCursor(dx, dy)
             }
+            segmentStartX = logicalX
+            segmentStartY = logicalY
         }
         for (sample in event.samples) {
             val dx = sample.x - lastTouchX
@@ -356,8 +365,8 @@ class GestureLogic(
                 }
             }
             val gain = GestureMath.trackpadGain(hypot(dx, dy), pointerGainMultiplier)
-            accumulatedX += dx * gain / event.pictureWidthPx
-            accumulatedY += dy * gain / event.pictureHeightPx
+            logicalX = (logicalX + dx * gain / event.pictureWidthPx).coerceIn(0f, 1f)
+            logicalY = (logicalY + dy * gain / event.pictureHeightPx).coerceIn(0f, 1f)
             lastTouchX = sample.x
             lastTouchY = sample.y
         }

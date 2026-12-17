@@ -27,7 +27,7 @@ class GestureLogicTest {
         x: Float,
         y: Float
     ) = logic.handle(
-        GestureLogic.Event.MoveSingle(listOf(pointer(0, x, y)), 1000f, 1000f)
+        GestureLogic.Event.MoveSingle(listOf(pointer(0, x, y)), 1000f, 1000f, 0.5f, 0.5f)
     )
 
     /** 雙指按下（第一指已在 100,100）：第二指落在 200,100 */
@@ -126,7 +126,7 @@ class GestureLogicTest {
         // 距上次輕點 200px，超過 40dp 門檻（80px）：移動只是移游標
         down(logic, x = 300f, y = 100f, timeMs = 200L)
         val moveActions = logic.handle(
-            GestureLogic.Event.MoveSingle(listOf(pointer(0, 330f, 100f)), 1000f, 1000f)
+            GestureLogic.Event.MoveSingle(listOf(pointer(0, 330f, 100f)), 1000f, 1000f, 0.5f, 0.5f)
         )
         assertFalse(moveActions.contains(GestureLogic.Action.StartDrag))
     }
@@ -431,7 +431,7 @@ class GestureLogicTest {
                     pointer(0, 120f, 100f),
                     pointer(0, 130f, 100f)
                 ),
-                1000f, 1000f
+                1000f, 1000f, 0.5f, 0.5f
             )
         )
         val moves = actions.filterIsInstance<GestureLogic.Action.MoveCursor>()
@@ -516,5 +516,24 @@ class GestureLogicTest {
             )
         )
         assertTrue(upActions.contains(GestureLogic.Action.SnapZoom))
+    }
+
+    @Test
+    fun mergedSamplesClampPerSampleAtEdge() {
+        // Codex P2 回歸測試：游標在右邊緣，一批取樣點先往右撞邊再往左，
+        // 合併後游標要離開邊緣，不能因為左右抵銷而卡住
+        val logic = logic()
+        down(logic, timeMs = 0L)
+        val actions = logic.handle(
+            GestureLogic.Event.MoveSingle(
+                listOf(pointer(0, 130f, 100f), pointer(0, 100f, 100f)),
+                1000f, 1000f, 1f, 0.5f
+            )
+        )
+        val moves = actions.filterIsInstance<GestureLogic.Action.MoveCursor>()
+        assertEquals(1, moves.size)
+        // 往右那步被夾在邊緣，往左那步完整生效
+        assertTrue(moves[0].dxFraction < -0.05f)
+        assertEquals(0.0, moves[0].dyFraction.toDouble(), 0.001)
     }
 }

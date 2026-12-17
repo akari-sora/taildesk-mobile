@@ -724,7 +724,9 @@ class RemoteSessionView @JvmOverloads constructor(
                             GestureLogic.Event.MoveSingle(
                                 samples,
                                 picture.width().toFloat(),
-                                picture.height().toFloat()
+                                picture.height().toFloat(),
+                                cursorX,
+                                cursorY
                             )
                         )
                     )
