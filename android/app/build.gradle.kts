@@ -18,11 +18,39 @@ android {
         versionName = "0.1.2"
     }
 
+    // 發行版簽章：金鑰放在版控外（CI 用 DEBUG_KEYSTORE_BASE64 secret 解到 ~/.android/debug.keystore，
+    // 本機放同一個位置即可）。沒有金鑰檔時退回 debug 簽章，至少還裝得起來；
+    // 但那把金鑰是 Gradle 現生的，每台機器不同，不能覆蓋安裝別人打的包。
+    val stableKeystore = file(
+        System.getenv("TAILDESK_KEYSTORE")
+            ?: "${System.getProperty("user.home")}/.android/debug.keystore"
+    )
+    signingConfigs {
+        create("stable") {
+            if (stableKeystore.exists()) {
+                storeFile = stableKeystore
+                storePassword = System.getenv("TAILDESK_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("TAILDESK_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("TAILDESK_KEY_PASSWORD") ?: "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             // 不做混淆和縮減：原生程式用名稱找 NativeBridge 和 NativeBridge.Listener 的方法，改了名就對不上。
-            // 這裡沒有設定簽章，發行版要自己準備金鑰。
             isMinifyEnabled = false
+            signingConfig = if (stableKeystore.exists()) {
+                signingConfigs.getByName("stable")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+        debug {
+            // debug 版也用同一把固定金鑰，debug／release 之間才能互相覆蓋安裝
+            if (stableKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
         }
     }
 
