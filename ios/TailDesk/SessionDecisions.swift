@@ -595,11 +595,13 @@ struct ZoomPan: Equatable {
 
     var isZoomed: Bool { scale > Self.minScale }
 
-    /// 夾住倍率和平移：倍率接近 1 吸附歸位；放大後畫面要蓋住原本的畫面矩形，
-    /// 不可拖出露出大片黑邊。View 尺寸變（旋轉）時用新的矩形再夾一次，倍率保留。
-    func clamped(baseRect: CGRect) -> ZoomPan {
+    /// 夾住倍率和平移：放大後畫面要蓋住原本的畫面矩形，不可拖出露出大片黑邊。
+    /// View 尺寸變（旋轉）時用新的矩形再夾一次，倍率保留。
+    /// `snap` 是倍率接近 1 時吸附歸位，只能在手勢結束時做：pinch 進行中每個取樣都
+    /// snap 的話，從 1 倍慢慢放大時每一步不到 5% 的增量會被吃掉，永遠長不大。
+    func clamped(baseRect: CGRect, snap: Bool = true) -> ZoomPan {
         guard scale.isFinite else { return ZoomPan() }
-        if scale < Self.snapScale {
+        if snap && scale < Self.snapScale {
             return ZoomPan()
         }
         let clampedScale = min(Self.maxScale, max(Self.minScale, scale))
@@ -632,6 +634,8 @@ struct ZoomPan: Equatable {
 
     /// 雙指捏合的一個取樣：倍率乘上指距比，以雙指中心為錨點——
     /// 上一個中心下的畫面內容，縮放後要落在新的中心下，中心移動同時就是平移。
+    /// 手勢進行中不做 snap 歸位（見 `clamped(baseRect:snap:)`），小步增量才累積得起來；
+    /// 抬指結束時呼叫端再用 `clamped(baseRect:)` 吸附。
     func pinched(
         spanRatio: CGFloat,
         fromCenter: CGPoint,
@@ -639,11 +643,11 @@ struct ZoomPan: Equatable {
         baseRect: CGRect
     ) -> ZoomPan {
         guard spanRatio.isFinite, spanRatio > 0, baseRect.width > 0, baseRect.height > 0 else {
-            return clamped(baseRect: baseRect)
+            return clamped(baseRect: baseRect, snap: false)
         }
         let current = zoomedRect(baseRect: baseRect)
         guard current.width > 0, current.height > 0 else {
-            return clamped(baseRect: baseRect)
+            return clamped(baseRect: baseRect, snap: false)
         }
         // 錨點在畫面裡的比例位置，縮放前後不變
         let fx = (fromCenter.x - current.minX) / current.width
@@ -658,7 +662,7 @@ struct ZoomPan: Equatable {
                 y: toCenter.y - fy * newHeight + newHeight / 2 - baseRect.midY
             )
         )
-        return next.clamped(baseRect: baseRect)
+        return next.clamped(baseRect: baseRect, snap: false)
     }
 
     /// 放大時畫面跟著游標走（AnyDesk 式邊緣跟隨）：游標越過可視區邊緣的邊距才平移，
@@ -689,7 +693,7 @@ struct ZoomPan: Equatable {
         }
         if shift == .zero { return self }
         return ZoomPan(scale: scale, pan: CGPoint(x: pan.x + shift.x, y: pan.y + shift.y))
-            .clamped(baseRect: baseRect)
+            .clamped(baseRect: baseRect, snap: false)
     }
 }
 

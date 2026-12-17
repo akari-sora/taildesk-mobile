@@ -694,4 +694,33 @@ final class SessionDecisionsTests: XCTestCase {
         XCTAssertEqual(followed.pan.x, 176, accuracy: 0.0001)
         XCTAssertEqual(followed.pan.y, 100, accuracy: 0.0001)
     }
+
+    func testPinchSmallStepsAccumulateFromOne() {
+        // 指距從 200 點慢慢張到 400 點、每次只多 2 點（每步不到 5%）：
+        // 手勢進行中不能 snap，不然增量被吃掉、永遠停在 1 倍
+        var state = ZoomPan()
+        let center = CGPoint(x: 200, y: 200)
+        var span: CGFloat = 200
+        while span < 400 {
+            let next = span + 2
+            state = state.pinched(
+                spanRatio: next / span, fromCenter: center, toCenter: center, baseRect: gestureBaseRect
+            )
+            span = next
+        }
+        XCTAssertEqual(state.scale, 2, accuracy: 0.01)
+    }
+
+    func testPinchSnapOnlyWhenGestureEnds() {
+        // pinch 只放大到 1.03 倍：進行中留著，結束時 clamped 才吸附歸位
+        let center = CGPoint(x: 200, y: 200)
+        let state = ZoomPan().pinched(
+            spanRatio: 1.03, fromCenter: center, toCenter: center, baseRect: gestureBaseRect
+        )
+        XCTAssertEqual(state.scale, 1.03, accuracy: 0.0001)
+        XCTAssertEqual(state.clamped(baseRect: gestureBaseRect), ZoomPan())
+        XCTAssertEqual(
+            state.clamped(baseRect: gestureBaseRect, snap: false).scale, 1.03, accuracy: 0.0001
+        )
+    }
 }

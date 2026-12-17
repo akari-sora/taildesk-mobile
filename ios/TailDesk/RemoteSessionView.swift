@@ -233,6 +233,17 @@ final class RemoteTouchCanvasView: UIView {
         }
     }
 
+    /// pinch 手勢結束時才做 snap 歸位：進行中每個取樣都 snap 會把小步增量吃掉，
+    /// 從 1 倍慢慢放大永遠長不大
+    private func snapZoomAfterGesture() {
+        let snapped = zoomPan.clamped(baseRect: basePictureRect)
+        if snapped != zoomPan {
+            zoomPan = snapped
+            applyZoomLayout()
+            updateCursorLayer()
+        }
+    }
+
     private func resetZoom() {
         guard zoomPan != ZoomPan() else { return }
         zoomPan = ZoomPan()
@@ -301,6 +312,7 @@ final class RemoteTouchCanvasView: UIView {
             setDragRing(visible: false)
         }
         clearGestureState()
+        snapZoomAfterGesture()
         movedBeyondTap = true
         hideScrollBadge()
     }
@@ -834,6 +846,7 @@ final class RemoteTouchCanvasView: UIView {
             twoFingerActive = false
             twoFingerTapPossible = false
             twoFingerMode = .undecided
+            snapZoomAfterGesture()
             hideScrollBadge()
             movedBeyondTap = true
         }
