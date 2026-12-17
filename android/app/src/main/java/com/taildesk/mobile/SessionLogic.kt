@@ -74,6 +74,16 @@ class SessionLogic(
         /** App 回到前景 */
         data object Foregrounded : Event()
         data class ReconnectTimer(val token: Int) : Event()
+
+        /**
+         * 使用者要求立刻重連：切換螢幕或改串流模式時用。協定裡螢幕和
+         * fps／碼率都只在 offer 當下決定，沒有已驗證的連線中切換方式，
+         * 所以把目前的工作階段收掉、重新 offer 一次；新的參數由
+         * [SessionController] 在嘗試開始時讀它存的最新選擇。
+         * 連線嘗試進行中收到這個事件時先記著，嘗試成功後馬上重連
+         * （失敗就照原本的失敗處理，下一次嘗試自然會讀到新參數）。
+         */
+        data object ReconnectRequested : Event()
         data class AttemptSucceeded(val generation: Int, val usesHevc: Boolean) : Event()
         data class AttemptFailed(val generation: Int, val failure: Failure) : Event()
 
@@ -122,6 +132,9 @@ class SessionLogic(
         data class TextNotTyped(val count: Int) : Notice()
         data object FallingBackToH264 : Notice()
         data object SasFailed : Notice()
+
+        /** 使用者選的那台螢幕不在主機清單裡了，這次先用主螢幕 */
+        data object PreferredDisplayMissing : Notice()
     }
 
     sealed class Action {
@@ -162,6 +175,9 @@ class SessionLogic(
     private var usesHevc = false
     private var lastEngineError = ""
 
+    /** 連線嘗試進行中使用者要求重連：嘗試成功後立刻收掉重來 */
+    private var restartPending = false
+
     fun handle(event: Event): List<Action> {
         if (phase == Phase.ENDED) return emptyList()
         return when (event) {
@@ -175,6 +191,7 @@ class SessionLogic(
                 } else {
                     emptyList()
                 }
+            Event.ReconnectRequested -> onReconnectRequested()
             is Event.AttemptSucceeded -> onAttemptSucceeded(event)
             is Event.AttemptFailed -> onAttemptFailed(event)
             is Event.ConnectionState -> if (isRunning(event.generation)) onConnectionState(event.connected) else emptyList()
@@ -198,17 +215,40 @@ class SessionLogic(
 
     private fun isRunning(eventGeneration: Int) = phase == Phase.RUNNING && eventGeneration == generation
 
-    private fun beginAttempt(authenticate: Boolean): List<Action> {
+    private fun beginAttempt(authenticate: Boolean, reportConnecting: Boolean = !reconnecting): List<Action> {
         generation += 1
         phase = Phase.CONNECTING
         usesHevc = false
         lastEngineError = ""
         val start = Action.StartAttempt(generation, authenticate, allowHevc = !h264Only)
-        // 重連途中畫面上留著「幾秒後重新連線」那一行，不換成「連線中」
-        return if (reconnecting) listOf(start) else listOf(Action.Report(Status.Connecting), start)
+        // 重連途中畫面上留著「幾秒後重新連線」那一行，不換成「連線中」；
+        // 使用者主動要求重連時例外，要讓他看到正在重新連線
+        return if (reportConnecting) listOf(Action.Report(Status.Connecting), start) else listOf(start)
+    }
+
+    /**
+     * 使用者要求重連（切螢幕、改串流模式）。之後的失敗照重連的規則處理：
+     * 可以重試的失敗繼續退避重試，不會因為切一次螢幕就把工作階段弄丟。
+     */
+    private fun onReconnectRequested(): List<Action> = when (phase) {
+        Phase.RUNNING -> {
+            reconnecting = true
+            attempt = 0
+            listOf(Action.TearDown(generation)) + beginAttempt(authenticate = false, reportConnecting = true)
+        }
+        Phase.WAITING_TO_RECONNECT -> {
+            attempt = 0
+            listOf(Action.CancelReconnect) + beginAttempt(authenticate = false, reportConnecting = true)
+        }
+        Phase.CONNECTING -> {
+            restartPending = true
+            emptyList()
+        }
+        Phase.IDLE, Phase.ENDED -> emptyList()
     }
 
     private fun onStop(): List<Action> {
+        restartPending = false
         val actions = mutableListOf<Action>(Action.CancelReconnect)
         if (phase == Phase.CONNECTING || phase == Phase.RUNNING) {
             actions += Action.TearDown(generation)
@@ -221,11 +261,19 @@ class SessionLogic(
         if (phase != Phase.CONNECTING || event.generation != generation) return emptyList()
         phase = Phase.RUNNING
         usesHevc = event.usesHevc
+        // 嘗試進行中使用者改了螢幕或串流模式：這個工作階段的 offer 可能
+        // 用的是舊參數，收掉用新參數重新 offer
+        if (restartPending) {
+            restartPending = false
+            return onReconnectRequested()
+        }
         return emptyList()
     }
 
     private fun onAttemptFailed(event: Event.AttemptFailed): List<Action> {
         if (phase != Phase.CONNECTING || event.generation != generation) return emptyList()
+        // 失敗了就不用再為了新參數重連：下一次嘗試（或下次手動連線）會讀到新參數
+        restartPending = false
         val tearDown = Action.TearDown(event.generation)
         val failure = event.failure
         return when {

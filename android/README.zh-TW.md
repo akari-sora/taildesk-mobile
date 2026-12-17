@@ -36,7 +36,11 @@ TailRemote 主機的 Android 遠端桌面用戶端。連線、編解碼和輸入
 | `…/TailscaleNetProbe.kt` | 查 Tailscale 和區網介面的位址、硬體 HEVC 解碼器的 level |
 | `…/RemoteSessionView.kt` | 遠端畫面（SurfaceView）和觸控板手勢 |
 | `…/MainActivity.kt` | 唯一的畫面 |
-| `app/src/test/java/com/taildesk/mobile/` | `SessionLogic`、`HostEndpoint`、`SessionHandle` 的 JVM 單元測試 |
+| `…/Displays.kt` | 主機螢幕清單：清理 `/api/status` 的項目、挑這次連線用哪台。沒有 `android.*` |
+| `…/SavedHosts.kt` | 記住的主機（名稱和位址，絕不存 token）和序列化。沒有 `android.*` |
+| `…/StreamMode.kt` | 串流模式（省流量／標準／高幀率）對到 offer 的 fps 和碼率 |
+| `…/ClipboardTyping.kt` | 「把剪貼簿逐字打過去」的計畫：正規化和打得出去／打不出去的字元數。沒有 `android.*` |
+| `app/src/test/java/com/taildesk/mobile/` | `SessionLogic`、`HostEndpoint`、`SessionHandle`、`Displays`、`SavedHosts`、`StreamMode`、`ClipboardTyping` 的 JVM 單元測試 |
 
 ## 怎麼建置
 

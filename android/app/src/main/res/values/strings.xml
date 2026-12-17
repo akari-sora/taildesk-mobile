@@ -97,4 +97,35 @@
     <string name="demo_pattern_text">Demo screen</string>
     <string name="demo_sample_caption">Demo mode: sample message</string>
     <string name="demo_host">Demo host (not connected)</string>
+
+    <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
+    <string name="choose_display">Choose display</string>
+    <string name="save_host">Save host</string>
+    <string name="saved_hosts">Saved hosts</string>
+    <string name="saved_hosts_empty">No saved hosts yet. Hosts you connect to are remembered here (without the token).</string>
+    <string name="saved_host_delete">Delete</string>
+    <string name="host_saved">Host saved</string>
+    <string name="host_deleted">Host deleted</string>
+    <string name="host_name_hint">Host name</string>
+    <string name="cancel">Cancel</string>
+    <string name="display">Display</string>
+    <string name="display_button_description">Switch display or stream mode. Switching reconnects.</string>
+    <string name="display_primary">Primary</string>
+    <string name="display_virtual">Virtual</string>
+    <string name="display_switch_reconnecting">Switching display — reconnecting…</string>
+    <string name="display_selected">Next connection will use: %1$s</string>
+    <string name="display_none_found">The host reported no displays</string>
+    <string name="settings_stream_mode">Stream mode</string>
+    <string name="stream_data_saver">Data saver</string>
+    <string name="stream_standard">Standard</string>
+    <string name="stream_high">High frame rate</string>
+    <string name="stream_mode_caption">Data saver 30 fps · Standard 60 fps · High 120 fps. Applies on the next connection; changing it during a session reconnects.</string>
+    <string name="stream_switch_reconnecting">Changing stream mode — reconnecting…</string>
+    <string name="clipboard_type">Type clipboard as keystrokes</string>
+    <string name="clipboard_type_description">Type the clipboard text as keystrokes, so it works on lock screens</string>
+    <string name="clipboard_empty">Clipboard is empty or has no text</string>
+    <string name="clipboard_typing">Typing %1$d characters from clipboard</string>
+    <string name="clipboard_typing_truncated">Typing %1$d characters from clipboard (%2$d more were not sent)</string>
+    <string name="clipboard_untyped_only">Clipboard text can\'t be typed as keystrokes (%1$d characters)</string>
+    <string name="notice_display_missing">The display you chose is no longer available. Using the primary display.</string>
 </resources>

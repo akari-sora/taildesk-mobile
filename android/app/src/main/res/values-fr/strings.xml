@@ -93,4 +93,35 @@
     <string name="demo_pattern_text">Écran de démo</string>
     <string name="demo_sample_caption">Mode démo : message d\'exemple</string>
     <string name="demo_host">Hôte de démo (non connecté)</string>
+
+    <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
+    <string name="choose_display">Choisir l\'écran</string>
+    <string name="save_host">Enregistrer l\'hôte</string>
+    <string name="saved_hosts">Hôtes enregistrés</string>
+    <string name="saved_hosts_empty">Aucun hôte enregistré. Les hôtes connectés sont mémorisés ici (sans le jeton).</string>
+    <string name="saved_host_delete">Supprimer</string>
+    <string name="host_saved">Hôte enregistré</string>
+    <string name="host_deleted">Hôte supprimé</string>
+    <string name="host_name_hint">Nom de l\'hôte</string>
+    <string name="cancel">Annuler</string>
+    <string name="display">Écran</string>
+    <string name="display_button_description">Changer d\'écran ou de mode de flux. Le changement reconnecte.</string>
+    <string name="display_primary">Principal</string>
+    <string name="display_virtual">Virtuel</string>
+    <string name="display_switch_reconnecting">Changement d\'écran — reconnexion…</string>
+    <string name="display_selected">Prochaine connexion : %1$s</string>
+    <string name="display_none_found">L\'hôte n\'a signalé aucun écran</string>
+    <string name="settings_stream_mode">Mode de flux</string>
+    <string name="stream_data_saver">Économie de données</string>
+    <string name="stream_standard">Standard</string>
+    <string name="stream_high">Fréquence élevée</string>
+    <string name="stream_mode_caption">Économie 30 ips · Standard 60 ips · Élevée 120 ips. S\'applique à la prochaine connexion ; un changement pendant une session reconnecte.</string>
+    <string name="stream_switch_reconnecting">Changement de mode de flux — reconnexion…</string>
+    <string name="clipboard_type">Taper le presse-papiers touche par touche</string>
+    <string name="clipboard_type_description">Taper le texte du presse-papiers touche par touche, utilisable sur les écrans de verrouillage</string>
+    <string name="clipboard_empty">Le presse-papiers est vide ou ne contient pas de texte</string>
+    <string name="clipboard_typing">Saisie de %1$d caractères du presse-papiers</string>
+    <string name="clipboard_typing_truncated">Saisie des %1$d premiers caractères du presse-papiers (%2$d autres non envoyés)</string>
+    <string name="clipboard_untyped_only">Le texte du presse-papiers ne peut pas être tapé touche par touche (%1$d caractères)</string>
+    <string name="notice_display_missing">L\'écran choisi n\'est plus disponible. Utilisation de l\'écran principal.</string>
 </resources>
