@@ -15,8 +15,6 @@ import android.view.SurfaceView
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -27,37 +25,45 @@ import kotlin.math.roundToInt
  * （影像等比例縮放後置中的那一塊，由 [NativeBridge.videoRectInView] 算），四周留黑邊。
  * 還不知道影像大小之前，畫面矩形就是整個 View，跟以前一樣。
  *
+ * 縮放和平移不用重新排版：[surfaceView] 和示範圖永遠排在沒有縮放的畫面矩形
+ * （[basePicture]），放大時只改它們的 scaleX／scaleY／translationX／translationY，
+ * 由合成器縮放。捏合和游標跟隨每一幀都不會觸發 layout，解碼器的 Surface 尺寸
+ * 也不會反覆改變（代價是放大時影像由 GPU 放大，不會用更大的 Surface 重解）。
+ * 平移存的是相對 [basePicture] 寬高的比例（見 [ZoomMath]），旋轉、摺疊展開、
+ * 鍵盤壓縮或主機解析度改變後，放大看的相對區域不變。
+ * [picture] 是套上縮放平移之後的視覺矩形，游標、漣漪、捲動指示都畫在它上面，
+ * 和影像的變換一致。
+ *
  * 游標：[cursorX]、[cursorY] 是相對於畫面矩形的 0 到 1，送給主機的就是這兩個值，
  * 本地的游標箭頭也畫在畫面矩形裡面。手指移動的距離除以畫面矩形的寬高，
  * 所以手指移一段、螢幕上的游標就移同樣一段（再乘上加速），有沒有黑邊手感都一樣。
  *
- * 手勢（加速 1 到 2.8 倍；是不是輕點看距按下點的總位移有沒有超過系統觸控門檻，
- * 手指微抖不會擋住長按）：
+ * 手勢的判定和狀態機在 [GestureLogic]（純邏輯，有單元測試），縮放數學在 [ZoomMath]；
+ * 這個 View 只把 MotionEvent 換成事件丟進去，再執行回傳的動作：
  * - 單指移動：移游標。畫面放大時同樣的手指距離游標走得更細。
  * - 單指輕點：左鍵點一下。
  * - 單指按住 350 ms：計時到就按住左鍵（震動加拖曳圓環，不用等移動），移動就是拖曳，放開手指放開左鍵。
  * - 輕點後 300 ms 內再按下並移動：按住左鍵拖曳（雙擊按住拖曳）；第二下不移動就放開則是雙擊。
- * - 雙指捏合：縮放畫面 1 到 4 倍，以雙指中心為錨點，中心移動同時平移；縮回接近 1 倍自動置中歸位。
+ * - 雙指捏合：縮放畫面 1 到 4 倍，以雙指中心為錨點，中心移動同時平移；
+ *   縮回接近 1 倍在抬指時吸附置中歸位（捏合中不吸附）。
  * - 放大時移游標（拖曳中也一樣）：游標接近可視區邊緣，畫面自動平移跟著走（AnyDesk 式邊緣跟隨），
  *   只補到游標回到邊距內、不置中；游標在可視區內就不搶畫面，手動平移的位置不會被拉回來。
- * - 雙指同方向移動：捲動（以像素為單位）。捏合和捲動哪個先超過門檻就鎖定哪個，這次觸控不再切換。
+ * - 雙指同方向移動：捲動（以像素為單位）。捏合和捲動哪個先明顯超過門檻就鎖定哪個，這次觸控不再切換。
  * - 雙指輕點：右鍵點一下。放大時連續兩次雙指輕點：重置縮放回 1 倍（第二次不送右鍵）。
- * - 三指輕點：中鍵點一下。
+ * - 三指輕點：中鍵點一下。雙指／三指輕點都要在 400 ms 內、每一指都沒滑超過門檻。
+ * - 三指退回雙指：雙指基準用剩下兩指的位置重設，捲動／縮放不會跳。
+ * - 換工作階段或退到背景時手勢世代作廢（[releaseHeldInput]）：手指還按著的話，
+ *   這串觸控剩下的事件全部略過，舊連線的手勢不會在新連線上繼續送輸入。
  *
  * 手勢的回饋（都畫在這個 View 自己的 dispatchDraw 裡，先把輸入送出去才更新回饋）：
  * - 輕點：游標位置一圈往外擴散再淡掉的圓環（180 ms）；右鍵是兩圈。
  * - 拖曳：游標外面一圈固定的圓環，放開就消失。
  * - 雙指捲動：畫面矩形邊上一條短短的指示，往捲動的方向偏，放開後淡掉。
- * 畫筆和路徑都先建好，onDraw 和 onTouch 裡不配置物件；只有動畫還在跑的時候才要求下一幀。
+ * 畫筆和路徑都先建好，onDraw 和 onTouch 裡不配置物件（手勢事件的清單除外）；
+ * 只有動畫還在跑的時候才要求下一幀。歷史取樣點合併成一次游標移動送出。
  *
  * 示範模式（[setDemoMode]）：不綁工作階段、不呼叫任何原生函式，影像的位置換成 [DemoPatternView]，
  * 游標和手勢的回饋照常在本機動，什麼都不送。
- *
- * 跟原本不一樣的三個地方，都是修錯：
- * - 右鍵改在雙指「沒有捲動就抬起」時才送。原本第二指一碰到就送，所以每次雙指捲動都會先點一下右鍵。
- * - 手指數目改變時重設上一個觸控點。原本雙指抬起一指之後，游標會跳一段。
- * - 手指離按下的位置超過系統的觸控門檻就算移動。原本很慢地移游標會被當成長按拖曳，
- *   而且每個取樣只要抖超過 2.5 px 就再也進不了拖曳；現在只看總位移，長按改用計時器。
  */
 class RemoteSessionView @JvmOverloads constructor(
     context: Context,
@@ -77,75 +83,51 @@ class RemoteSessionView @JvmOverloads constructor(
     /** 畫面矩形，單位是這個 View 的像素。已經套上縮放和平移，可以超出 View 邊界（靠 clip 裁掉） */
     private val picture = Rect()
 
-    /** 沒有縮放時的畫面矩形（等比例置中），[picture] 由它加 [zoomScale]、[panX]、[panY] 算出來 */
+    /** 沒有縮放時的畫面矩形（等比例置中），子 View 永遠排在這裡，[picture] 由它加縮放平移算出來 */
     private val basePicture = Rect()
 
     /** 畫面縮放倍率，1 到 4 */
     private var zoomScale = 1f
 
-    /** 放大後畫面中心相對 [basePicture] 中心的偏移，單位是 View 像素 */
-    private var panX = 0f
-    private var panY = 0f
+    /** 放大後畫面中心相對 [basePicture] 中心的偏移，存相對 [basePicture] 寬高的比例（見 [ZoomMath]） */
+    private var panFractionX = 0f
+    private var panFractionY = 0f
 
     /** 主機自己把游標畫進影像時，本地就不畫 */
     private var cursorEmbedded = false
 
     private var cursorX = 0.5f
     private var cursorY = 0.5f
-    private var lastTouchX = 0f
-    private var lastTouchY = 0f
-    private var downX = 0f
-    private var downY = 0f
-    private var downTimeMs = 0L
-    private var isDraggingLeft = false
-    private var movedBeyondTap = false
 
-    /** 上一次輕點放開的時間和位置，用來判雙擊按住拖曳 */
-    private var lastTapUpTimeMs = 0L
-    private var lastTapX = 0f
-    private var lastTapY = 0f
+    /** 手勢狀態機。長按計時器由這裡排，時間到把事件丟回去 */
+    private val gesture = GestureLogic(
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+        doubleTapSlopPx = GestureLogic.DOUBLE_TAP_SLOP_DP * resources.displayMetrics.density
+    )
 
-    /** 這一次按下是不是緊接在輕點之後（300 ms 內、位置接近），移動就進拖曳 */
-    private var doubleTapDragCandidate = false
-
-    /** 長按計時器：350 ms 到就按下左鍵，不等移動事件 */
     private val longPressRunnable = Runnable {
-        if (!movedBeyondTap && !isDraggingLeft && !twoFingerActive) startDrag()
+        execute(gesture.handle(GestureLogic.Event.LongPressTimer(SystemClock.uptimeMillis())))
     }
-
-    private var twoFingerActive = false
-    private var twoFingerTapPossible = false
-
-    /** 雙指這次觸控鎖定的模式：[TWO_FINGER_UNDECIDED]、[TWO_FINGER_SCROLL] 或 [TWO_FINGER_PINCH] */
-    private var twoFingerMode = TWO_FINGER_UNDECIDED
-
-    /** 雙指開始時的中心和指距，判模式用；上一個取樣的中心和指距，算增量用 */
-    private var twoFingerStartCenterX = 0f
-    private var twoFingerStartCenterY = 0f
-    private var twoFingerStartSpan = 0f
-    private var twoFingerLastCenterX = 0f
-    private var twoFingerLastCenterY = 0f
-    private var twoFingerLastSpan = 0f
-
-    /** 上一次雙指輕點的時間，用來判雙指雙擊重置縮放 */
-    private var lastTwoFingerTapTimeMs = 0L
-
-    /** 三指輕點（中鍵）還成不成立：第三指按下時前兩指沒移動、沒進捲動或縮放才算 */
-    private var threeFingerTapPossible = false
-
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     // ---- 設定（MainActivity 從 AppSettings 套進來） ----
 
     /** 指標速度：乘在原本的加速上（慢 0.7、標準 1.0、快 1.4） */
-    var pointerGainMultiplier = 1.0f
+    var pointerGainMultiplier: Float
+        get() = gesture.pointerGainMultiplier
+        set(value) {
+            gesture.pointerGainMultiplier = value
+        }
 
-    /** 這一次觸控算了幾次游標移動、其中幾次有送進工作階段。只給 [DebugLog] 用 */
+    /** 這一次觸控送了幾次游標移動、其中幾次有送進工作階段。只給 [DebugLog] 用 */
     private var debugMoves = 0
     private var debugMovesSent = 0
 
     /** 捲動方向反過來 */
-    var reverseScroll = false
+    var reverseScroll: Boolean
+        get() = gesture.reverseScroll
+        set(value) {
+            gesture.reverseScroll = value
+        }
 
     /** 輕點、右鍵、開始拖曳時要不要震一下 */
     var hapticsEnabled = true
@@ -195,11 +177,11 @@ class RemoteSessionView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
-    /** 0 = 沒有，1 = 左鍵（一圈），2 = 右鍵（兩圈） */
+    /** 0 = 沒有，1 = 左鍵（一圈），2 = 右鍵（兩圈）。位置存游標比例，畫的時候才換像素，縮放中也不偏 */
     private var rippleKind = RIPPLE_NONE
     private var rippleStartMs = 0L
-    private var rippleX = 0f
-    private var rippleY = 0f
+    private var rippleCursorX = 0f
+    private var rippleCursorY = 0f
 
     /** 捲動指示：手指還在捲的時候一直顯示，放開之後從 [scrollFadeStartMs] 開始淡掉 */
     private var scrollIndicatorOn = false
@@ -235,7 +217,8 @@ class RemoteSessionView @JvmOverloads constructor(
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                // 摺疊機展開、旋轉或畫面矩形改變時換輸出 Surface，不中斷連線
+                // 摺疊機展開、旋轉或畫面矩形改變時換輸出 Surface，不中斷連線。
+                // 縮放和平移只改 View 變換，不會走到這裡，解碼器不用反覆換 Surface。
                 session?.use { NativeBridge.attachSurface(it, holder.surface) }
             }
 
@@ -250,6 +233,8 @@ class RemoteSessionView @JvmOverloads constructor(
     /**
      * 換一個工作階段，或用 null 解除綁定。
      * 換成另一個工作階段時留著原本的影像大小和游標位置（重連時畫面不會跳一下）；解除綁定時全部歸零。
+     * 換之前先作廢手勢世代（[releaseHeldInput]）：拖曳的左鍵放開送給舊工作階段，
+     * 手指還按著的話這串觸控剩下的事件不會送進新工作階段。
      */
     fun bindSession(handle: SessionHandle?) {
         if (handle === session) return
@@ -263,8 +248,8 @@ class RemoteSessionView @JvmOverloads constructor(
             cursorX = 0.5f
             cursorY = 0.5f
             zoomScale = 1f
-            panX = 0f
-            panY = 0f
+            panFractionX = 0f
+            panFractionY = 0f
             requestLayout()
         } else {
             val surface = surfaceView.holder.surface
@@ -293,31 +278,27 @@ class RemoteSessionView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** 還按著左鍵拖曳的話，放開它。換工作階段、退到背景和觸控被取消時用 */
+    /**
+     * 作廢目前的手勢並放開還按著的東西。換工作階段、退到背景和重連時用：
+     * 拖曳中的左鍵在這裡放開（送給目前綁定的工作階段），手勢狀態清齊、世代加一，
+     * 手指還按著的話這串觸控剩下的事件全部略過，直到全部抬起。
+     */
     fun releaseHeldInput() {
-        removeCallbacks(longPressRunnable)
-        doubleTapDragCandidate = false
-        if (isDraggingLeft) {
-            isDraggingLeft = false
-            session?.use { NativeBridge.mouseButton(it, false, NativeBridge.BUTTON_LEFT, cursorX, cursorY) }
-            invalidate()
-        }
-        twoFingerActive = false
-        twoFingerMode = TWO_FINGER_UNDECIDED
-        twoFingerTapPossible = false
-        endScrollIndicator()
+        execute(gesture.invalidateGesture())
+        invalidate()
     }
 
-    /** 按住左鍵開始拖曳。長按計時到、或雙擊第二下移動時呼叫；放開走 [releaseHeldInput] */
-    private fun startDrag() {
-        if (isDraggingLeft) return
-        removeCallbacks(longPressRunnable)
-        isDraggingLeft = true
-        movedBeyondTap = true
-        session?.use { NativeBridge.mouseButton(it, true, NativeBridge.BUTTON_LEFT, cursorX, cursorY) }
-        DebugLog.d { "drag start at=$cursorX,$cursorY" }
-        haptic(HapticFeedbackConstants.LONG_PRESS)
-        invalidate()
+    /** 現在是不是放大中。返回鍵先重置縮放再離開工作階段用 */
+    val isZoomed: Boolean
+        get() = zoomScale > 1f
+
+    /** 重置縮放回 1 倍並置中 */
+    fun resetZoom() {
+        if (zoomScale == 1f && panFractionX == 0f && panFractionY == 0f) return
+        zoomScale = 1f
+        panFractionX = 0f
+        panFractionY = 0f
+        onZoomChanged()
     }
 
     /**
@@ -378,30 +359,22 @@ class RemoteSessionView @JvmOverloads constructor(
     }
 
     /**
-     * 由 [basePicture] 加縮放和平移算出 [picture]，並把平移夾住：
-     * 放大後畫面要蓋住原本的畫面矩形，不可拖出露出大片黑邊；
-     * 倍率接近 1 就吸附回 1 並置中歸位。View 尺寸變（旋轉、摺疊展開）時
-     * 倍率保留、平移在這裡重新夾一次。
+     * 由 [basePicture] 加縮放和平移比例算出 [picture]，並把平移比例夾住：
+     * 放大後畫面要蓋住原本的畫面矩形，不可拖出露出大片黑邊。
+     * 這裡不吸附回 1 倍——吸附只在抬指結束捏合時做（[snapZoomIfNeeded]），
+     * 捏合中倍率可以停在 1.05 以下。View 尺寸變（旋轉、摺疊展開）時
+     * 倍率和平移比例保留，換回像素時相對區域不變，比例在這裡重新夾一次。
      */
     private fun applyZoomTransform() {
-        if (zoomScale < ZOOM_SNAP) {
-            zoomScale = 1f
-            panX = 0f
-            panY = 0f
-        }
+        zoomScale = ZoomMath.clampZoom(zoomScale)
+        panFractionX = ZoomMath.clampPanFraction(panFractionX, zoomScale)
+        panFractionY = ZoomMath.clampPanFraction(panFractionY, zoomScale)
         val width = basePicture.width() * zoomScale
         val height = basePicture.height() * zoomScale
-        var picLeft = basePicture.exactCenterX() + panX - width / 2f
-        var picTop = basePicture.exactCenterY() + panY - height / 2f
-        if (width >= basePicture.width()) {
-            picLeft = picLeft.coerceIn(basePicture.right - width, basePicture.left.toFloat())
-        }
-        if (height >= basePicture.height()) {
-            picTop = picTop.coerceIn(basePicture.bottom - height, basePicture.top.toFloat())
-        }
-        // 把夾過的位置寫回 pan，之後的增量才不會跟畫面脫節
-        panX = picLeft + width / 2f - basePicture.exactCenterX()
-        panY = picTop + height / 2f - basePicture.exactCenterY()
+        val panX = ZoomMath.panPxFromFraction(panFractionX, basePicture.width().toFloat())
+        val panY = ZoomMath.panPxFromFraction(panFractionY, basePicture.height().toFloat())
+        val picLeft = basePicture.exactCenterX() + panX - width / 2f
+        val picTop = basePicture.exactCenterY() + panY - height / 2f
         picture.set(
             picLeft.roundToInt(),
             picTop.roundToInt(),
@@ -410,34 +383,51 @@ class RemoteSessionView @JvmOverloads constructor(
         )
     }
 
-    /** 縮放或平移變了之後重新排版。surfaceView 可以超出 View 邊界，靠 clip 裁掉 */
-    private fun onZoomChanged() {
-        applyZoomTransform()
-        requestLayout()
-        invalidate()
+    /**
+     * 把縮放和平移套到子 View 的變換上，不重新排版：
+     * 子 View 排在 [basePicture]、中心就是 base 中心，scale 以中心為軸放大，
+     * 再用 translation 平移，視覺矩形就和 [picture] 一致，超出 View 的部分靠 clip 裁掉。
+     */
+    private fun applyChildTransform() {
+        val panX = ZoomMath.panPxFromFraction(panFractionX, basePicture.width().toFloat())
+        val panY = ZoomMath.panPxFromFraction(panFractionY, basePicture.height().toFloat())
+        surfaceView.scaleX = zoomScale
+        surfaceView.scaleY = zoomScale
+        surfaceView.translationX = panX
+        surfaceView.translationY = panY
+        demoPattern.scaleX = zoomScale
+        demoPattern.scaleY = zoomScale
+        demoPattern.translationX = panX
+        demoPattern.translationY = panY
     }
 
-    private fun resetZoom() {
-        if (zoomScale == 1f && panX == 0f && panY == 0f) return
-        zoomScale = 1f
-        panX = 0f
-        panY = 0f
-        onZoomChanged()
+    /** 縮放或平移變了：重算視覺矩形、套子 View 變換、重畫。不觸發 layout */
+    private fun onZoomChanged() {
+        applyZoomTransform()
+        applyChildTransform()
+        postInvalidateOnAnimation()
+    }
+
+    /** 捏合結束時呼叫：倍率接近 1 就吸附回 1 並置中歸位 */
+    private fun snapZoomIfNeeded() {
+        if (ZoomMath.snapZoom(zoomScale) == 1f) resetZoom()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         computePicture(measuredWidth, measuredHeight)
-        val widthSpec = MeasureSpec.makeMeasureSpec(picture.width(), MeasureSpec.EXACTLY)
-        val heightSpec = MeasureSpec.makeMeasureSpec(picture.height(), MeasureSpec.EXACTLY)
+        // 子 View 永遠量成沒有縮放的畫面矩形大小，放大靠變換，Surface 尺寸不反覆變
+        val widthSpec = MeasureSpec.makeMeasureSpec(basePicture.width(), MeasureSpec.EXACTLY)
+        val heightSpec = MeasureSpec.makeMeasureSpec(basePicture.height(), MeasureSpec.EXACTLY)
         surfaceView.measure(widthSpec, heightSpec)
         demoPattern.measure(widthSpec, heightSpec)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         computePicture(right - left, bottom - top)
-        surfaceView.layout(picture.left, picture.top, picture.right, picture.bottom)
-        demoPattern.layout(picture.left, picture.top, picture.right, picture.bottom)
+        surfaceView.layout(basePicture.left, basePicture.top, basePicture.right, basePicture.bottom)
+        demoPattern.layout(basePicture.left, basePicture.top, basePicture.right, basePicture.bottom)
+        applyChildTransform()
         // 左右邊緣不要被系統返回手勢搶走：在畫面邊緣移游標、拖曳、捏合時
         // 不會誤觸返回。離開工作階段用上方「中斷」按鈕。
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -459,13 +449,13 @@ class RemoteSessionView @JvmOverloads constructor(
         val py = picture.top + cursorY * picture.height()
 
         // 拖曳中：游標外面一圈固定的圓環
-        if (isDraggingLeft) {
+        if (gesture.isDraggingLeft) {
             val radius = DRAG_RING_DP * density
             canvas.drawCircle(px, py, radius, dragFillPaint)
             canvas.drawCircle(px, py, radius, dragRingPaint)
         }
 
-        // 輕點：往外擴散再淡掉的圓環，右鍵多一圈小的
+        // 輕點：往外擴散再淡掉的圓環，右鍵多一圈小的。位置用游標比例換像素，縮放中也對得上
         if (rippleKind != RIPPLE_NONE) {
             val t = (now - rippleStartMs).toFloat() / RIPPLE_MS
             if (t >= 1f || t < 0f) {
@@ -475,6 +465,8 @@ class RemoteSessionView @JvmOverloads constructor(
                 val eased = 1f - (1f - t) * (1f - t)
                 ringPaint.alpha = ((1f - t) * 230f).toInt()
                 val outer = (RIPPLE_START_DP + (RIPPLE_END_DP - RIPPLE_START_DP) * eased) * density
+                val rippleX = picture.left + rippleCursorX * picture.width()
+                val rippleY = picture.top + rippleCursorY * picture.height()
                 canvas.drawCircle(rippleX, rippleY, outer, ringPaint)
                 if (rippleKind == RIPPLE_RIGHT) {
                     canvas.drawCircle(rippleX, rippleY, outer * 0.58f, ringPaint)
@@ -541,9 +533,8 @@ class RemoteSessionView @JvmOverloads constructor(
     private fun startRipple(kind: Int) {
         rippleKind = kind
         rippleStartMs = SystemClock.uptimeMillis()
-        rippleX = picture.left + cursorX * picture.width()
-        rippleY = picture.top + cursorY * picture.height()
-        postInvalidateOnAnimation()
+        rippleCursorX = cursorX
+        rippleCursorY = cursorY
     }
 
     /** 捲動已經送出去之後呼叫：更新指示往哪邊偏 */
@@ -554,34 +545,78 @@ class RemoteSessionView @JvmOverloads constructor(
         scrollLean = (scrollLean * 0.6f + target * 0.4f).coerceIn(-1f, 1f)
         scrollIndicatorOn = true
         scrollIndicatorShown = true
-        postInvalidateOnAnimation()
     }
 
     private fun endScrollIndicator() {
         if (!scrollIndicatorOn) return
         scrollIndicatorOn = false
         scrollFadeStartMs = SystemClock.uptimeMillis()
-        postInvalidateOnAnimation()
     }
 
     private fun haptic(kind: Int) {
         if (hapticsEnabled) performHapticFeedback(kind)
     }
 
-    private fun applyTrackpadDelta(dxPx: Float, dyPx: Float) {
-        if (dxPx == 0f && dyPx == 0f) return
-        val width = picture.width()
-        val height = picture.height()
-        if (width <= 0 || height <= 0) return
-        val step = hypot(dxPx, dyPx)
-        val gain = (1.0f + (step / 18.0f).coerceIn(0f, 1.8f)) * pointerGainMultiplier
-        cursorX = (cursorX + (dxPx * gain) / width).coerceIn(0f, 1f)
-        cursorY = (cursorY + (dyPx * gain) / height).coerceIn(0f, 1f)
+    /**
+     * 執行 [GestureLogic] 回傳的動作，照順序：先把輸入送出去，再更新回饋。
+     * 一批動作只要求重畫一次。
+     */
+    private fun execute(actions: List<GestureLogic.Action>) {
+        if (actions.isEmpty()) return
+        for (action in actions) {
+            when (action) {
+                is GestureLogic.Action.MoveCursor -> moveCursor(action.dxFraction, action.dyFraction)
+                is GestureLogic.Action.Click -> {
+                    click(action.button)
+                    if (action.button == NativeBridge.BUTTON_LEFT) {
+                        haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                        startRipple(RIPPLE_LEFT)
+                    } else {
+                        haptic(HapticFeedbackConstants.CONTEXT_CLICK)
+                        startRipple(RIPPLE_RIGHT)
+                    }
+                }
+                GestureLogic.Action.StartDrag -> {
+                    session?.use {
+                        NativeBridge.mouseButton(it, true, NativeBridge.BUTTON_LEFT, cursorX, cursorY)
+                    }
+                    DebugLog.d { "drag start at=$cursorX,$cursorY" }
+                    haptic(HapticFeedbackConstants.LONG_PRESS)
+                }
+                GestureLogic.Action.ReleaseDrag -> {
+                    session?.use {
+                        NativeBridge.mouseButton(it, false, NativeBridge.BUTTON_LEFT, cursorX, cursorY)
+                    }
+                }
+                is GestureLogic.Action.Scroll -> {
+                    session?.use { NativeBridge.wheel(it, action.dxPx, action.dyPx, true) }
+                    noteScroll(action.dxPx, action.dyPx)
+                }
+                is GestureLogic.Action.Pinch -> applyPinch(action)
+                GestureLogic.Action.ResetZoom -> {
+                    resetZoom()
+                    haptic(HapticFeedbackConstants.CONTEXT_CLICK)
+                }
+                GestureLogic.Action.SnapZoom -> snapZoomIfNeeded()
+                is GestureLogic.Action.ScheduleLongPress -> {
+                    removeCallbacks(longPressRunnable)
+                    postDelayed(longPressRunnable, action.delayMs)
+                }
+                GestureLogic.Action.CancelLongPress -> removeCallbacks(longPressRunnable)
+                GestureLogic.Action.EndScrollIndicator -> endScrollIndicator()
+            }
+        }
+        postInvalidateOnAnimation()
+    }
+
+    /** 游標移動一段（畫面比例）：更新位置、邊緣跟隨、把位置送給主機 */
+    private fun moveCursor(dxFraction: Float, dyFraction: Float) {
+        cursorX = (cursorX + dxFraction).coerceIn(0f, 1f)
+        cursorY = (cursorY + dyFraction).coerceIn(0f, 1f)
         followCursorIfNeeded()
         val sent = session?.use { NativeBridge.pointerMove(it, cursorX, cursorY) } != null
         debugMoves++
         if (sent) debugMovesSent++
-        postInvalidateOnAnimation()
     }
 
     /**
@@ -589,51 +624,53 @@ class RemoteSessionView @JvmOverloads constructor(
      * 平移量剛好把游標補回邊距線上，不置中、不用動畫，跟手指同一幀，畫面不會跳也不會抖。
      * 游標還在邊距內就完全不動——手動 pinch 平移到別處後，移游標不會把畫面搶回來。
      * 平移一樣走 [applyZoomTransform] 的 clamp，游標在畫面角落時 pan 到上限、游標貼邊即可。
-     * 邊距取 56dp 與可視寬高 12% 的較大者：小螢幕有絕對下限，大螢幕（摺疊展開）比例跟著放大。
+     * 邊距取 56dp 與可視寬高 12% 的較大者、最多可視的 25%（[ZoomMath.followMargin]）。
      */
     private fun followCursorIfNeeded() {
         if (zoomScale <= 1f) return
-        val viewW = basePicture.width().toFloat()
-        val viewH = basePicture.height().toFloat()
-        if (viewW <= 0f || viewH <= 0f) return
-        val marginX = min(max(CURSOR_FOLLOW_MARGIN_DP * density, viewW * 0.12f), viewW / 2f)
-        val marginY = min(max(CURSOR_FOLLOW_MARGIN_DP * density, viewH * 0.12f), viewH / 2f)
+        val baseWidth = basePicture.width().toFloat()
+        val baseHeight = basePicture.height().toFloat()
+        if (baseWidth <= 0f || baseHeight <= 0f) return
+        val marginX = ZoomMath.followMargin(baseWidth, ZoomMath.CURSOR_FOLLOW_MARGIN_DP * density)
+        val marginY = ZoomMath.followMargin(baseHeight, ZoomMath.CURSOR_FOLLOW_MARGIN_DP * density)
         val px = picture.left + cursorX * picture.width()
         val py = picture.top + cursorY * picture.height()
-        var shiftX = 0f
-        var shiftY = 0f
-        if (px < basePicture.left + marginX) {
-            shiftX = basePicture.left + marginX - px
-        } else if (px > basePicture.right - marginX) {
-            shiftX = basePicture.right - marginX - px
-        }
-        if (py < basePicture.top + marginY) {
-            shiftY = basePicture.top + marginY - py
-        } else if (py > basePicture.bottom - marginY) {
-            shiftY = basePicture.bottom - marginY - py
-        }
+        val shiftX = ZoomMath.followShift(
+            px, basePicture.left.toFloat(), basePicture.right.toFloat(), marginX, zoomScale
+        )
+        val shiftY = ZoomMath.followShift(
+            py, basePicture.top.toFloat(), basePicture.bottom.toFloat(), marginY, zoomScale
+        )
         if (shiftX == 0f && shiftY == 0f) return
-        panX += shiftX
-        panY += shiftY
+        panFractionX += ZoomMath.panFractionFromPx(shiftX, baseWidth)
+        panFractionY += ZoomMath.panFractionFromPx(shiftY, baseHeight)
         onZoomChanged()
     }
 
-    /** 單指的一個取樣點：判斷還算不算輕點，再移游標。只看距按下點的總位移，微抖不算移動 */
-    private fun moveCursorTo(x: Float, y: Float) {
-        val dx = x - lastTouchX
-        val dy = y - lastTouchY
-        if (!movedBeyondTap && hypot(x - downX, y - downY) > touchSlop) {
-            movedBeyondTap = true
-            // 已經在移動了，長按計時器不用再等；雙擊第二下移動則直接按住左鍵拖曳
-            if (doubleTapDragCandidate && !isDraggingLeft) {
-                startDrag()
-            } else {
-                removeCallbacks(longPressRunnable)
-            }
-        }
-        applyTrackpadDelta(dx, dy)
-        lastTouchX = x
-        lastTouchY = y
+    /** 捏合一步：以雙指中心為錨點縮放，中心移動同時平移（[ZoomMath.pinchAnchorPan]） */
+    private fun applyPinch(action: GestureLogic.Action.Pinch) {
+        val baseWidth = basePicture.width().toFloat()
+        val baseHeight = basePicture.height().toFloat()
+        if (baseWidth <= 0f || baseHeight <= 0f) return
+        if (action.lastSpan <= 0f || action.span <= 0f) return
+        // 上一個中心下的畫面內容，縮放後要落在新的中心下。錨點夾在內容範圍內，
+        // 在黑邊上捏合時錨點貼邊，不會算出內容外的平移
+        val fx = ZoomMath.anchorFraction(
+            action.lastCenterX, picture.left.toFloat(), picture.width().toFloat()
+        )
+        val fy = ZoomMath.anchorFraction(
+            action.lastCenterY, picture.top.toFloat(), picture.height().toFloat()
+        )
+        zoomScale = ZoomMath.clampZoom(zoomScale * action.span / action.lastSpan)
+        val panX = ZoomMath.pinchAnchorPan(
+            action.centerX, fx, baseWidth, zoomScale, basePicture.exactCenterX()
+        )
+        val panY = ZoomMath.pinchAnchorPan(
+            action.centerY, fy, baseHeight, zoomScale, basePicture.exactCenterY()
+        )
+        panFractionX = ZoomMath.panFractionFromPx(panX, baseWidth)
+        panFractionY = ZoomMath.panFractionFromPx(panY, baseHeight)
+        onZoomChanged()
     }
 
     private fun click(button: Int) {
@@ -647,209 +684,91 @@ class RemoteSessionView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // 沒有工作階段時不接觸控；示範模式例外，游標和回饋照常在本機動
         if (session == null && !demoMode) return false
-        val scrollSign = if (reverseScroll) -1f else 1f
-
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lastTouchX = event.x
-                lastTouchY = event.y
-                downX = event.x
-                downY = event.y
-                downTimeMs = event.eventTime
-                movedBeyondTap = false
-                isDraggingLeft = false
-                twoFingerActive = false
-                twoFingerMode = TWO_FINGER_UNDECIDED
-                doubleTapDragCandidate = event.eventTime - lastTapUpTimeMs in 1..DOUBLE_TAP_MS &&
-                    hypot(event.x - lastTapX, event.y - lastTapY) <= touchSlop * 2f
-                removeCallbacks(longPressRunnable)
-                postDelayed(longPressRunnable, LONG_PRESS_MS)
                 debugMoves = 0
                 debugMovesSent = 0
                 DebugLog.d {
                     "touch down at=${event.x},${event.y} bound=${session != null} embedded=$cursorEmbedded " +
-                        "cursor=$cursorX,$cursorY picture=${picture.width()}x${picture.height()} gain=$pointerGainMultiplier"
+                        "cursor=$cursorX,$cursorY picture=${picture.width()}x${picture.height()} " +
+                        "gain=$pointerGainMultiplier generation=${gesture.generation}"
                 }
+                execute(
+                    gesture.handle(
+                        GestureLogic.Event.Down(
+                            event.x, event.y, event.eventTime, event.getPointerId(0)
+                        )
+                    )
+                )
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                removeCallbacks(longPressRunnable)
-                doubleTapDragCandidate = false
-                if (isDraggingLeft) releaseHeldInput()
-                if (event.pointerCount == 2) {
-                    twoFingerActive = true
-                    // 第一指已經在移游標或拖曳的話，這次雙指就不算輕點
-                    twoFingerTapPossible = !movedBeyondTap
-                    twoFingerMode = TWO_FINGER_UNDECIDED
-                    twoFingerStartCenterX = (event.getX(0) + event.getX(1)) / 2f
-                    twoFingerStartCenterY = (event.getY(0) + event.getY(1)) / 2f
-                    twoFingerStartSpan = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
-                    twoFingerLastCenterX = twoFingerStartCenterX
-                    twoFingerLastCenterY = twoFingerStartCenterY
-                    twoFingerLastSpan = twoFingerStartSpan
-                } else {
-                    // 三指：前兩指還沒移動或進模式的話，輕點算中鍵；四指以上什麼都不算
-                    threeFingerTapPossible = event.pointerCount == 3 && twoFingerTapPossible &&
-                        twoFingerMode == TWO_FINGER_UNDECIDED
-                    twoFingerTapPossible = false
-                    twoFingerMode = TWO_FINGER_UNDECIDED
-                }
-                movedBeyondTap = true
-                lastTouchX = event.getX(0)
-                lastTouchY = event.getY(0)
+                execute(
+                    gesture.handle(
+                        GestureLogic.Event.PointerDown(pointersOf(event), event.eventTime)
+                    )
+                )
             }
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount == 1) {
-                    // 讀完整批歷史取樣點，快速滑動時游標才不會走折線
+                    // 整批歷史取樣點一次丟進狀態機，合併成一次游標移動送出、重畫一次
+                    val samples = ArrayList<GestureLogic.Pointer>(event.historySize + 1)
+                    val pointerId = event.getPointerId(0)
                     for (h in 0 until event.historySize) {
-                        moveCursorTo(event.getHistoricalX(0, h), event.getHistoricalY(0, h))
-                    }
-                    moveCursorTo(event.x, event.y)
-                } else if (event.pointerCount == 2 && twoFingerActive) {
-                    val centerX = (event.getX(0) + event.getX(1)) / 2f
-                    val centerY = (event.getY(0) + event.getY(1)) / 2f
-                    val span = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
-                    if (twoFingerMode == TWO_FINGER_UNDECIDED) {
-                        // 指距變化和中心位移哪個先超過門檻就鎖定哪個模式，這次觸控不再切換，
-                        // 免得縮放時誤捲動、捲動時誤縮放
-                        val spanDelta = abs(span - twoFingerStartSpan)
-                        val centerDelta = hypot(
-                            centerX - twoFingerStartCenterX,
-                            centerY - twoFingerStartCenterY
+                        samples += GestureLogic.Pointer(
+                            pointerId, event.getHistoricalX(0, h), event.getHistoricalY(0, h)
                         )
-                        val spanThreshold = touchSlop * 1.5f
-                        if (spanDelta > spanThreshold &&
-                            spanDelta / spanThreshold >= centerDelta / touchSlop
-                        ) {
-                            twoFingerMode = TWO_FINGER_PINCH
-                            twoFingerTapPossible = false
-                        } else if (centerDelta > touchSlop) {
-                            twoFingerMode = TWO_FINGER_SCROLL
-                            twoFingerTapPossible = false
-                            // 門檻內累積的位移一次送出，捲動不跳一截
-                            val sx = -(centerX - twoFingerStartCenterX) * scrollSign
-                            val sy = -(centerY - twoFingerStartCenterY) * scrollSign
-                            session?.use { NativeBridge.wheel(it, sx, sy, true) }
-                            noteScroll(sx, sy)
-                        }
                     }
-                    if (twoFingerMode == TWO_FINGER_PINCH && twoFingerLastSpan > 0f && span > 0f) {
-                        // 以雙指中心為錨點：上一個中心下的畫面內容，縮放後要落在新的中心下，
-                        // 中心移動同時就是平移
-                        val fx = (twoFingerLastCenterX - picture.left) / picture.width().toFloat()
-                        val fy = (twoFingerLastCenterY - picture.top) / picture.height().toFloat()
-                        zoomScale = (zoomScale * span / twoFingerLastSpan).coerceIn(1f, ZOOM_MAX)
-                        val newWidth = basePicture.width() * zoomScale
-                        val newHeight = basePicture.height() * zoomScale
-                        panX = centerX - fx * newWidth + newWidth / 2f - basePicture.exactCenterX()
-                        panY = centerY - fy * newHeight + newHeight / 2f - basePicture.exactCenterY()
-                        onZoomChanged()
-                    } else if (twoFingerMode == TWO_FINGER_SCROLL) {
-                        // 雙指捲動：取負號，內容跟著手指走；單位是像素
-                        val dx = -(centerX - twoFingerLastCenterX) * scrollSign
-                        val dy = -(centerY - twoFingerLastCenterY) * scrollSign
-                        if (dx != 0f || dy != 0f) {
-                            session?.use { NativeBridge.wheel(it, dx, dy, true) }
-                            noteScroll(dx, dy)
-                        }
-                    }
-                    twoFingerLastCenterX = centerX
-                    twoFingerLastCenterY = centerY
-                    twoFingerLastSpan = span
-                    movedBeyondTap = true
-                } else if (event.pointerCount >= 3) {
-                    if (hypot(event.getX(0) - downX, event.getY(0) - downY) > touchSlop) {
-                        threeFingerTapPossible = false
-                    }
-                    movedBeyondTap = true
+                    samples += GestureLogic.Pointer(pointerId, event.x, event.y)
+                    execute(
+                        gesture.handle(
+                            GestureLogic.Event.MoveSingle(
+                                samples,
+                                picture.width().toFloat(),
+                                picture.height().toFloat(),
+                                cursorX,
+                                cursorY
+                            )
+                        )
+                    )
+                } else {
+                    execute(gesture.handle(GestureLogic.Event.MoveMulti(pointersOf(event))))
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {
-                if (event.pointerCount == 3 && threeFingerTapPossible) {
-                    // 三指輕點 = 中鍵點一下
-                    click(NativeBridge.BUTTON_MIDDLE)
-                    haptic(HapticFeedbackConstants.CONTEXT_CLICK)
-                    startRipple(RIPPLE_RIGHT)
-                }
-                threeFingerTapPossible = false
-                if (event.pointerCount == 2 && twoFingerActive && twoFingerTapPossible) {
-                    if (zoomScale > 1f && event.eventTime - lastTwoFingerTapTimeMs in 1..DOUBLE_TAP_MS) {
-                        // 放大時雙指雙擊：重置縮放，這一下不送右鍵
-                        resetZoom()
-                        haptic(HapticFeedbackConstants.CONTEXT_CLICK)
-                        lastTwoFingerTapTimeMs = 0L
-                    } else {
-                        // 雙指輕點 = 右鍵點一下
-                        click(NativeBridge.BUTTON_RIGHT)
-                        haptic(HapticFeedbackConstants.CONTEXT_CLICK)
-                        startRipple(RIPPLE_RIGHT)
-                        lastTwoFingerTapTimeMs = event.eventTime
-                    }
-                }
-                if (event.pointerCount <= 2) {
-                    twoFingerActive = false
-                    twoFingerMode = TWO_FINGER_UNDECIDED
-                    endScrollIndicator()
-                }
-                twoFingerTapPossible = false
-                movedBeyondTap = true
-                removeCallbacks(longPressRunnable)
-                doubleTapDragCandidate = false
-                // 這一指離開之後排在最前面的那一指
-                val next = if (event.actionIndex == 0) 1 else 0
-                lastTouchX = event.getX(next)
-                lastTouchY = event.getY(next)
-                downX = lastTouchX
-                downY = lastTouchY
+                execute(
+                    gesture.handle(
+                        GestureLogic.Event.PointerUp(
+                            pointersOf(event), event.actionIndex, event.eventTime, zoomScale
+                        )
+                    )
+                )
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
                 DebugLog.d {
-                    "touch end action=${event.actionMasked} moves=$debugMoves sent=$debugMovesSent cursor=$cursorX,$cursorY " +
-                        "dragging=$isDraggingLeft moved=$movedBeyondTap heldMs=${event.eventTime - downTimeMs}"
+                    "touch end moves=$debugMoves sent=$debugMovesSent cursor=$cursorX,$cursorY " +
+                        "dragging=${gesture.isDraggingLeft}"
                 }
-                removeCallbacks(longPressRunnable)
-                if (isDraggingLeft) {
-                    releaseHeldInput()
-                    lastTapUpTimeMs = 0L
-                } else if (!movedBeyondTap && event.actionMasked == MotionEvent.ACTION_UP) {
-                    // 輕點，或雙擊的第二下（沒移動就放開，雙擊成立）
-                    click(NativeBridge.BUTTON_LEFT)
-                    haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    startRipple(RIPPLE_LEFT)
-                    if (doubleTapDragCandidate) {
-                        lastTapUpTimeMs = 0L
-                    } else {
-                        lastTapUpTimeMs = event.eventTime
-                        lastTapX = event.x
-                        lastTapY = event.y
-                    }
-                } else {
-                    lastTapUpTimeMs = 0L
-                }
-                doubleTapDragCandidate = false
-                twoFingerActive = false
-                twoFingerMode = TWO_FINGER_UNDECIDED
-                endScrollIndicator()
+                execute(gesture.handle(GestureLogic.Event.Up(event.x, event.y, event.eventTime)))
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                execute(gesture.handle(GestureLogic.Event.Cancel(event.eventTime)))
             }
         }
         return true
     }
 
+    private fun pointersOf(event: MotionEvent): List<GestureLogic.Pointer> {
+        val pointers = ArrayList<GestureLogic.Pointer>(event.pointerCount)
+        for (index in 0 until event.pointerCount) {
+            pointers += GestureLogic.Pointer(
+                event.getPointerId(index), event.getX(index), event.getY(index)
+            )
+        }
+        return pointers
+    }
+
     private companion object {
-        const val LONG_PRESS_MS = 350L
-        const val DOUBLE_TAP_MS = 300L
-
-        const val TWO_FINGER_UNDECIDED = 0
-        const val TWO_FINGER_SCROLL = 1
-        const val TWO_FINGER_PINCH = 2
-
-        const val ZOOM_MAX = 4f
         const val EDGE_GESTURE_EXCLUSION_DP = 32f
-
-        /** 倍率低於這個就吸附回 1 並置中歸位 */
-        const val ZOOM_SNAP = 1.05f
-
-        /** 放大跟隨游標的邊距下限（dp）；實際邊距取這個與可視寬高 12% 的較大者 */
-        const val CURSOR_FOLLOW_MARGIN_DP = 56f
 
         const val RIPPLE_NONE = 0
         const val RIPPLE_LEFT = 1
