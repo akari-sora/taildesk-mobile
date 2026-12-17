@@ -24,7 +24,7 @@
     <string name="key_enter">Enter</string>
     <string name="key_backspace">退格</string>
     <string name="key_sticky_on">%1$s，按住中</string>
-    <string name="remote_screen_description">遠端畫面。單指移動游標，輕點是左鍵，雙指輕點是右鍵，雙指移動是捲動。</string>
+    <string name="remote_screen_description">遠端畫面。單指移動游標，輕點是左鍵，長按或雙擊按住拖曳，雙指輕點是右鍵，三指輕點是中鍵，雙指移動是捲動，雙指捏合縮放。</string>
 
     <!-- 網址檢查 -->
     <string name="problem_empty">請輸入主機位址</string>

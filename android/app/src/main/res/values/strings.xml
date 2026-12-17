@@ -27,7 +27,7 @@
     <string name="key_enter">Enter</string>
     <string name="key_backspace">Backspace</string>
     <string name="key_sticky_on">%1$s, held</string>
-    <string name="remote_screen_description">Remote screen. Drag with one finger to move the pointer, tap to left-click, tap with two fingers to right-click, drag with two fingers to scroll.</string>
+    <string name="remote_screen_description">Remote screen. Drag with one finger to move the pointer, tap to left-click, hold or double-tap and drag to drag, tap with two fingers to right-click, tap with three fingers to middle-click, drag with two fingers to scroll, pinch to zoom.</string>
 
     <!-- 網址檢查 -->
     <string name="problem_empty">Enter a host address</string>

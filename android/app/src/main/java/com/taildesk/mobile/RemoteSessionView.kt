@@ -39,6 +39,7 @@ import kotlin.math.roundToInt
  * - 雙指捏合：縮放畫面 1 到 4 倍，以雙指中心為錨點，中心移動同時平移；縮回接近 1 倍自動置中歸位。
  * - 雙指同方向移動：捲動（以像素為單位）。捏合和捲動哪個先超過門檻就鎖定哪個，這次觸控不再切換。
  * - 雙指輕點：右鍵點一下。放大時連續兩次雙指輕點：重置縮放回 1 倍（第二次不送右鍵）。
+ * - 三指輕點：中鍵點一下。
  *
  * 手勢的回饋（都畫在這個 View 自己的 dispatchDraw 裡，先把輸入送出去才更新回饋）：
  * - 輕點：游標位置一圈往外擴散再淡掉的圓環（180 ms）；右鍵是兩圈。
@@ -125,6 +126,9 @@ class RemoteSessionView @JvmOverloads constructor(
 
     /** 上一次雙指輕點的時間，用來判雙指雙擊重置縮放 */
     private var lastTwoFingerTapTimeMs = 0L
+
+    /** 三指輕點（中鍵）還成不成立：第三指按下時前兩指沒移動、沒進捲動或縮放才算 */
+    private var threeFingerTapPossible = false
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
@@ -431,6 +435,15 @@ class RemoteSessionView @JvmOverloads constructor(
         computePicture(right - left, bottom - top)
         surfaceView.layout(picture.left, picture.top, picture.right, picture.bottom)
         demoPattern.layout(picture.left, picture.top, picture.right, picture.bottom)
+        // 左右邊緣不要被系統返回手勢搶走：在畫面邊緣移游標、拖曳、捏合時
+        // 不會誤觸返回。離開工作階段用上方「中斷」按鈕。
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val edge = (EDGE_GESTURE_EXCLUSION_DP * density).toInt()
+            systemGestureExclusionRects = listOf(
+                Rect(0, 0, edge, bottom - top),
+                Rect(right - left - edge, 0, right - left, bottom - top)
+            )
+        }
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -636,7 +649,9 @@ class RemoteSessionView @JvmOverloads constructor(
                     twoFingerLastCenterY = twoFingerStartCenterY
                     twoFingerLastSpan = twoFingerStartSpan
                 } else {
-                    // 三指以上：不是輕點，也不縮放不捲動
+                    // 三指：前兩指還沒移動或進模式的話，輕點算中鍵；四指以上什麼都不算
+                    threeFingerTapPossible = event.pointerCount == 3 && twoFingerTapPossible &&
+                        twoFingerMode == TWO_FINGER_UNDECIDED
                     twoFingerTapPossible = false
                     twoFingerMode = TWO_FINGER_UNDECIDED
                 }
@@ -703,9 +718,21 @@ class RemoteSessionView @JvmOverloads constructor(
                     twoFingerLastCenterY = centerY
                     twoFingerLastSpan = span
                     movedBeyondTap = true
+                } else if (event.pointerCount >= 3) {
+                    if (hypot(event.getX(0) - downX, event.getY(0) - downY) > touchSlop) {
+                        threeFingerTapPossible = false
+                    }
+                    movedBeyondTap = true
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {
+                if (event.pointerCount == 3 && threeFingerTapPossible) {
+                    // 三指輕點 = 中鍵點一下
+                    click(NativeBridge.BUTTON_MIDDLE)
+                    haptic(HapticFeedbackConstants.CONTEXT_CLICK)
+                    startRipple(RIPPLE_RIGHT)
+                }
+                threeFingerTapPossible = false
                 if (event.pointerCount == 2 && twoFingerActive && twoFingerTapPossible) {
                     if (zoomScale > 1f && event.eventTime - lastTwoFingerTapTimeMs in 1..DOUBLE_TAP_MS) {
                         // 放大時雙指雙擊：重置縮放，這一下不送右鍵
@@ -778,6 +805,7 @@ class RemoteSessionView @JvmOverloads constructor(
         const val TWO_FINGER_PINCH = 2
 
         const val ZOOM_MAX = 4f
+        const val EDGE_GESTURE_EXCLUSION_DP = 32f
 
         /** 倍率低於這個就吸附回 1 並置中歸位 */
         const val ZOOM_SNAP = 1.05f

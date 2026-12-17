@@ -154,7 +154,20 @@ class MainActivity : Activity() {
             setKeyPanelOpen(keyPanel.visibility != View.VISIBLE, raiseKeyboard = !demoSession)
         }
         sasButton.setOnClickListener { reportIfNotSent(controller?.sendSas()) }
-        findViewById<View>(R.id.send_button).setOnClickListener { sendTypedText() }
+        val sendButton = findViewById<Button>(R.id.send_button)
+        sendButton.setOnClickListener { sendTypedText() }
+        // 沒打字時送出鈕停用，看得出現在按了沒用
+        sendButton.isEnabled = false
+        sendButton.alpha = DISABLED_ALPHA
+        textInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val hasText = !s.isNullOrEmpty()
+                sendButton.isEnabled = hasText
+                sendButton.alpha = if (hasText) 1f else DISABLED_ALPHA
+            }
+        })
         textModeButton.setOnClickListener { toggleTextInputMode() }
         refreshTextModeButton()
         textInput.setOnEditorActionListener { _, actionId, _ ->
@@ -212,6 +225,8 @@ class MainActivity : Activity() {
             sessionPage.visibility == View.VISIBLE && keyPanel.visibility == View.VISIBLE ->
                 setKeyPanelOpen(false, raiseKeyboard = false)
             demoSession -> exitDemo()
+            // 工作階段中按返回：中斷連線回連線頁，不要直接把 App 殺掉
+            sessionPage.visibility == View.VISIBLE -> leaveSession()
             else -> super.onBackPressed()
         }
     }
@@ -407,7 +422,8 @@ class MainActivity : Activity() {
         renderChip(R.string.chip_connecting, R.color.warning, pulse = true)
         overlayTitle.setText(R.string.overlay_connecting)
         overlayDetail.text = sessionHost
-        overlayDisconnect.visibility = View.GONE
+        // 連線卡住時也要能取消，不要只能等它自己失敗
+        overlayDisconnect.visibility = View.VISIBLE
         setOverlayVisible(true)
     }
 
@@ -582,6 +598,8 @@ class MainActivity : Activity() {
             refreshModifierCaps()
             return
         }
+        // 輸入框裡還有字就先送字再送 Enter：打完密碼直接按 ⏎ 應該是送出，不是只送一個 Enter
+        if (key.code == "Enter" && textInput.text.isNotEmpty()) sendTypedText()
         if (!demoSession) reportIfNotSent(controller?.tapKey(key.code))
         // 一般鍵按完，黏住的修飾鍵就放開
         releaseModifiers()
@@ -863,7 +881,8 @@ class MainActivity : Activity() {
         const val PULSE_MS = 700L
         const val PULSE_MIN_ALPHA = 0.3f
         const val CONTENT_MAX_WIDTH_DP = 520
-        const val KEYCAP_HEIGHT_DP = 40
+        const val KEYCAP_HEIGHT_DP = 48
+        const val DISABLED_ALPHA = 0.45f
         const val KEYCAP_MIN_WIDTH_DP = 44
         const val KEYCAP_GAP_DP = 6
         const val KEYCAP_PADDING_DP = 12
