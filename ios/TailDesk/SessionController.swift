@@ -149,6 +149,11 @@ final class NativeSession {
         }
     }
 
+    /// 文字輸入模式（0 文字、1 按鍵）。選過之後以選擇為準，設定主機平台不會重置它
+    func setTextInputMode(_ mode: TextInputMode) {
+        withHandle { tr_session_set_text_input_mode($0, Int32(mode.rawValue)) }
+    }
+
     func notifyFirstFrameDecoded() {
         withHandle { tr_session_notify_first_frame_decoded($0) }
     }
@@ -422,6 +427,12 @@ final class SessionController: RemoteInputSink {
         native?.keyTap(code: "Enter")
     }
 
+    /// 切換文字輸入模式，活著的工作階段馬上生效；之後的重連在每次嘗試時
+    /// 從 AppSettings 讀同一個選擇套用
+    func setTextInputMode(_ mode: TextInputMode) {
+        native?.setTextInputMode(mode)
+    }
+
     func sendBackspace() {
         native?.keyTap(code: "Backspace")
     }
@@ -543,6 +554,10 @@ final class SessionController: RemoteInputSink {
         }
         // 啟動前後都可以設；先設好，第一段文字就會照對的方式送
         session.setHostPlatform(status.platform)
+        // 使用者選過的模式一起套好；沒選過就不下發，依主機平台決定
+        if let mode = AppSettings.shared.textInputMode {
+            session.setTextInputMode(mode)
+        }
 
         // 5. offer → answer
         let answer: (sessionId: String, answerSdp: String)

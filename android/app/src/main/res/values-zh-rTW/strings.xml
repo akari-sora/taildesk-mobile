@@ -17,6 +17,10 @@
     <string name="keyboard">鍵盤</string>
     <string name="text_hint">要送到主機的文字</string>
     <string name="send">送出</string>
+    <string name="text_mode_auto">自動</string>
+    <string name="text_mode_text">文字</string>
+    <string name="text_mode_keys">按鍵</string>
+    <string name="text_mode_description">文字輸入模式。點按切換整段文字或逐字按鍵送出。</string>
     <string name="key_enter">Enter</string>
     <string name="key_backspace">退格</string>
     <string name="key_sticky_on">%1$s，按住中</string>
@@ -61,7 +65,7 @@
     <string name="end_unexpected">發生沒有預期到的錯誤（%1$s）</string>
 
     <!-- 提示 -->
-    <string name="notice_text_not_typed">有 %1$d 個字元無法在 Linux 主機上輸入</string>
+    <string name="notice_text_not_typed">有 %1$d 個字元無法用按鍵方式送出</string>
     <string name="notice_fallback_h264">HEVC 解碼失敗，改用 H.264 重新連線</string>
     <string name="notice_sas_failed">主機沒有送出 Ctrl+Alt+Del</string>
     <string name="notice_not_sent">現在沒有連線，沒有送出</string>

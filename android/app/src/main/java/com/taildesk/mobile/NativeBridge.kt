@@ -189,8 +189,9 @@ object NativeBridge {
     external fun requestKeyframe(handle: Long)
 
     /**
-     * 送出已經確定的文字。主機是 Linux 時會變成一個字元一組按鍵，
-     * 對不到按鍵的字元不會送出，數量用 [Listener.onTextNotSent] 回報。
+     * 送出已經確定的文字。送法由 [setTextInputMode] 決定；沒設定過依主機平台
+     * （Linux 一個字元一組按鍵、其他整段文字）。按鍵模式對不到按鍵的字元
+     * 不會送出，數量用 [Listener.onTextNotSent] 回報。
      * 字串裡不能有 U+0000，有的話整段不送。
      */
     @JvmStatic
@@ -199,6 +200,14 @@ object NativeBridge {
     /** platform 是 `/api/status` 的 `platform`（"macos"、"windows"、"linux"）；null 或不認得的當成不知道。啟動前後都可以呼叫 */
     @JvmStatic
     external fun setHostPlatform(handle: Long, platform: String?)
+
+    /**
+     * 文字輸入模式：0 文字（整段送）、1 按鍵（一個字元一組按鍵，給不接受文字注入的
+     * 欄位用，例如 macOS 鎖定畫面的密碼欄）。啟動前後都可以呼叫；選過之後以選擇為準，
+     * 之後 [setHostPlatform] 不會把它重置。其他值當成沒設定。
+     */
+    @JvmStatic
+    external fun setTextInputMode(handle: Long, mode: Int)
 
     /** 要主機送 Ctrl+Alt+Del（只有 Windows 主機支援），結果用 HOST_SAS_OK／HOST_SAS_FAIL 回報 */
     @JvmStatic

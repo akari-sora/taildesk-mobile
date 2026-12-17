@@ -197,7 +197,18 @@ Not checked:
 - iOS: it has not been built for the device target (`aarch64-apple-ios`) and has not been signed. `-lresolv` in the link settings may be unnecessary (see `ios/README.md`).
 - Android: whether `libtr_ffi.so` meets the 16 KB page-size alignment requirement has not been checked; no release build or signing has been done.
 - Detecting a dropped connection and reconnecting: only the pure functions that make the decision were tested; it was not tested against a real network interruption.
-- Sending text as keystrokes when the host is Linux: the mapping table is a US keyboard layout written by this project itself and has not been verified against a host.
+- Sending text as keystrokes (key mode, and by default against a Linux host): the mapping table is a US keyboard layout written by this project itself and has not been verified against a host, and typing into a macOS lock-screen password field with it has not been tried on a physical device.
+
+## Text input modes and the key rows
+
+Typed text can be sent two ways, switchable from the button next to Send in the keyboard panel:
+
+- **Text mode** sends the whole string as one JSON `text` message. Every character gets through, including CJK.
+- **Key mode** sends one key event per character (US keyboard layout). Characters with no physical key cannot be sent and are reported. Use this for fields that reject text injection, such as the macOS lock-screen password field.
+
+Until you switch, the mode follows the host platform: Linux hosts get key mode (they do not handle the `text` message), macOS, Windows and unknown platforms get text mode. The button shows "Auto" in that state. Once you switch, your choice wins, is remembered across reconnects, and is not reset by the host platform.
+
+The special keys are two rows: the first row is fixed and always visible (⏎ Enter, Esc, Tab, Ctrl, Alt, Shift, Meta, ⌫ Backspace); the second row scrolls sideways (arrow keys, Home, End, PgUp, PgDn, Del, F1-F12).
 
 ## Languages
 

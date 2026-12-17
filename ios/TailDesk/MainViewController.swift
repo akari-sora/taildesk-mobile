@@ -69,6 +69,11 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         textColor: Theme.Color.onAccent,
         background: Theme.Color.accent
     )
+    private let textModeButton: PressableButton = Theme.makePillButton(
+        title: L("text_mode_auto"),
+        textColor: Theme.Color.textPrimary,
+        background: Theme.Color.surfaceHigh
+    )
     private var panelCollapsed: NSLayoutConstraint?
 
     private var controller: SessionController?
@@ -409,8 +414,11 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         textField.heightAnchor.constraint(equalToConstant: 44).isActive = true
         sendButton.pressedBackground = Theme.Color.accentPressed
         sendButton.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
+        textModeButton.accessibilityLabel = L("text_mode_description")
+        textModeButton.addTarget(self, action: #selector(textModeTapped), for: .touchUpInside)
+        refreshTextModeButton()
 
-        let textRow = UIStackView(arrangedSubviews: [textField, sendButton])
+        let textRow = UIStackView(arrangedSubviews: [textField, textModeButton, sendButton])
         textRow.axis = .horizontal
         textRow.spacing = 8
         textRow.alignment = .center
@@ -1013,6 +1021,34 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
 
     @objc private func settingsChanged() {
         updateIdleTimer()
+        refreshTextModeButton()
+    }
+
+    /// 切換文字輸入模式：文字（整段送）⇄ 按鍵（一個字元一組按鍵，給不接受文字注入的
+    /// 欄位用，例如 macOS 鎖定畫面的密碼欄）。還沒選過時按鈕顯示「自動」（依主機平台），
+    /// 第一次點就切到跟自動相反的那種。選擇存進設定，重連也套用；活著的工作階段即時生效。
+    @objc private func textModeTapped() {
+        let current = AppSettings.shared.textInputMode
+            ?? (controller?.hostPlatform.lowercased() == "linux" ? .keys : .text)
+        let next: TextInputMode = current == .text ? .keys : .text
+        AppSettings.shared.textInputMode = next
+        if demo == nil {
+            controller?.setTextInputMode(next)
+        }
+        refreshTextModeButton()
+    }
+
+    private func refreshTextModeButton() {
+        let title: String
+        switch AppSettings.shared.textInputMode {
+        case nil:
+            title = L("text_mode_auto")
+        case .text:
+            title = L("text_mode_text")
+        case .keys:
+            title = L("text_mode_keys")
+        }
+        textModeButton.setTitle(title, for: .normal)
     }
 
     // MARK: UITextFieldDelegate

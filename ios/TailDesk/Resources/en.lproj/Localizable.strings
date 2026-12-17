@@ -12,6 +12,10 @@
 "keyboard_panel" = "Key row and text input";
 "text_hint" = "Type text and tap Send to type it on the host";
 "send" = "Send";
+"text_mode_auto" = "Auto";
+"text_mode_text" = "Text";
+"text_mode_keys" = "Keys";
+"text_mode_description" = "Text input mode. Tap to switch between sending text and sending keystrokes.";
 "key_backspace" = "Backspace";
 "key_arrow_left" = "Left arrow";
 "key_arrow_down" = "Down arrow";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "Connection failed: %@";
 "end_no_tailscale_address" = "No Tailscale address found. Check that Tailscale is connected on this device.";
 "end_no_local_address" = "No usable network interface found";
-"notice_text_not_typed" = "Characters that couldn't be typed on the Linux host: %@ (a Linux host can only type characters found on a US keyboard)";
-"notice_text_not_typed_some" = "Some characters couldn't be typed on the Linux host (a Linux host can only type characters found on a US keyboard)";
+"notice_text_not_typed" = "Characters that couldn't be sent as keystrokes: %@ (key mode can only type characters found on a US keyboard)";
+"notice_text_not_typed_some" = "Some characters couldn't be sent as keystrokes (key mode can only type characters found on a US keyboard)";
 "notice_sas_sent" = "Ctrl+Alt+Del sent";
 "notice_sas_failed" = "The host didn't send Ctrl+Alt+Del";
 "notice_fallback_h264" = "HEVC decoding failed. Reconnecting with H.264.";

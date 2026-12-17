@@ -66,8 +66,10 @@ class MainActivity : Activity() {
     private lateinit var overlayDetail: TextView
     private lateinit var overlayDisconnect: Button
     private lateinit var keyPanel: View
+    private lateinit var keyRowPrimary: LinearLayout
     private lateinit var keyRow: LinearLayout
     private lateinit var textInput: EditText
+    private lateinit var textModeButton: Button
 
     private lateinit var settings: AppSettings
 
@@ -82,6 +84,9 @@ class MainActivity : Activity() {
 
     private var controller: SessionController? = null
     private var warnedHostVersion = false
+
+    /** `/api/status` 回的主機平台；還沒連上是 null。只用來算文字模式「自動」時實際是哪一種 */
+    private var hostPlatform: String? = null
 
     /** 現在是不是示範的工作階段頁。是的話 [controller] 一定是 null，什麼都不會送出去。 */
     private var demoSession = false
@@ -115,8 +120,10 @@ class MainActivity : Activity() {
         overlayDetail = findViewById(R.id.overlay_detail)
         overlayDisconnect = findViewById(R.id.overlay_disconnect)
         keyPanel = findViewById(R.id.key_panel)
+        keyRowPrimary = findViewById(R.id.key_row_primary)
         keyRow = findViewById(R.id.key_row)
         textInput = findViewById(R.id.text_input)
+        textModeButton = findViewById(R.id.text_mode_button)
 
         applyInsetsAsPadding(root)
         capContentWidth(findViewById(R.id.connect_content))
@@ -148,6 +155,8 @@ class MainActivity : Activity() {
         }
         sasButton.setOnClickListener { reportIfNotSent(controller?.sendSas()) }
         findViewById<View>(R.id.send_button).setOnClickListener { sendTypedText() }
+        textModeButton.setOnClickListener { toggleTextInputMode() }
+        refreshTextModeButton()
         textInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND) {
                 sendTypedText()
@@ -329,7 +338,8 @@ class MainActivity : Activity() {
                 override fun onStatus(status: SessionLogic.Status) = showStatus(status)
                 override fun onNotice(notice: SessionLogic.Notice) = showNotice(notice)
                 override fun onHostInfo(platform: String, hostVersion: String) = showHostInfo(platform, hostVersion)
-            }
+            },
+            settings.textInputMode
         )
         controller = created
         created.start()
@@ -337,6 +347,8 @@ class MainActivity : Activity() {
 
     /** 進工作階段頁之前把上一次留下的東西清掉。真的連線和示範共用。 */
     private fun prepareSessionChrome(demo: Boolean) {
+        hostPlatform = null
+        refreshTextModeButton()
         sticky.forget()
         refreshModifierCaps()
         sasButton.visibility = View.GONE
@@ -496,6 +508,8 @@ class MainActivity : Activity() {
     }
 
     private fun showHostInfo(platform: String, hostVersion: String) {
+        hostPlatform = platform
+        refreshTextModeButton()
         // Ctrl+Alt+Del 只有 Windows 主機有意義
         sasButton.visibility = if (platform.equals("windows", ignoreCase = true)) View.VISIBLE else View.GONE
         if (!warnedHostVersion && !SessionLogic.isVerifiedHostVersion(hostVersion)) {
@@ -506,31 +520,49 @@ class MainActivity : Activity() {
 
     // ---- 鍵盤面板 ----
 
-    /** 特殊鍵那一排只建一次；之後只改修飾鍵的 activated 狀態。 */
+    /**
+     * 特殊鍵兩列只建一次；之後只改修飾鍵的 activated 狀態。
+     * 第一列固定不捲動、等寬排滿（Enter 和 Backspace 不用找）；
+     * 第二列在 HorizontalScrollView 裡，方向鍵和 F 鍵捲動找。
+     */
     private fun buildKeyRow() {
-        val height = dp(KEYCAP_HEIGHT_DP)
-        val gap = dp(KEYCAP_GAP_DP)
-        val sidePadding = dp(KEYCAP_PADDING_DP)
-        val typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        for (key in SpecialKeys.ROW) {
-            val cap = TextView(this)
-            cap.text = key.label
-            cap.contentDescription = key.label
-            cap.setTextSize(TypedValue.COMPLEX_UNIT_SP, KEYCAP_TEXT_SP)
-            cap.typeface = typeface
-            cap.setTextColor(getColorStateList(R.color.keycap_text))
-            cap.setBackgroundResource(R.drawable.bg_keycap)
-            cap.gravity = Gravity.CENTER
-            cap.maxLines = 1
-            cap.minWidth = dp(KEYCAP_MIN_WIDTH_DP)
-            cap.setPadding(sidePadding, 0, sidePadding, 0)
-            cap.setOnClickListener { view -> onKeyCap(key, view) }
-            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, height)
-            params.marginEnd = gap
-            keyRow.addView(cap, params)
-            val modifier = key.modifier
-            if (modifier != null) modifierCaps[modifier] = cap
+        for ((index, key) in SpecialKeys.PRIMARY_ROW.withIndex()) {
+            addKeyCap(keyRowPrimary, key, weighted = true, last = index == SpecialKeys.PRIMARY_ROW.lastIndex)
         }
+        for (key in SpecialKeys.SECONDARY_ROW) {
+            addKeyCap(keyRow, key, weighted = false, last = false)
+        }
+    }
+
+    private fun addKeyCap(parent: LinearLayout, key: SpecialKeys.Key, weighted: Boolean, last: Boolean) {
+        val cap = TextView(this)
+        cap.text = key.label
+        cap.contentDescription = when (key.code) {
+            "Enter" -> getString(R.string.key_enter)
+            "Backspace" -> getString(R.string.key_backspace)
+            else -> key.label
+        }
+        cap.setTextSize(TypedValue.COMPLEX_UNIT_SP, KEYCAP_TEXT_SP)
+        cap.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        cap.setTextColor(getColorStateList(R.color.keycap_text))
+        cap.setBackgroundResource(R.drawable.bg_keycap)
+        cap.gravity = Gravity.CENTER
+        cap.maxLines = 1
+        if (!weighted) {
+            cap.minWidth = dp(KEYCAP_MIN_WIDTH_DP)
+            val sidePadding = dp(KEYCAP_PADDING_DP)
+            cap.setPadding(sidePadding, 0, sidePadding, 0)
+        }
+        cap.setOnClickListener { view -> onKeyCap(key, view) }
+        val params = if (weighted) {
+            LinearLayout.LayoutParams(0, dp(KEYCAP_HEIGHT_DP), 1f)
+        } else {
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(KEYCAP_HEIGHT_DP))
+        }
+        if (!last) params.marginEnd = dp(KEYCAP_GAP_DP)
+        parent.addView(cap, params)
+        val modifier = key.modifier
+        if (modifier != null) modifierCaps[modifier] = cap
     }
 
     private fun onKeyCap(key: SpecialKeys.Key, view: View) {
@@ -607,6 +639,33 @@ class MainActivity : Activity() {
             textInput.clearFocus()
             keyPanel.visibility = View.GONE
         }
+    }
+
+    /**
+     * 切換文字輸入模式：文字（整段送）⇄ 按鍵（一個字元一組按鍵，給不接受文字注入的
+     * 欄位用，例如 macOS 鎖定畫面的密碼欄）。還沒選過時按鈕顯示「自動」（依主機平台），
+     * 第一次點就切到跟自動相反的那種。選擇存進設定，重連也套用；活著的工作階段即時生效。
+     */
+    private fun toggleTextInputMode() {
+        val current = settings.textInputMode ?: if (hostPlatform.equals("linux", ignoreCase = true)) {
+            TextInputMode.KEYS
+        } else {
+            TextInputMode.TEXT
+        }
+        val next = if (current == TextInputMode.TEXT) TextInputMode.KEYS else TextInputMode.TEXT
+        settings.textInputMode = next
+        if (!demoSession) controller?.setTextInputMode(next)
+        refreshTextModeButton()
+    }
+
+    private fun refreshTextModeButton() {
+        textModeButton.setText(
+            when (settings.textInputMode) {
+                null -> R.string.text_mode_auto
+                TextInputMode.TEXT -> R.string.text_mode_text
+                TextInputMode.KEYS -> R.string.text_mode_keys
+            }
+        )
     }
 
     private fun sendTypedText() {

@@ -10,6 +10,7 @@ crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 tr-proto = { path = "../tr-proto" }
+tr-input = { path = "../tr-input" }
 tr-rtc = { path = "../tr-rtc" }
 serde_json.workspace = true
 

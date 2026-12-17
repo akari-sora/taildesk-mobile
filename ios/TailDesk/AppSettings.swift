@@ -31,6 +31,13 @@ enum PointerSpeed: Int, CaseIterable {
     }
 }
 
+/// 文字輸入的送法。沒選過（nil）時依主機平台決定：Linux 用按鍵、其他用文字。
+/// 選過之後以選擇為準，重連也套用同一個選擇。rawValue 是原生那邊的值。
+enum TextInputMode: Int {
+    case text = 0
+    case keys = 1
+}
+
 final class AppSettings {
     static let shared = AppSettings()
     static let didChange = Notification.Name("taildesk.settings.didChange")
@@ -40,6 +47,7 @@ final class AppSettings {
         static let reverseScroll = "taildesk.reverseScroll"
         static let hapticsEnabled = "taildesk.hapticsEnabled"
         static let keepScreenOn = "taildesk.keepScreenOn"
+        static let textInputMode = "taildesk.textInputMode"
     }
 
     private let defaults: UserDefaults
@@ -75,6 +83,22 @@ final class AppSettings {
         get { defaults.bool(forKey: Key.hapticsEnabled) }
         set {
             defaults.set(newValue, forKey: Key.hapticsEnabled)
+            announce()
+        }
+    }
+
+    /// 文字輸入模式；nil 是還沒選過，依主機平台決定
+    var textInputMode: TextInputMode? {
+        get {
+            guard let raw = defaults.object(forKey: Key.textInputMode) as? Int else { return nil }
+            return TextInputMode(rawValue: raw)
+        }
+        set {
+            if let newValue {
+                defaults.set(newValue.rawValue, forKey: Key.textInputMode)
+            } else {
+                defaults.removeObject(forKey: Key.textInputMode)
+            }
             announce()
         }
     }

@@ -78,12 +78,17 @@ void tr_session_mouse_button(TrSessionHandle *handle, bool down, uint8_t button,
 void tr_session_wheel(TrSessionHandle *handle, float dx, float dy, bool pixel_units);
 void tr_session_key(TrSessionHandle *handle, bool down, bool repeat, const char *w3c_code_utf8);
 void tr_session_set_modifiers(TrSessionHandle *handle, uint8_t mods);
-// 主機是 Linux 時（見 tr_session_set_host_platform）文字會變成一個字元一組按鍵事件，
-// 對不到按鍵的字元不會送出，數量用 TR_EVENT_TEXT_NOT_SENT 回報。
+// 文字怎麼送由模式決定（見 tr_session_set_text_input_mode）：文字模式整段用 JSON text；
+// 按鍵模式一個字元一組按鍵事件，對不到按鍵的字元不會送出，數量用 TR_EVENT_TEXT_NOT_SENT 回報。
 void tr_session_text_input(TrSessionHandle *handle, const char *text_utf8);
 // 主機平台：GET /api/status 的 platform（"macos"、"windows"、"linux"）。啟動前後都可以呼叫。
 // NULL 或不認得的字串當成不知道，文字照舊用 JSON text 送。
 void tr_session_set_host_platform(TrSessionHandle *handle, const char *platform_utf8);
+// 文字輸入模式：0 文字（整段 JSON text）、1 按鍵（一個字元一組按鍵事件，給不接受
+// 文字注入的欄位用，例如 macOS 鎖定畫面的密碼欄）。啟動前後都可以呼叫。
+// 選過之後以這個選擇為準，之後設定主機平台不會把它重置；沒呼叫過就依主機平台決定
+// （Linux 按鍵、其他文字）。其他值當成沒設定，維持現況。
+void tr_session_set_text_input_mode(TrSessionHandle *handle, int32_t mode);
 void tr_session_send_sas(TrSessionHandle *handle);
 // 關閉工作階段、等 IO 執行緒結束，然後釋放 handle。限制見檔案開頭的執行緒規則。
 void tr_session_destroy(TrSessionHandle *handle);

@@ -12,6 +12,10 @@
 "keyboard_panel" = "키 줄과 텍스트 입력";
 "text_hint" = "텍스트를 입력하고 보내기를 누르면 호스트에 입력됩니다";
 "send" = "보내기";
+"text_mode_auto" = "자동";
+"text_mode_text" = "텍스트";
+"text_mode_keys" = "키";
+"text_mode_description" = "텍스트 입력 모드. 눌러서 텍스트 전송과 키 전송을 전환합니다.";
 "key_backspace" = "백스페이스";
 "key_arrow_left" = "왼쪽 화살표";
 "key_arrow_down" = "아래쪽 화살표";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "연결에 실패했습니다: %@";
 "end_no_tailscale_address" = "Tailscale 주소를 찾을 수 없습니다. 이 기기의 Tailscale이 연결되어 있는지 확인하세요";
 "end_no_local_address" = "사용할 수 있는 네트워크 인터페이스를 찾을 수 없습니다";
-"notice_text_not_typed" = "Linux 호스트에서 입력하지 못한 문자: %@개(Linux 호스트에서는 미국식 키보드로 입력할 수 있는 문자만 입력할 수 있습니다)";
-"notice_text_not_typed_some" = "일부 문자를 Linux 호스트에서 입력하지 못했습니다(Linux 호스트에서는 미국식 키보드로 입력할 수 있는 문자만 입력할 수 있습니다)";
+"notice_text_not_typed" = "키 전송으로 보내지 못한 문자: %@개(키 모드에서는 미국식 키보드로 입력할 수 있는 문자만 입력할 수 있습니다)";
+"notice_text_not_typed_some" = "일부 문자를 키 전송으로 보내지 못했습니다(키 모드에서는 미국식 키보드로 입력할 수 있는 문자만 입력할 수 있습니다)";
 "notice_sas_sent" = "Ctrl+Alt+Del을 보냈습니다";
 "notice_sas_failed" = "호스트가 Ctrl+Alt+Del을 보내지 않았습니다";
 "notice_fallback_h264" = "HEVC 디코딩에 실패하여 H.264로 다시 연결합니다";

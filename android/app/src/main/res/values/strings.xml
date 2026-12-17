@@ -20,6 +20,10 @@
     <string name="sas" translatable="false">Ctrl+Alt+Del</string>
     <string name="text_hint">Text to send to the host</string>
     <string name="send">Send</string>
+    <string name="text_mode_auto">Auto</string>
+    <string name="text_mode_text">Text</string>
+    <string name="text_mode_keys">Keys</string>
+    <string name="text_mode_description">Text input mode. Tap to switch between sending text and sending keystrokes.</string>
     <string name="key_enter">Enter</string>
     <string name="key_backspace">Backspace</string>
     <string name="key_sticky_on">%1$s, held</string>
@@ -64,7 +68,7 @@
     <string name="end_unexpected">Unexpected error (%1$s)</string>
 
     <!-- 提示 -->
-    <string name="notice_text_not_typed">Characters that couldn\'t be typed on the Linux host: %1$d</string>
+    <string name="notice_text_not_typed">Characters that couldn\'t be sent as keystrokes: %1$d</string>
     <string name="notice_fallback_h264">HEVC decoding failed. Reconnecting with H.264.</string>
     <string name="notice_sas_failed">The host didn\'t send Ctrl+Alt+Del</string>
     <string name="notice_not_sent">Not connected, so nothing was sent</string>

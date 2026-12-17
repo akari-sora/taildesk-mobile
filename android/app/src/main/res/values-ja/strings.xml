@@ -17,6 +17,10 @@
     <string name="keyboard">キーボード</string>
     <string name="text_hint">ホストに送るテキスト</string>
     <string name="send">送信</string>
+    <string name="text_mode_auto">自動</string>
+    <string name="text_mode_text">テキスト</string>
+    <string name="text_mode_keys">キー</string>
+    <string name="text_mode_description">テキスト入力モード。タップでテキスト送信とキー送信を切り替えます。</string>
     <string name="key_enter">Enter</string>
     <string name="key_backspace">Backspace</string>
     <string name="key_sticky_on">%1$s、押したまま</string>

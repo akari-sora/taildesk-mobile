@@ -17,6 +17,10 @@
     <string name="keyboard">键盘</string>
     <string name="text_hint">要发送到主机的文字</string>
     <string name="send">发送</string>
+    <string name="text_mode_auto">自动</string>
+    <string name="text_mode_text">文本</string>
+    <string name="text_mode_keys">按键</string>
+    <string name="text_mode_description">文本输入模式。点按切换整段文本或逐字按键发送。</string>
     <string name="key_enter">Enter</string>
     <string name="key_backspace">退格</string>
     <string name="key_sticky_on">%1$s，按住中</string>

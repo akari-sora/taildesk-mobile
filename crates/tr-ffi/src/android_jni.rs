@@ -484,6 +484,24 @@ pub unsafe extern "system" fn Java_com_taildesk_mobile_NativeBridge_setHostPlatf
     }));
 }
 
+/// mode：0 文字、1 按鍵；其他值當成沒設定，維持現況
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_taildesk_mobile_NativeBridge_setTextInputMode(
+    _env: JNIEnv<'_>,
+    _cls: JClass<'_>,
+    handle: jlong,
+    mode: jint,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let Some(h) = (unsafe { handle_ref(handle) }) else {
+            return;
+        };
+        if let Some(mode) = tr_input::TextInputMode::from_code(mode) {
+            h.set_text_input_mode(mode);
+        }
+    }));
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_taildesk_mobile_NativeBridge_sendSas(
     _env: JNIEnv<'_>,

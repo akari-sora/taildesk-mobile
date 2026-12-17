@@ -8,6 +8,37 @@ use tr_proto::wire::{
     pack_mouse_button, pack_mouse_move, pack_sas_json, pack_text_chunks, pack_wheel,
 };
 
+/// 文字輸入的送法。使用者沒選過時不套用這個值，改依主機平台決定（見
+/// `InputGateway::effective_text_input_mode`）：macOS／Windows／不知道用 `Text`，
+/// Linux 用 `Keys`。使用者選過之後以選擇為準，換主機平台也不會被蓋掉。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextInputMode {
+    /// 整段文字用 JSON `text` 訊息送出。中文等字元都送得出去，
+    /// 但有些欄位（例如 macOS 鎖定畫面的密碼欄）不接受這種注入。
+    Text,
+    /// 一個字元一組按鍵事件（美式鍵盤配置）。對不到實體鍵的字元送不出去，
+    /// 數量由 `on_text_input` 回傳。
+    Keys,
+}
+
+impl TextInputMode {
+    /// FFI／JNI 用的整數：0 文字、1 按鍵。其他值回 `None`，呼叫端當成沒設定。
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Text),
+            1 => Some(Self::Keys),
+            _ => None,
+        }
+    }
+
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Text => 0,
+            Self::Keys => 1,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ReliablePacket {
     pub is_binary: bool,
@@ -36,6 +67,8 @@ pub struct InputGateway {
 
     pending_wheel: Option<PendingWheel>,
     host_platform: HostPlatform,
+    /// 使用者選的文字輸入模式；`None` 是還沒選過，依主機平台決定
+    text_input_mode: Option<TextInputMode>,
     pub reliable_queue: VecDeque<ReliablePacket>,
     pub unreliable_move_slot: Option<[u8; 10]>,
 }
@@ -61,6 +94,7 @@ impl InputGateway {
             settle_deadline: None,
             pending_wheel: None,
             host_platform: HostPlatform::Unknown,
+            text_input_mode: None,
             reliable_queue: VecDeque::with_capacity(64),
             unreliable_move_slot: None,
         }
@@ -73,6 +107,27 @@ impl InputGateway {
 
     pub fn host_platform(&self) -> HostPlatform {
         self.host_platform
+    }
+
+    /// 使用者切換文字輸入模式。切換之後以這個選擇為準，
+    /// 之後再呼叫 `set_host_platform` 不會把它重置。
+    pub fn set_text_input_mode(&mut self, mode: TextInputMode) {
+        self.text_input_mode = Some(mode);
+    }
+
+    /// 使用者選的模式；還沒選過回 `None`（依主機平台決定）
+    pub fn text_input_mode(&self) -> Option<TextInputMode> {
+        self.text_input_mode
+    }
+
+    /// 現在實際會用的模式：使用者選過就用選擇，沒選過依主機平台
+    /// （macOS／Windows／不知道用文字，Linux 用按鍵）。
+    pub fn effective_text_input_mode(&self) -> TextInputMode {
+        self.text_input_mode.unwrap_or(if self.host_platform.handles_text_message() {
+            TextInputMode::Text
+        } else {
+            TextInputMode::Keys
+        })
     }
 
     pub fn set_modifiers(&mut self, mods: u8) {
@@ -228,14 +283,14 @@ impl InputGateway {
 
     /// 輸入法或軟鍵盤打出來的文字。回傳「沒辦法送出去的字元數」，呼叫端要拿去告訴使用者。
     ///
-    /// macOS、Windows（以及不知道平台時）走 JSON `text`，一律回 0。
-    /// Linux 主機不處理 `text`，改成一個字元一組按鍵事件；對不到實體鍵的字元
-    /// （中日韓文字、表情符號等）送不出去，會算進回傳值。
+    /// 模式由 `effective_text_input_mode` 決定：文字模式走 JSON `text`，一律回 0；
+    /// 按鍵模式一個字元一組按鍵事件，對不到實體鍵的字元（中日韓文字、表情符號等）
+    /// 送不出去，會算進回傳值。使用者沒選過時依主機平台（Linux 按鍵、其他文字）。
     pub fn on_text_input(&mut self, text: &str) -> u32 {
         if text.is_empty() {
             return 0;
         }
-        if !self.host_platform.handles_text_message() {
+        if self.effective_text_input_mode() == TextInputMode::Keys {
             return self.type_text_as_keys(text);
         }
         self.flush_pending_wheel_now();
@@ -534,6 +589,90 @@ mod tests {
         assert!(gw.unreliable_move_slot.is_none());
         assert_eq!(gw.reliable_queue[0].bytes[0], OP_MOUSE_MOVE);
         assert_eq!(gw.reliable_queue[1].bytes[0], OP_KEY_DOWN);
+    }
+
+    #[test]
+    fn macos_host_with_keys_mode_sends_key_events_not_json() {
+        // 鎖定畫面密碼欄這類不接受文字注入的欄位，靠按鍵模式打進去
+        let mut gw = InputGateway::new();
+        gw.set_host_platform(HostPlatform::MacOs);
+        gw.set_text_input_mode(TextInputMode::Keys);
+        assert_eq!(gw.effective_text_input_mode(), TextInputMode::Keys);
+        assert_eq!(gw.on_text_input("aB"), 0);
+        assert!(gw.reliable_queue.iter().all(|p| p.is_binary));
+        assert_eq!(
+            key_events(&gw),
+            vec![
+                ev(true, 0, "KeyA"),
+                ev(false, 0, "KeyA"),
+                ev(true, MOD_SHIFT, "ShiftLeft"),
+                ev(true, MOD_SHIFT, "KeyB"),
+                ev(false, MOD_SHIFT, "KeyB"),
+                ev(false, 0, "ShiftLeft"),
+            ]
+        );
+        // 按鍵模式送不出的字元照舊回報數量
+        let mut gw = InputGateway::new();
+        gw.set_host_platform(HostPlatform::MacOs);
+        gw.set_text_input_mode(TextInputMode::Keys);
+        assert_eq!(gw.on_text_input("測a"), 1);
+    }
+
+    #[test]
+    fn linux_host_with_text_mode_sends_json() {
+        let mut gw = InputGateway::new();
+        gw.set_host_platform(HostPlatform::Linux);
+        gw.set_text_input_mode(TextInputMode::Text);
+        assert_eq!(gw.effective_text_input_mode(), TextInputMode::Text);
+        assert_eq!(gw.on_text_input("aB測"), 0);
+        assert_eq!(gw.reliable_queue.len(), 1);
+        assert!(!gw.reliable_queue[0].is_binary);
+        assert_eq!(gw.reliable_queue[0].bytes, r#"{"type":"text","text":"aB測"}"#.as_bytes());
+    }
+
+    #[test]
+    fn default_mode_follows_the_host_platform() {
+        for (platform, expected) in [
+            (HostPlatform::Unknown, TextInputMode::Text),
+            (HostPlatform::MacOs, TextInputMode::Text),
+            (HostPlatform::Windows, TextInputMode::Text),
+            (HostPlatform::Linux, TextInputMode::Keys),
+        ] {
+            let mut gw = InputGateway::new();
+            assert_eq!(gw.text_input_mode(), None);
+            gw.set_host_platform(platform);
+            assert_eq!(gw.effective_text_input_mode(), expected);
+        }
+    }
+
+    #[test]
+    fn chosen_mode_survives_host_platform_changes() {
+        let mut gw = InputGateway::new();
+        gw.set_text_input_mode(TextInputMode::Keys);
+        // 連線流程是先切模式、後設平台（或重連換了主機），選擇都不能被蓋掉
+        gw.set_host_platform(HostPlatform::MacOs);
+        assert_eq!(gw.text_input_mode(), Some(TextInputMode::Keys));
+        assert_eq!(gw.effective_text_input_mode(), TextInputMode::Keys);
+        gw.set_host_platform(HostPlatform::Linux);
+        assert_eq!(gw.effective_text_input_mode(), TextInputMode::Keys);
+
+        let mut gw = InputGateway::new();
+        gw.set_host_platform(HostPlatform::Linux);
+        gw.set_text_input_mode(TextInputMode::Text);
+        gw.set_host_platform(HostPlatform::MacOs);
+        assert_eq!(gw.effective_text_input_mode(), TextInputMode::Text);
+        gw.set_host_platform(HostPlatform::Linux);
+        assert_eq!(gw.effective_text_input_mode(), TextInputMode::Text);
+    }
+
+    #[test]
+    fn text_input_mode_codes_round_trip() {
+        assert_eq!(TextInputMode::from_code(0), Some(TextInputMode::Text));
+        assert_eq!(TextInputMode::from_code(1), Some(TextInputMode::Keys));
+        assert_eq!(TextInputMode::from_code(2), None);
+        assert_eq!(TextInputMode::from_code(-1), None);
+        assert_eq!(TextInputMode::Text.code(), 0);
+        assert_eq!(TextInputMode::Keys.code(), 1);
     }
 
     #[test]

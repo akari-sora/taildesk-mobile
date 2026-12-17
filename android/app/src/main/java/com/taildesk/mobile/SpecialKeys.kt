@@ -7,16 +7,29 @@ object SpecialKeys {
     /** label 是按鈕上的字；code 是 W3C KeyboardEvent.code；modifier 不是 null 的是黏著的修飾鍵 */
     class Key(val label: String, val code: String, val modifier: StickyModifiers.Modifier? = null)
 
-    val ROW: List<Key> = buildRow()
+    /**
+     * 第一列：固定不捲動、等寬排滿，全部不用找就按得到。
+     * Enter 和 Backspace 在這裡，密碼欄送出和刪字不用先捲動。
+     */
+    val PRIMARY_ROW: List<Key> = listOf(
+        Key("⏎", "Enter"),
+        Key("Esc", "Escape"),
+        Key("Tab", "Tab"),
+        Key("Ctrl", StickyModifiers.Modifier.CTRL.code, StickyModifiers.Modifier.CTRL),
+        Key("Alt", StickyModifiers.Modifier.ALT.code, StickyModifiers.Modifier.ALT),
+        Key("Shift", StickyModifiers.Modifier.SHIFT.code, StickyModifiers.Modifier.SHIFT),
+        Key("Meta", StickyModifiers.Modifier.META.code, StickyModifiers.Modifier.META),
+        Key("⌫", "Backspace")
+    )
 
-    private fun buildRow(): List<Key> {
-        val keys = ArrayList<Key>(32)
-        keys.add(Key("Esc", "Escape"))
-        keys.add(Key("Tab", "Tab"))
-        keys.add(Key("Ctrl", StickyModifiers.Modifier.CTRL.code, StickyModifiers.Modifier.CTRL))
-        keys.add(Key("Alt", StickyModifiers.Modifier.ALT.code, StickyModifiers.Modifier.ALT))
-        keys.add(Key("Shift", StickyModifiers.Modifier.SHIFT.code, StickyModifiers.Modifier.SHIFT))
-        keys.add(Key("Meta", StickyModifiers.Modifier.META.code, StickyModifiers.Modifier.META))
+    /** 第二列：方向鍵和功能鍵，可以橫向捲動 */
+    val SECONDARY_ROW: List<Key> = buildSecondaryRow()
+
+    /** 兩列合起來（測試和需要全部鍵的地方用） */
+    val ROW: List<Key> = PRIMARY_ROW + SECONDARY_ROW
+
+    private fun buildSecondaryRow(): List<Key> {
+        val keys = ArrayList<Key>(21)
         keys.add(Key("←", "ArrowLeft"))
         keys.add(Key("↓", "ArrowDown"))
         keys.add(Key("↑", "ArrowUp"))
@@ -26,8 +39,6 @@ object SpecialKeys {
         keys.add(Key("PgUp", "PageUp"))
         keys.add(Key("PgDn", "PageDown"))
         keys.add(Key("Del", "Delete"))
-        keys.add(Key("⌫", "Backspace"))
-        keys.add(Key("⏎", "Enter"))
         for (n in 1..12) keys.add(Key("F$n", "F$n"))
         return keys
     }
@@ -42,6 +53,21 @@ object SpecialKeys {
         in '0'..'9' -> "Digit$char"
         ' ' -> "Space"
         else -> null
+    }
+}
+
+/**
+ * 文字輸入的送法。沒選過（null）時依主機平台決定：Linux 用按鍵、其他用文字。
+ * 選過之後以選擇為準，重連也套用同一個選擇。
+ * [nativeValue] 是原生那邊 `tr_session_set_text_input_mode` 的值。
+ */
+enum class TextInputMode(val id: String, val nativeValue: Int) {
+    TEXT("text", 0),
+    KEYS("keys", 1);
+
+    companion object {
+        /** 認不得或沒存過回 null，代表依主機平台決定 */
+        fun fromId(id: String?): TextInputMode? = values().firstOrNull { it.id == id }
     }
 }
 

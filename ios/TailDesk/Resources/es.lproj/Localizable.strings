@@ -12,6 +12,10 @@
 "keyboard_panel" = "Fila de teclas y entrada de texto";
 "text_hint" = "Escribe el texto y toca Enviar para escribirlo en el host";
 "send" = "Enviar";
+"text_mode_auto" = "Auto";
+"text_mode_text" = "Texto";
+"text_mode_keys" = "Teclas";
+"text_mode_description" = "Modo de entrada de texto. Toca para cambiar entre texto y teclas.";
 "key_backspace" = "Retroceso";
 "key_arrow_left" = "Flecha izquierda";
 "key_arrow_down" = "Flecha abajo";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "No se pudo conectar: %@";
 "end_no_tailscale_address" = "No se encontró ninguna dirección de Tailscale. Comprueba que Tailscale está conectado en este dispositivo.";
 "end_no_local_address" = "No se encontró ninguna interfaz de red utilizable";
-"notice_text_not_typed" = "Caracteres que no se pudieron escribir en el host Linux: %@ (un host Linux solo puede escribir caracteres que existen en un teclado estadounidense)";
-"notice_text_not_typed_some" = "Algunos caracteres no se pudieron escribir en el host Linux (un host Linux solo puede escribir caracteres que existen en un teclado estadounidense)";
+"notice_text_not_typed" = "Caracteres que no se pudieron enviar como teclas: %@ (el modo de teclas solo puede escribir caracteres que existen en un teclado estadounidense)";
+"notice_text_not_typed_some" = "Algunos caracteres no se pudieron enviar como teclas (el modo de teclas solo puede escribir caracteres que existen en un teclado estadounidense)";
 "notice_sas_sent" = "Ctrl+Alt+Del enviado";
 "notice_sas_failed" = "El host no envió Ctrl+Alt+Del";
 "notice_fallback_h264" = "Falló la decodificación HEVC. Reconectando con H.264.";

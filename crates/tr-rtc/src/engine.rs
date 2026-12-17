@@ -11,7 +11,7 @@ use str0m::format::Codec;
 use str0m::media::{Direction, KeyframeRequestKind, MediaData, MediaKind, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcError};
-use tr_input::InputGateway;
+use tr_input::{InputGateway, TextInputMode};
 use tr_proto::control::{InboundHostMessage, parse_host_message};
 use tr_proto::signaling::HostPlatform;
 use tr_proto::video::{ParsedAccessUnit, VideoCodecKind};
@@ -133,8 +133,10 @@ pub enum EngineCommand {
     Key { down: bool, repeat: bool, code: String },
     SetModifiers { mods: u8 },
     TextInput { text: String },
-    /// 主機平台（`/api/status` 的 `platform`），決定文字輸入怎麼送
+    /// 主機平台（`/api/status` 的 `platform`），決定文字輸入預設怎麼送
     SetHostPlatform { platform: HostPlatform },
+    /// 使用者選的文字輸入模式；選過之後以它為準，不被主機平台蓋掉
+    SetTextInputMode { mode: TextInputMode },
     SendWindowsSas,
     NotifyFirstFrameDecoded,
     RequestKeyframe,
@@ -154,7 +156,7 @@ pub trait SessionCallbacks: Send + 'static {
     /// IO 執行緒結束前呼叫一次，之後不會再有任何回呼
     fn on_session_ended(&mut self, _reason: SessionEndReason) {}
 
-    /// 文字輸入裡有 `count` 個字元送不出去（主機是 Linux 而字元對不到按鍵）
+    /// 文字輸入裡有 `count` 個字元送不出去（按鍵模式下字元對不到按鍵）
     fn on_text_not_sent(&mut self, _count: u32) {}
 
     /// 關鍵幀的 SPS 讀出來的畫面大小，第一次和每次改變時呼叫，在那一張的 `on_video_frame` 之前
@@ -189,6 +191,8 @@ pub struct PreparedRtcSession {
     pub hold_video_ready: bool,
     /// 主機平台，不知道就維持 `Unknown`（文字照舊用 JSON `text` 送）
     pub host_platform: HostPlatform,
+    /// 使用者選的文字輸入模式；`None` 是沒選過，依主機平台決定
+    pub text_input_mode: Option<TextInputMode>,
 }
 
 pub struct RunningRtcHandle {
@@ -304,6 +308,7 @@ impl PreparedRtcSession {
             offer_sdp,
             hold_video_ready: false,
             host_platform: HostPlatform::Unknown,
+            text_input_mode: None,
         })
     }
 
@@ -334,6 +339,9 @@ impl PreparedRtcSession {
         let thread_commander = commander.clone();
         let mut gateway = InputGateway::new();
         gateway.set_host_platform(self.host_platform);
+        if let Some(mode) = self.text_input_mode {
+            gateway.set_text_input_mode(mode);
+        }
 
         let join = thread::Builder::new()
             .name("tr-rtc-io".to_string())
@@ -642,6 +650,9 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                     }
                     EngineCommand::SetHostPlatform { platform } => {
                         self.gateway.set_host_platform(platform);
+                    }
+                    EngineCommand::SetTextInputMode { mode } => {
+                        self.gateway.set_text_input_mode(mode);
                     }
                     EngineCommand::SendWindowsSas => {
                         self.gateway.on_windows_sas();

@@ -12,6 +12,10 @@
 "keyboard_panel" = "按鍵列和文字輸入";
 "text_hint" = "輸入文字後按送出，會打到主機上";
 "send" = "送出";
+"text_mode_auto" = "自動";
+"text_mode_text" = "文字";
+"text_mode_keys" = "按鍵";
+"text_mode_description" = "文字輸入模式。點按切換整段文字或逐字按鍵送出。";
 "key_backspace" = "退格";
 "key_arrow_left" = "向左";
 "key_arrow_down" = "向下";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "連線失敗：%@";
 "end_no_tailscale_address" = "找不到 Tailscale 的位址，請確認這台裝置的 Tailscale 已經連線";
 "end_no_local_address" = "找不到可以用的網路介面";
-"notice_text_not_typed" = "有 %@ 個字元無法在 Linux 主機上輸入（Linux 主機只能輸入美式鍵盤打得出來的字元）";
-"notice_text_not_typed_some" = "有些字元無法在 Linux 主機上輸入（Linux 主機只能輸入美式鍵盤打得出來的字元）";
+"notice_text_not_typed" = "有 %@ 個字元無法用按鍵方式送出（按鍵模式只能輸入美式鍵盤打得出來的字元）";
+"notice_text_not_typed_some" = "有些字元無法用按鍵方式送出（按鍵模式只能輸入美式鍵盤打得出來的字元）";
 "notice_sas_sent" = "已送出 Ctrl+Alt+Del";
 "notice_sas_failed" = "主機沒有送出 Ctrl+Alt+Del";
 "notice_fallback_h264" = "這台裝置解不出 HEVC，改用 H.264 重新連線";

@@ -17,6 +17,10 @@
     <string name="keyboard">키보드</string>
     <string name="text_hint">호스트로 보낼 텍스트</string>
     <string name="send">보내기</string>
+    <string name="text_mode_auto">자동</string>
+    <string name="text_mode_text">텍스트</string>
+    <string name="text_mode_keys">키</string>
+    <string name="text_mode_description">텍스트 입력 모드. 눌러서 텍스트 전송과 키 전송을 전환합니다.</string>
     <string name="key_enter">Enter</string>
     <string name="key_backspace">백스페이스</string>
     <string name="key_sticky_on">%1$s, 누른 상태</string>

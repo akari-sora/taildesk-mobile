@@ -17,6 +17,7 @@ use tr_proto::wire::MouseButton;
 use tr_rtc::engine::{
     EngineCommand, PreparedRtcSession, RunningRtcHandle, SessionCallbacks, SessionEndReason,
 };
+use tr_input::TextInputMode;
 use tr_rtc::net_probe::{UdpBindPolicy, bind_session_udp, enumerate_local_interfaces};
 
 /// `TrEventCallback` 的 event_kind。1 到 6 和 -1 是原本就有的，數字不能改；7 之後是後來加的。
@@ -55,6 +56,7 @@ struct SessionState {
     prepared: Option<PreparedRtcSession>,
     running: Option<RunningRtcHandle>,
     host_platform: HostPlatform,
+    text_input_mode: Option<TextInputMode>,
 }
 
 /// 每個匯出函式只拿 `&TrSessionHandle`，狀態都在鎖裡，所以除了 destroy 以外可以從任何執行緒同時呼叫。
@@ -73,6 +75,7 @@ impl TrSessionHandle {
                 prepared: Some(prepared),
                 running: None,
                 host_platform: HostPlatform::Unknown,
+                text_input_mode: None,
             }),
             #[cfg(any(target_os = "android", feature = "host-typecheck"))]
             android_decoder: std::sync::Arc::new(Mutex::new(android_decoder::AndroidHardwareDecoder::new())),
@@ -91,6 +94,7 @@ impl TrSessionHandle {
             return start_status::NOT_PREPARED;
         };
         prepared.host_platform = st.host_platform;
+        prepared.text_input_mode = st.text_input_mode;
         match prepared.start_with_answer(answer_sdp, callbacks) {
             Ok(run) => {
                 st.running = Some(run);
@@ -112,6 +116,14 @@ impl TrSessionHandle {
         st.host_platform = platform;
         if let Some(run) = &st.running {
             run.send_cmd(EngineCommand::SetHostPlatform { platform });
+        }
+    }
+
+    fn set_text_input_mode(&self, mode: TextInputMode) {
+        let mut st = self.lock();
+        st.text_input_mode = Some(mode);
+        if let Some(run) = &st.running {
+            run.send_cmd(EngineCommand::SetTextInputMode { mode });
         }
     }
 
@@ -480,6 +492,25 @@ pub unsafe extern "C" fn tr_session_set_host_platform(
                 .map_or(HostPlatform::Unknown, HostPlatform::from_status)
         };
         h.set_host_platform(platform);
+    }));
+}
+
+/// 設定文字輸入模式：0 文字（整段 JSON `text`）、1 按鍵（一個字元一組按鍵事件）。
+/// 啟動前後都可以呼叫。選過之後以這個選擇為準，之後設定主機平台不會把它重置；
+/// 沒呼叫過就依主機平台決定（Linux 按鍵、其他文字）。
+/// 其他值當成沒設定，維持現況。
+///
+/// # Safety
+/// `handle` 是空指標，或指向還沒 destroy 的工作階段。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tr_session_set_text_input_mode(handle: *mut TrSessionHandle, mode: i32) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let Some(h) = (unsafe { handle.as_ref() }) else {
+            return;
+        };
+        if let Some(mode) = TextInputMode::from_code(mode) {
+            h.set_text_input_mode(mode);
+        }
     }));
 }
 

@@ -1661,6 +1661,7 @@ dependencies = [
  "ndk-sys",
  "serde_json",
  "str0m",
+ "tr-input",
  "tr-proto",
  "tr-rtc",
 ]

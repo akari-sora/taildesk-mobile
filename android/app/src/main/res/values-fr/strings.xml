@@ -17,6 +17,10 @@
     <string name="keyboard">Clavier</string>
     <string name="text_hint">Texte à envoyer à l\'hôte</string>
     <string name="send">Envoyer</string>
+    <string name="text_mode_auto">Auto</string>
+    <string name="text_mode_text">Texte</string>
+    <string name="text_mode_keys">Touches</string>
+    <string name="text_mode_description">Mode de saisie de texte. Touchez pour basculer entre texte et touches.</string>
     <string name="key_enter">Entrée</string>
     <string name="key_backspace">Retour arrière</string>
     <string name="key_sticky_on">%1$s, maintenue</string>

@@ -23,7 +23,7 @@ import kotlin.math.min
  * 這個檔案沒有編譯過，也沒有在裝置上跑過。
  *
  * 三種執行緒：
- * - 主執行緒：建構、[start]、[stop]、[onForeground]、[sendText]、[tapKey]、[sendSas]，還有所有碰 View 和 [Callbacks] 的地方。
+ * - 主執行緒：建構、[start]、[stop]、[onForeground]、[sendText]、[tapKey]、[sendSas]、[setTextInputMode]，還有所有碰 View 和 [Callbacks] 的地方。
  * - 工作執行緒（單一條）：所有會等的事（HTTP、prepare、start、destroy）和 [SessionLogic]。事件在這裡一個一個處理。
  * - 原生的 IO 執行緒：[NativeListener] 的回呼。只把事件丟給工作執行緒就回去，不等任何東西、不碰 handle。
  *
@@ -38,7 +38,9 @@ class SessionController(
     private val view: RemoteSessionView,
     private val endpoint: HostEndpoint,
     token: String?,
-    private val callbacks: Callbacks
+    private val callbacks: Callbacks,
+    /** 使用者選的文字輸入模式；null 是沒選過，依主機平台決定。之後可用 [setTextInputMode] 改 */
+    initialTextInputMode: TextInputMode? = null
 ) {
     /** 都在主執行緒上呼叫；[stop] 之後不會再被呼叫 */
     interface Callbacks {
@@ -78,6 +80,10 @@ class SessionController(
     /** 目前可以收輸入的 handle；工作執行緒寫，主執行緒讀 */
     @Volatile
     private var liveHandle: SessionHandle? = null
+
+    /** 使用者選的文字輸入模式；主執行緒寫（切換時），工作執行緒讀（每次連線套用） */
+    @Volatile
+    private var textInputMode: TextInputMode? = initialTextInputMode
 
     // ---- 只在工作執行緒上用 ----
     private val logic = SessionLogic(endpoint.isDirectMode) { attempt, isDirectMode ->
@@ -161,6 +167,16 @@ class SessionController(
     fun setModifiers(mods: Int): Boolean {
         if (closed) return false
         return liveHandle?.use { NativeBridge.setModifiers(it, mods) } != null
+    }
+
+    /**
+     * 切換文字輸入模式。活著的工作階段馬上生效，之後的重連也套用同一個選擇。
+     * 還沒連上時先記著，連上時套用，所以這裡不回傳送出與否。
+     */
+    fun setTextInputMode(mode: TextInputMode) {
+        textInputMode = mode
+        if (closed) return
+        liveHandle?.use { NativeBridge.setTextInputMode(it, mode.nativeValue) }
     }
 
     /** 要主機送 Ctrl+Alt+Del。只有 Windows 主機支援，呼叫端自己看平台 */
@@ -305,6 +321,9 @@ class SessionController(
 
         handle.use {
             NativeBridge.setHostPlatform(it, status.platform)
+            // 使用者選過的模式要在啟動前套好，第一段文字就照對的方式送；
+            // 沒選過就不下發，依主機平台決定
+            textInputMode?.let { mode -> NativeBridge.setTextInputMode(it, mode.nativeValue) }
             NativeBridge.setRequestedViewport(it, maxWidth, maxHeight)
         }
         // 啟動之前送進去的輸入和關鍵幀要求，原生那邊會安靜地略過

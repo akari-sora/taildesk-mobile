@@ -17,6 +17,10 @@
     <string name="keyboard">Teclado</string>
     <string name="text_hint">Texto para enviar al host</string>
     <string name="send">Enviar</string>
+    <string name="text_mode_auto">Auto</string>
+    <string name="text_mode_text">Texto</string>
+    <string name="text_mode_keys">Teclas</string>
+    <string name="text_mode_description">Modo de entrada de texto. Toca para cambiar entre texto y teclas.</string>
     <string name="key_enter">Intro</string>
     <string name="key_backspace">Retroceso</string>
     <string name="key_sticky_on">%1$s, mantenida</string>

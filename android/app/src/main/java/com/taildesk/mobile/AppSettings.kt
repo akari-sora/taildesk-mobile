@@ -24,6 +24,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_HAPTICS, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
 
+    /** 文字輸入模式；null 是還沒選過，依主機平台決定 */
+    var textInputMode: TextInputMode?
+        get() = TextInputMode.fromId(prefs.getString(KEY_TEXT_INPUT_MODE, null))
+        set(value) = prefs.edit().putString(KEY_TEXT_INPUT_MODE, value?.id).apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true)
         set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
@@ -34,5 +39,6 @@ class AppSettings(context: Context) {
         const val KEY_REVERSE_SCROLL = "reverse_scroll"
         const val KEY_HAPTICS = "haptics"
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        const val KEY_TEXT_INPUT_MODE = "text_input_mode"
     }
 }

@@ -81,7 +81,12 @@ class StickyModifiersTest {
     fun specialKeyRowHasTheModifiersAndFunctionKeys() {
         val row = SpecialKeys.ROW
         assertEquals(29, row.size)
-        assertEquals("Escape", row.first().code)
+        // 第一列固定不捲動：Enter 在最前面、Backspace 在最後面，都不用捲動就按得到
+        assertEquals(
+            listOf("Enter", "Escape", "Tab", "ControlLeft", "AltLeft", "ShiftLeft", "MetaLeft", "Backspace"),
+            SpecialKeys.PRIMARY_ROW.map { it.code }
+        )
+        assertEquals("ArrowLeft", SpecialKeys.SECONDARY_ROW.first().code)
         assertEquals("F12", row.last().code)
         assertEquals(4, row.count { it.modifier != null })
         for (item in row) {
@@ -100,6 +105,17 @@ class StickyModifiersTest {
         assertNull(SpecialKeys.codeForChar('é'))
         assertNull(SpecialKeys.codeForChar('中'))
         assertNull(SpecialKeys.codeForChar('-'))
+    }
+
+    @Test
+    fun textInputModeFromId() {
+        assertEquals(TextInputMode.TEXT, TextInputMode.fromId("text"))
+        assertEquals(TextInputMode.KEYS, TextInputMode.fromId("keys"))
+        // 沒選過或認不得回 null，代表依主機平台決定
+        assertNull(TextInputMode.fromId(null))
+        assertNull(TextInputMode.fromId("auto"))
+        assertEquals(0, TextInputMode.TEXT.nativeValue)
+        assertEquals(1, TextInputMode.KEYS.nativeValue)
     }
 
     @Test

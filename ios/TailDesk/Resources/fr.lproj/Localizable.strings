@@ -12,6 +12,10 @@
 "keyboard_panel" = "Rangée de touches et saisie de texte";
 "text_hint" = "Saisissez le texte puis touchez Envoyer pour le saisir sur l'hôte";
 "send" = "Envoyer";
+"text_mode_auto" = "Auto";
+"text_mode_text" = "Texte";
+"text_mode_keys" = "Touches";
+"text_mode_description" = "Mode de saisie de texte. Touchez pour basculer entre texte et touches.";
 "key_backspace" = "Retour arrière";
 "key_arrow_left" = "Flèche gauche";
 "key_arrow_down" = "Flèche bas";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "Échec de la connexion : %@";
 "end_no_tailscale_address" = "Aucune adresse Tailscale trouvée. Vérifiez que Tailscale est connecté sur cet appareil.";
 "end_no_local_address" = "Aucune interface réseau utilisable";
-"notice_text_not_typed" = "Caractères non saisis sur l'hôte Linux : %@ (un hôte Linux ne peut saisir que les caractères présents sur un clavier américain)";
-"notice_text_not_typed_some" = "Certains caractères n'ont pas pu être saisis sur l'hôte Linux (un hôte Linux ne peut saisir que les caractères présents sur un clavier américain)";
+"notice_text_not_typed" = "Caractères non envoyés en touches : %@ (le mode touches ne peut saisir que les caractères présents sur un clavier américain)";
+"notice_text_not_typed_some" = "Certains caractères n'ont pas pu être envoyés en touches (le mode touches ne peut saisir que les caractères présents sur un clavier américain)";
 "notice_sas_sent" = "Ctrl+Alt+Del envoyé";
 "notice_sas_failed" = "L'hôte n'a pas envoyé Ctrl+Alt+Del";
 "notice_fallback_h264" = "Échec du décodage HEVC. Reconnexion en H.264.";

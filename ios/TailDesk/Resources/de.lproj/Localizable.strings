@@ -12,6 +12,10 @@
 "keyboard_panel" = "Tastenleiste und Texteingabe";
 "text_hint" = "Text eingeben und auf Senden tippen, er wird auf dem Host eingegeben";
 "send" = "Senden";
+"text_mode_auto" = "Auto";
+"text_mode_text" = "Text";
+"text_mode_keys" = "Tasten";
+"text_mode_description" = "Texteingabemodus. Tippen, um zwischen Text und Tastenschlägen zu wechseln.";
 "key_backspace" = "Rücktaste";
 "key_arrow_left" = "Pfeil links";
 "key_arrow_down" = "Pfeil unten";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "Verbindung fehlgeschlagen: %@";
 "end_no_tailscale_address" = "Keine Tailscale-Adresse gefunden. Prüfen, ob Tailscale auf diesem Gerät verbunden ist.";
 "end_no_local_address" = "Keine nutzbare Netzwerkschnittstelle gefunden";
-"notice_text_not_typed" = "Zeichen, die auf dem Linux-Host nicht eingegeben werden konnten: %@ (ein Linux-Host kann nur Zeichen eingeben, die es auf einer US-Tastatur gibt)";
-"notice_text_not_typed_some" = "Einige Zeichen konnten auf dem Linux-Host nicht eingegeben werden (ein Linux-Host kann nur Zeichen eingeben, die es auf einer US-Tastatur gibt)";
+"notice_text_not_typed" = "Zeichen, die nicht als Tastenschläge gesendet werden konnten: %@ (der Tastenmodus kann nur Zeichen einer US-Tastatur eingeben)";
+"notice_text_not_typed_some" = "Einige Zeichen konnten nicht als Tastenschläge gesendet werden (der Tastenmodus kann nur Zeichen einer US-Tastatur eingeben)";
 "notice_sas_sent" = "Ctrl+Alt+Del gesendet";
 "notice_sas_failed" = "Der Host hat Ctrl+Alt+Del nicht gesendet";
 "notice_fallback_h264" = "HEVC-Dekodierung fehlgeschlagen. Neue Verbindung mit H.264.";

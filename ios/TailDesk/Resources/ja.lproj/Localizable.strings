@@ -12,6 +12,10 @@
 "keyboard_panel" = "キー列とテキスト入力";
 "text_hint" = "テキストを入力して送信を押すと、ホストに入力されます";
 "send" = "送信";
+"text_mode_auto" = "自動";
+"text_mode_text" = "テキスト";
+"text_mode_keys" = "キー";
+"text_mode_description" = "テキスト入力モード。タップでテキスト送信とキー送信を切り替えます。";
 "key_backspace" = "Backspace";
 "key_arrow_left" = "左矢印";
 "key_arrow_down" = "下矢印";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "接続に失敗しました：%@";
 "end_no_tailscale_address" = "Tailscale のアドレスが見つかりません。この端末の Tailscale が接続されていることを確認してください";
 "end_no_local_address" = "使用できるネットワークインターフェースが見つかりません";
-"notice_text_not_typed" = "%@ 文字を Linux ホストで入力できませんでした（Linux ホストでは US キーボードで打てる文字しか入力できません）";
-"notice_text_not_typed_some" = "一部の文字を Linux ホストで入力できませんでした（Linux ホストでは US キーボードで打てる文字しか入力できません）";
+"notice_text_not_typed" = "%@ 文字をキー送信できませんでした（キーモードでは US キーボードで打てる文字しか入力できません）";
+"notice_text_not_typed_some" = "一部の文字をキー送信できませんでした（キーモードでは US キーボードで打てる文字しか入力できません）";
 "notice_sas_sent" = "Ctrl+Alt+Del を送信しました";
 "notice_sas_failed" = "ホストが Ctrl+Alt+Del を送信しませんでした";
 "notice_fallback_h264" = "HEVC のデコードに失敗したため、H.264 で再接続します";

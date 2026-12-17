@@ -84,8 +84,8 @@ final class SessionDecisionsTests: XCTestCase {
     }
 
     // 測試不帶字串表，所以比的是字串表的鍵和參數，不是某個語言的文字（文字跟著裝置語言變）。
-    // 「Linux」寫在 notice_text_not_typed 和 notice_text_not_typed_some 這兩句的翻譯裡。
-    func testTextNotSentNoticeMentionsCountAndLinux() {
+    // 按鍵模式的說明寫在 notice_text_not_typed 和 notice_text_not_typed_some 這兩句的翻譯裡。
+    func testTextNotSentNoticeMentionsCount() {
         XCTAssertEqual(
             UserNotice.textNotSent(count: 3).message,
             LocalizedMessage("notice_text_not_typed", "3")

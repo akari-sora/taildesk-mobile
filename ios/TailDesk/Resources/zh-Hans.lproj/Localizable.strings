@@ -12,6 +12,10 @@
 "keyboard_panel" = "按键栏和文字输入";
 "text_hint" = "输入文字后点发送，会输入到主机上";
 "send" = "发送";
+"text_mode_auto" = "自动";
+"text_mode_text" = "文本";
+"text_mode_keys" = "按键";
+"text_mode_description" = "文本输入模式。点按切换整段文本或逐字按键发送。";
 "key_backspace" = "退格";
 "key_arrow_left" = "向左";
 "key_arrow_down" = "向下";
@@ -64,8 +68,8 @@
 "end_connect_failed_detail" = "连接失败：%@";
 "end_no_tailscale_address" = "找不到 Tailscale 地址，请确认此设备的 Tailscale 已连接";
 "end_no_local_address" = "找不到可用的网络接口";
-"notice_text_not_typed" = "有 %@ 个字符无法在 Linux 主机上输入（Linux 主机只能输入美式键盘能打出的字符）";
-"notice_text_not_typed_some" = "有些字符无法在 Linux 主机上输入（Linux 主机只能输入美式键盘能打出的字符）";
+"notice_text_not_typed" = "有 %@ 个字符无法用按键方式发送（按键模式只能输入美式键盘能打出的字符）";
+"notice_text_not_typed_some" = "有些字符无法用按键方式发送（按键模式只能输入美式键盘能打出的字符）";
 "notice_sas_sent" = "已发送 Ctrl+Alt+Del";
 "notice_sas_failed" = "主机未发送 Ctrl+Alt+Del";
 "notice_fallback_h264" = "HEVC 解码失败，改用 H.264 重新连接";
