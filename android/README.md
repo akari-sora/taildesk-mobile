@@ -36,7 +36,11 @@ The unit tests in `app/src/test` were run in the cloud with `./gradlew testDebug
 | `…/TailscaleNetProbe.kt` | Looks up the addresses of the Tailscale and LAN interfaces, and the level of the hardware HEVC decoder |
 | `…/RemoteSessionView.kt` | The remote screen (SurfaceView) and the trackpad gestures |
 | `…/MainActivity.kt` | The only screen |
-| `app/src/test/java/com/taildesk/mobile/` | JVM unit tests for `SessionLogic`, `HostEndpoint`, `SessionHandle` |
+| `…/Displays.kt` | The host's display list: cleaning up `/api/status` entries and choosing which display a connection uses. No `android.*` |
+| `…/SavedHosts.kt` | Remembered hosts (name and address, never the token) and their serialization. No `android.*` |
+| `…/StreamMode.kt` | Stream modes (Data saver / Standard / High frame rate) mapped to the offer's fps and bitrate |
+| `…/ClipboardTyping.kt` | Planning "type the clipboard as keystrokes": normalization and typeable/untypeable counts. No `android.*` |
+| `app/src/test/java/com/taildesk/mobile/` | JVM unit tests for `SessionLogic`, `HostEndpoint`, `SessionHandle`, `Displays`, `SavedHosts`, `StreamMode`, `ClipboardTyping` |
 
 ## How to build
 

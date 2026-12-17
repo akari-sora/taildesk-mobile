@@ -39,11 +39,18 @@ class TailRemoteApiClient(rawUrl: String) {
 
     data class HostStatus(
         val platform: String,
-        val primaryDisplayId: String,
+        /** 主機自己報的名稱（`/api/status` 的 name）；沒報是空字串 */
+        val hostName: String,
+        /** 主機的全部螢幕，順序照主機回的；清理規則在 [Displays.parse] */
+        val displays: List<HostDisplay>,
         val supportsHevc: Boolean,
         val hostVersion: String,
         val permissionsReady: Boolean
-    )
+    ) {
+        /** 沒選過螢幕時的預設：主螢幕，沒有標主螢幕就第一台 */
+        val primaryDisplayId: String
+            get() = Displays.choose(displays, null)?.id ?: ""
+    }
 
     private fun openWithOrigin(path: String, method: String): HttpURLConnection {
         val conn = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
@@ -86,16 +93,21 @@ class TailRemoteApiClient(rawUrl: String) {
             conn.disconnect()
         }
 
-        val displays = json.optJSONArray("displays")
-        var displayId = ""
-        if (displays != null && displays.length() > 0) {
-            displayId = displays.getJSONObject(0).getString("id")
-            for (i in 0 until displays.length()) {
-                val d = displays.getJSONObject(i)
-                if (d.optBoolean("primary", false)) {
-                    displayId = d.getString("id")
-                    break
-                }
+        // 螢幕清單：這裡只把 JSON 欄位讀出來，清理和挑選在 Displays（測得到的地方）。
+        // 欄位缺了或型別不對就用預設值，不要因為一台螢幕的欄位壞掉整次連線失敗。
+        val rawDisplays = ArrayList<Displays.Raw>()
+        val displaysJson = json.optJSONArray("displays")
+        if (displaysJson != null) {
+            for (i in 0 until displaysJson.length()) {
+                val d = displaysJson.optJSONObject(i) ?: continue
+                rawDisplays += Displays.Raw(
+                    id = d.optString("id").takeIf { it.isNotEmpty() },
+                    name = d.optString("name").takeIf { it.isNotEmpty() },
+                    width = d.optInt("width", 0),
+                    height = d.optInt("height", 0),
+                    primary = d.optBoolean("primary", false),
+                    isVirtual = d.optBoolean("isVirtual", false)
+                )
             }
         }
         val codecs = json.optJSONArray("codecs")
@@ -110,7 +122,8 @@ class TailRemoteApiClient(rawUrl: String) {
         val ver = json.optJSONObject("update")?.optString("current") ?: ""
         return HostStatus(
             platform = json.optString("platform", "unknown"),
-            primaryDisplayId = displayId,
+            hostName = json.optString("name", "").trim(),
+            displays = Displays.parse(rawDisplays),
             supportsHevc = hevc,
             hostVersion = ver,
             permissionsReady = rec && acc
@@ -120,19 +133,18 @@ class TailRemoteApiClient(rawUrl: String) {
     fun sendOffer(
         sdp: String,
         displayId: String,
-        fps: Int,
+        streamMode: StreamMode,
         hevcLevel: Int,
         maxW: Int,
-        maxH: Int,
-        dataSaver: Boolean
+        maxH: Int
     ): Pair<String, String> {
         val payload = JSONObject().apply {
             put("sdp", sdp)
             put("displayID", displayId)
-            put("fps", if (dataSaver) 30 else fps)
+            put("fps", streamMode.fps)
             put("audio", false)
             put("showCursor", false)
-            put("maxBitrateMbps", if (dataSaver) 3 else 25)
+            put("maxBitrateMbps", streamMode.maxBitrateMbps)
             put("maxWidth", (maxW / 2) * 2)
             put("maxHeight", (maxH / 2) * 2)
             if (hevcLevel > 0) {

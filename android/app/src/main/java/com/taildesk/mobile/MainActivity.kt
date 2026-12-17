@@ -5,6 +5,8 @@ package com.taildesk.mobile
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -23,7 +25,10 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.EnumMap
@@ -35,7 +40,8 @@ import java.util.Locale
  *
  * 連線的流程和重連都在 [SessionController] 裡；這裡只把它回報的狀態換成畫面。
  * 權杖只留在輸入框裡，不寫到磁碟，App 被系統收掉之後要重新輸入。
- * 設定（指標速度、捲動方向、觸覺回饋、螢幕保持開啟）存在 [AppSettings]，裡面沒有機密。
+ * 主機位址和名稱會記住（[SavedHosts]，存之前先拿掉網址裡的 token），
+ * 設定（指標速度、捲動方向、觸覺回饋、螢幕保持開啟、串流模式）存在 [AppSettings]，裡面沒有機密。
  *
  * 示範模式不連網路、不建立工作階段：畫面是 [RemoteSessionView] 自己畫的測試圖，
  * 按鍵和文字都不會送到任何地方，上方一直有「示範模式」的標示。
@@ -52,6 +58,10 @@ class MainActivity : Activity() {
     private lateinit var tokenInput: EditText
     private lateinit var connectMessage: TextView
     private lateinit var demoCaption: View
+    private lateinit var savedHostsList: LinearLayout
+    private lateinit var savedHostsEmpty: TextView
+    private lateinit var chooseDisplayButton: Button
+    private lateinit var displayButton: Button
 
     private lateinit var topBar: View
     private lateinit var statusDot: View
@@ -91,8 +101,15 @@ class MainActivity : Activity() {
     /** 現在是不是示範的工作階段頁。是的話 [controller] 一定是 null，什麼都不會送出去。 */
     private var demoSession = false
 
-    /** 「連線中」卡片上顯示的主機文字。 */
+    /** 「連線中」卡片上顯示的主機文字（不含 token）。 */
     private var sessionHost = ""
+
+    /** 主機最近一次回報的螢幕清單和這次連線用的那台；還沒連上是空的 */
+    private var knownDisplays: List<HostDisplay> = emptyList()
+    private var currentDisplayId: String? = null
+
+    /** 連線前向主機問螢幕清單的請求進行中，避免連點 */
+    private var probingDisplays = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +124,10 @@ class MainActivity : Activity() {
         tokenInput = findViewById(R.id.token_input)
         connectMessage = findViewById(R.id.connect_message)
         demoCaption = findViewById(R.id.demo_caption)
+        savedHostsList = findViewById(R.id.saved_hosts_list)
+        savedHostsEmpty = findViewById(R.id.saved_hosts_empty)
+        chooseDisplayButton = findViewById(R.id.choose_display_button)
+        displayButton = findViewById(R.id.display_button)
         topBar = findViewById(R.id.top_bar)
         statusDot = findViewById(R.id.status_dot)
         statusText = findViewById(R.id.status_text)
@@ -146,6 +167,20 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.settings_button).setOnClickListener { openSettings() }
         findViewById<View>(R.id.demo_button).setOnClickListener { applyDemo(DemoState.SESSION) }
         findViewById<View>(R.id.settings_back).setOnClickListener { closeSettings() }
+        chooseDisplayButton.setOnClickListener { probeDisplays() }
+        findViewById<View>(R.id.save_host_button).setOnClickListener { saveCurrentHostDialog() }
+        displayButton.setOnClickListener {
+            if (knownDisplays.isEmpty()) {
+                Toast.makeText(this, getString(R.string.display_none_found), Toast.LENGTH_SHORT).show()
+            } else {
+                showDisplayChooser(knownDisplays, currentDisplayId, inSession = true)
+            }
+        }
+        findViewById<View>(R.id.clipboard_button).setOnClickListener { typeClipboard() }
+
+        // 記住的主機清單；連線頁預填最近使用的那台（位址裡沒有 token）
+        refreshSavedHosts()
+        settings.savedHosts.firstOrNull()?.let { hostInput.setText(it.address) }
 
         disconnectButton.setOnClickListener { leaveSession() }
         overlayDisconnect.setOnClickListener { leaveSession() }
@@ -316,29 +351,38 @@ class MainActivity : Activity() {
 
     // ---- 連線和工作階段 ----
 
+    /** 位址檢查沒過時給使用者看的字 */
+    private fun problemMessage(problem: HostEndpoint.Problem): String = getString(
+        when (problem) {
+            HostEndpoint.Problem.EMPTY -> R.string.problem_empty
+            HostEndpoint.Problem.MALFORMED -> R.string.problem_malformed
+            HostEndpoint.Problem.UNSUPPORTED_SCHEME -> R.string.problem_scheme
+            HostEndpoint.Problem.CLEARTEXT_NOT_PRIVATE_IPV4 -> R.string.problem_cleartext
+        }
+    )
+
+    /** 這台主機上次選的螢幕 id：先看已儲存主機的紀錄，再看連線前選的那個 */
+    private fun preferredDisplayFor(address: String): String? {
+        val key = SavedHosts.stripToken(address)
+        SavedHosts.find(settings.savedHosts, key)?.displayId?.let { return it }
+        return settings.preferredDisplay?.takeIf { it.first == key }?.second
+    }
+
     private fun connect() {
         if (controller != null) return
         resetDemo()
         val endpoint = when (val parsed = HostEndpoint.parse(hostInput.text.toString())) {
             is HostEndpoint.Parsed.Ok -> parsed.endpoint
             is HostEndpoint.Parsed.Rejected -> {
-                showConnectMessage(
-                    getString(
-                        when (parsed.problem) {
-                            HostEndpoint.Problem.EMPTY -> R.string.problem_empty
-                            HostEndpoint.Problem.MALFORMED -> R.string.problem_malformed
-                            HostEndpoint.Problem.UNSUPPORTED_SCHEME -> R.string.problem_scheme
-                            HostEndpoint.Problem.CLEARTEXT_NOT_PRIVATE_IPV4 -> R.string.problem_cleartext
-                        }
-                    )
-                )
+                showConnectMessage(problemMessage(parsed.problem))
                 return
             }
         }
         hideKeyboard(hostInput)
         showConnectMessage(null)
         warnedHostVersion = false
-        sessionHost = hostInput.text.toString().trim()
+        // 顯示和儲存都用拿掉 token 的版本；token 只留在輸入框和這次連線裡
+        sessionHost = SavedHosts.stripToken(hostInput.text.toString())
         prepareSessionChrome(demo = false)
         renderConnecting()
         showPage(sessionPage)
@@ -352,9 +396,17 @@ class MainActivity : Activity() {
             object : SessionController.Callbacks {
                 override fun onStatus(status: SessionLogic.Status) = showStatus(status)
                 override fun onNotice(notice: SessionLogic.Notice) = showNotice(notice)
-                override fun onHostInfo(platform: String, hostVersion: String) = showHostInfo(platform, hostVersion)
+                override fun onHostInfo(
+                    platform: String,
+                    hostVersion: String,
+                    hostName: String,
+                    displays: List<HostDisplay>,
+                    currentDisplayId: String
+                ) = showHostInfo(platform, hostVersion, hostName, displays, currentDisplayId)
             },
-            settings.textInputMode
+            settings.textInputMode,
+            preferredDisplayFor(sessionHost),
+            settings.streamMode
         )
         controller = created
         created.start()
@@ -363,6 +415,9 @@ class MainActivity : Activity() {
     /** 進工作階段頁之前把上一次留下的東西清掉。真的連線和示範共用。 */
     private fun prepareSessionChrome(demo: Boolean) {
         hostPlatform = null
+        knownDisplays = emptyList()
+        currentDisplayId = null
+        displayButton.visibility = View.GONE
         refreshTextModeButton()
         sticky.forget()
         refreshModifierCaps()
@@ -395,7 +450,9 @@ class MainActivity : Activity() {
         controller = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setPulse(false)
+        displayButton.visibility = View.GONE
         setKeyPanelOpen(false, raiseKeyboard = false)
+        refreshSavedHosts()
         showConnectMessage(message)
         showPage(connectPage)
     }
@@ -519,18 +576,43 @@ class MainActivity : Activity() {
             is SessionLogic.Notice.TextNotTyped -> getString(R.string.notice_text_not_typed, notice.count)
             SessionLogic.Notice.FallingBackToH264 -> getString(R.string.notice_fallback_h264)
             SessionLogic.Notice.SasFailed -> getString(R.string.notice_sas_failed)
+            SessionLogic.Notice.PreferredDisplayMissing -> getString(R.string.notice_display_missing)
         }
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
-    private fun showHostInfo(platform: String, hostVersion: String) {
+    private fun showHostInfo(
+        platform: String,
+        hostVersion: String,
+        hostName: String,
+        displays: List<HostDisplay>,
+        displayId: String
+    ) {
         hostPlatform = platform
+        knownDisplays = displays
+        currentDisplayId = displayId.takeIf { it.isNotEmpty() }
+        displayButton.visibility = if (displays.isNotEmpty() && !demoSession) View.VISIBLE else View.GONE
         refreshTextModeButton()
         // Ctrl+Alt+Del 只有 Windows 主機有意義
         sasButton.visibility = if (platform.equals("windows", ignoreCase = true)) View.VISIBLE else View.GONE
         if (!warnedHostVersion && !SessionLogic.isVerifiedHostVersion(hostVersion)) {
             warnedHostVersion = true
             Toast.makeText(this, getString(R.string.notice_unverified_host, hostVersion), Toast.LENGTH_LONG).show()
+        }
+        // 主機連得到而且認證過了：把這台記下來（名稱加位址，不含 token），
+        // 連同這次用的螢幕，下次連線直接預填。使用者自己取的名字不被主機名稱蓋掉。
+        if (!demoSession && sessionHost.isNotEmpty()) {
+            val existing = SavedHosts.find(settings.savedHosts, sessionHost)
+            settings.savedHosts = SavedHosts.upsert(
+                settings.savedHosts,
+                SavedHost(
+                    name = existing?.name ?: hostName,
+                    address = sessionHost,
+                    displayId = currentDisplayId
+                )
+            )
+            currentDisplayId?.let { settings.preferredDisplay = sessionHost to it }
+            refreshSavedHosts()
         }
     }
 
@@ -717,6 +799,350 @@ class MainActivity : Activity() {
         imm.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
+    // ---- 記住的主機、多螢幕、剪貼簿打字 ----
+
+    /** 重建連線頁的已儲存主機清單。點一台填進位址欄，右邊的按鈕刪除。 */
+    private fun refreshSavedHosts() {
+        val hosts = settings.savedHosts
+        savedHostsEmpty.visibility = if (hosts.isEmpty()) View.VISIBLE else View.GONE
+        savedHostsList.removeAllViews()
+        for (host in hosts) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.minimumHeight = dp(SAVED_HOST_ROW_HEIGHT_DP)
+            row.setBackgroundResource(R.drawable.bg_button_quiet)
+            row.setPadding(dp(14), dp(8), dp(6), dp(8))
+            row.contentDescription = "${host.name} ${host.address}"
+            row.setOnClickListener {
+                hostInput.setText(host.address)
+                showConnectMessage(null)
+            }
+
+            val texts = LinearLayout(this)
+            texts.orientation = LinearLayout.VERTICAL
+            val name = TextView(this)
+            name.text = host.name
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            name.setTextColor(getColor(R.color.text_primary))
+            name.maxLines = 1
+            name.ellipsize = android.text.TextUtils.TruncateAt.END
+            val address = TextView(this)
+            address.text = host.address
+            address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            address.setTextColor(getColor(R.color.text_secondary))
+            address.maxLines = 1
+            address.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            texts.addView(name)
+            texts.addView(address)
+            row.addView(
+                texts,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+
+            val delete = Button(this)
+            delete.setText(R.string.saved_host_delete)
+            delete.contentDescription = "${getString(R.string.saved_host_delete)} ${host.name}"
+            delete.setTextColor(getColor(R.color.danger))
+            delete.setBackgroundResource(R.drawable.bg_button_quiet)
+            delete.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            delete.isAllCaps = false
+            delete.setOnClickListener {
+                settings.savedHosts = SavedHosts.remove(settings.savedHosts, host.address)
+                refreshSavedHosts()
+                Toast.makeText(this, getString(R.string.host_deleted), Toast.LENGTH_SHORT).show()
+            }
+            row.addView(
+                delete,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(TOUCH_TARGET_DP)
+                )
+            )
+
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            params.topMargin = dp(8)
+            savedHostsList.addView(row, params)
+        }
+    }
+
+    /** 把位址欄現在這台主機存下來，名稱可以改。token 不會被存進去。 */
+    private fun saveCurrentHostDialog() {
+        val address = SavedHosts.stripToken(hostInput.text.toString())
+        when (val parsed = HostEndpoint.parse(hostInput.text.toString())) {
+            is HostEndpoint.Parsed.Ok -> Unit
+            is HostEndpoint.Parsed.Rejected -> {
+                showConnectMessage(problemMessage(parsed.problem))
+                return
+            }
+        }
+        val existing = SavedHosts.find(settings.savedHosts, address)
+        val nameInput = EditText(this)
+        nameInput.hint = getString(R.string.host_name_hint)
+        nameInput.setText(existing?.name ?: SavedHosts.defaultName(address))
+        nameInput.setSelection(nameInput.text.length)
+        nameInput.setSingleLine()
+        val container = FrameLayout(this)
+        val padding = dp(20)
+        container.setPadding(padding, dp(8), padding, 0)
+        container.addView(nameInput)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.save_host)
+            .setView(container)
+            .setPositiveButton(R.string.save_host) { _, _ ->
+                settings.savedHosts = SavedHosts.upsert(
+                    settings.savedHosts,
+                    SavedHost(
+                        name = nameInput.text.toString(),
+                        address = address,
+                        displayId = existing?.displayId ?: preferredDisplayFor(address)
+                    )
+                )
+                refreshSavedHosts()
+                Toast.makeText(this, getString(R.string.host_saved), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * 連線前先選螢幕：向主機問一次 `/api/status`（需要 token 時用輸入框裡的），
+     * 選好的螢幕記下來，下次連線的 offer 就用它。這一步不建立工作階段。
+     */
+    private fun probeDisplays() {
+        if (controller != null || probingDisplays) return
+        resetDemo()
+        val endpoint = when (val parsed = HostEndpoint.parse(hostInput.text.toString())) {
+            is HostEndpoint.Parsed.Ok -> parsed.endpoint
+            is HostEndpoint.Parsed.Rejected -> {
+                showConnectMessage(problemMessage(parsed.problem))
+                return
+            }
+        }
+        val address = SavedHosts.stripToken(hostInput.text.toString())
+        val token = tokenInput.text.toString().trim()
+        probingDisplays = true
+        chooseDisplayButton.isEnabled = false
+        chooseDisplayButton.alpha = DISABLED_ALPHA
+        Thread {
+            val result = try {
+                val api = TailRemoteApiClient(endpoint.url)
+                if (token.isEmpty()) api.authenticateIfNeeded() else api.authenticateIfNeeded(token)
+                Result.success(api.fetchStatus())
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                probingDisplays = false
+                chooseDisplayButton.isEnabled = true
+                chooseDisplayButton.alpha = 1f
+                result.fold(
+                    onSuccess = { status ->
+                        if (status.displays.isEmpty()) {
+                            showConnectMessage(getString(R.string.display_none_found))
+                        } else {
+                            showConnectMessage(null)
+                            showDisplayChooser(
+                                status.displays,
+                                preferredDisplayFor(address),
+                                inSession = false,
+                                address = address
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        showConnectMessage(
+                            when (error) {
+                                is HttpStatusException -> when (error.status) {
+                                    401 -> getString(R.string.end_need_token)
+                                    429 -> getString(R.string.end_too_many_attempts)
+                                    else -> getString(R.string.end_host_refused, error.status)
+                                }
+                                else -> getString(R.string.end_unreachable)
+                            }
+                        )
+                    }
+                )
+            }
+        }.start()
+    }
+
+    private fun displayLabel(display: HostDisplay): String {
+        val suffix = when {
+            display.primary -> getString(R.string.display_primary)
+            display.isVirtual -> getString(R.string.display_virtual)
+            else -> null
+        }
+        return if (suffix == null) display.label() else "${display.label()} · $suffix"
+    }
+
+    /**
+     * 選螢幕的對話框。連線中選了別台就重連切換（協定沒有熱切換），
+     * 同一個對話框下面也可以改串流模式，一樣重連套用。
+     * 連線前選的只是記下來，下次連線用。
+     */
+    private fun showDisplayChooser(
+        displays: List<HostDisplay>,
+        selectedId: String?,
+        inSession: Boolean,
+        address: String = SavedHosts.stripToken(sessionHost)
+    ) {
+        val container = LinearLayout(this)
+        container.orientation = LinearLayout.VERTICAL
+        val padding = dp(20)
+        container.setPadding(padding, dp(8), padding, dp(8))
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.choose_display)
+            .setView(ScrollView(this).apply { addView(container) })
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+
+        val checkedId = Displays.choose(displays, selectedId)?.id
+        for (display in displays) {
+            val option = RadioButton(this)
+            option.text = displayLabel(display)
+            option.isChecked = display.id == checkedId
+            option.minimumHeight = dp(TOUCH_TARGET_DP)
+            option.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            option.setOnClickListener {
+                dialog.dismiss()
+                onDisplayChosen(display, inSession, address)
+            }
+            container.addView(option)
+        }
+
+        if (inSession) {
+            val title = TextView(this)
+            title.setText(R.string.settings_stream_mode)
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            title.setTextColor(getColor(R.color.text_secondary))
+            title.setPadding(0, dp(16), 0, dp(4))
+            container.addView(title)
+            for (mode in StreamMode.values()) {
+                val option = RadioButton(this)
+                option.text = "${getString(streamModeLabel(mode))} · ${mode.fps} fps"
+                option.isChecked = mode == settings.streamMode
+                option.minimumHeight = dp(TOUCH_TARGET_DP)
+                option.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                option.setOnClickListener {
+                    dialog.dismiss()
+                    if (mode != settings.streamMode) {
+                        settings.streamMode = mode
+                        releaseModifiers()
+                        controller?.setStreamMode(mode)
+                        Toast.makeText(
+                            this,
+                            getString(R.string.stream_switch_reconnecting),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                container.addView(option)
+            }
+            val caption = TextView(this)
+            caption.setText(R.string.stream_mode_caption)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            caption.setTextColor(getColor(R.color.text_tertiary))
+            caption.setPadding(0, dp(8), 0, 0)
+            container.addView(caption)
+        }
+        dialog.show()
+    }
+
+    private fun streamModeLabel(mode: StreamMode): Int = when (mode) {
+        StreamMode.DATA_SAVER -> R.string.stream_data_saver
+        StreamMode.STANDARD -> R.string.stream_standard
+        StreamMode.HIGH -> R.string.stream_high
+    }
+
+    private fun onDisplayChosen(display: HostDisplay, inSession: Boolean, address: String) {
+        // 選擇先存下來：連線中切換和下次連線都用同一份紀錄
+        if (address.isNotEmpty()) {
+            settings.preferredDisplay = address to display.id
+            SavedHosts.find(settings.savedHosts, address)?.let { existing ->
+                settings.savedHosts = SavedHosts.upsert(
+                    settings.savedHosts,
+                    existing.copy(displayId = display.id)
+                )
+                refreshSavedHosts()
+            }
+        }
+        if (!inSession) {
+            Toast.makeText(
+                this,
+                getString(R.string.display_selected, displayLabel(display)),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        if (display.id == currentDisplayId) return
+        currentDisplayId = display.id
+        releaseModifiers()
+        sessionView.releaseHeldInput()
+        if (controller?.switchDisplay(display.id) == true) {
+            Toast.makeText(
+                this,
+                getString(R.string.display_switch_reconnecting),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            reportIfNotSent(false)
+        }
+    }
+
+    /**
+     * 把本機剪貼簿逐字打過去（按鍵模式，鎖定畫面也收）。
+     * 剪貼簿空的、或一個字都打不出去（例如全是中文）時直接講清楚、不送；
+     * 打不出去的字元數量由原生回報，和一般按鍵模式打字一樣。
+     * 剪貼簿內容不寫紀錄。
+     */
+    private fun typeClipboard() {
+        if (demoSession) {
+            reportIfNotSent(false)
+            return
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip
+        val text = if (clip != null && clip.itemCount > 0) {
+            clip.getItemAt(0).coerceToText(this)?.toString()
+        } else {
+            null
+        }
+        val plan = ClipboardTyping.plan(text)
+        when {
+            plan.isEmpty ->
+                Toast.makeText(this, getString(R.string.clipboard_empty), Toast.LENGTH_SHORT).show()
+            plan.typeable == 0 ->
+                Toast.makeText(
+                    this,
+                    getString(R.string.clipboard_untyped_only, plan.untypeable),
+                    Toast.LENGTH_LONG
+                ).show()
+            else -> {
+                releaseModifiers()
+                if (controller?.typeClipboardText(plan.text) != true) {
+                    reportIfNotSent(false)
+                } else if (plan.truncated > 0) {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.clipboard_typing_truncated, plan.typeable, plan.truncated),
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.clipboard_typing, plan.typeable),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
     // ---- 設定 ----
 
     private fun openSettings() {
@@ -752,6 +1178,16 @@ class MainActivity : Activity() {
             listOf(R.id.keep_on to true, R.id.keep_off to false),
             { settings.keepScreenOn },
             { settings.keepScreenOn = it }
+        )
+        // 串流模式：下次連線套用；連線中要改走工作階段頁的螢幕對話框（會重連）
+        bindSegments(
+            listOf(
+                R.id.stream_data_saver to StreamMode.DATA_SAVER,
+                R.id.stream_standard to StreamMode.STANDARD,
+                R.id.stream_high to StreamMode.HIGH
+            ),
+            { settings.streamMode },
+            { settings.streamMode = it }
         )
     }
 
@@ -887,6 +1323,8 @@ class MainActivity : Activity() {
         const val KEYCAP_GAP_DP = 6
         const val KEYCAP_PADDING_DP = 12
         const val KEYCAP_TEXT_SP = 14f
+        const val TOUCH_TARGET_DP = 48
+        const val SAVED_HOST_ROW_HEIGHT_DP = 56
 
         // 示範的「重新連線中」卡片上顯示的範例數字
         const val DEMO_RETRY_ATTEMPT = 2

@@ -93,4 +93,35 @@
     <string name="demo_pattern_text">演示画面</string>
     <string name="demo_sample_caption">演示模式：示例消息</string>
     <string name="demo_host">演示主机（未连接）</string>
+
+    <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
+    <string name="choose_display">选择屏幕</string>
+    <string name="save_host">保存主机</string>
+    <string name="saved_hosts">已保存的主机</string>
+    <string name="saved_hosts_empty">还没有保存的主机。连接过的主机会记在这里（不含 token）。</string>
+    <string name="saved_host_delete">删除</string>
+    <string name="host_saved">主机已保存</string>
+    <string name="host_deleted">主机已删除</string>
+    <string name="host_name_hint">主机名称</string>
+    <string name="cancel">取消</string>
+    <string name="display">屏幕</string>
+    <string name="display_button_description">切换屏幕或串流模式。切换时会重新连接。</string>
+    <string name="display_primary">主屏幕</string>
+    <string name="display_virtual">虚拟</string>
+    <string name="display_switch_reconnecting">切换屏幕中，重新连接…</string>
+    <string name="display_selected">下次连接使用：%1$s</string>
+    <string name="display_none_found">主机没有报告任何屏幕</string>
+    <string name="settings_stream_mode">串流模式</string>
+    <string name="stream_data_saver">省流量</string>
+    <string name="stream_standard">标准</string>
+    <string name="stream_high">高帧率</string>
+    <string name="stream_mode_caption">省流量 30 fps · 标准 60 fps · 高帧率 120 fps。下次连接时生效；连接中更改会重新连接。</string>
+    <string name="stream_switch_reconnecting">更改串流模式中，重新连接…</string>
+    <string name="clipboard_type">把剪贴板逐字打过去</string>
+    <string name="clipboard_type_description">把剪贴板文字逐字以按键发送，锁定画面也能用</string>
+    <string name="clipboard_empty">剪贴板是空的，或没有文字</string>
+    <string name="clipboard_typing">正在把剪贴板的 %1$d 个字符逐字打过去</string>
+    <string name="clipboard_typing_truncated">正在打剪贴板的前 %1$d 个字符（另有 %2$d 个没发送）</string>
+    <string name="clipboard_untyped_only">剪贴板文字没办法以按键打出（%1$d 个字符）</string>
+    <string name="notice_display_missing">你选的屏幕已经不在了，改用主屏幕。</string>
 </resources>

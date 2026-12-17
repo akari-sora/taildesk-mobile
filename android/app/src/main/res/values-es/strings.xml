@@ -93,4 +93,35 @@
     <string name="demo_pattern_text">Pantalla de demo</string>
     <string name="demo_sample_caption">Modo demo: mensaje de ejemplo</string>
     <string name="demo_host">Host de demo (sin conexión)</string>
+
+    <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
+    <string name="choose_display">Elegir pantalla</string>
+    <string name="save_host">Guardar host</string>
+    <string name="saved_hosts">Hosts guardados</string>
+    <string name="saved_hosts_empty">Aún no hay hosts guardados. Los hosts a los que te conectes se recuerdan aquí (sin el token).</string>
+    <string name="saved_host_delete">Eliminar</string>
+    <string name="host_saved">Host guardado</string>
+    <string name="host_deleted">Host eliminado</string>
+    <string name="host_name_hint">Nombre del host</string>
+    <string name="cancel">Cancelar</string>
+    <string name="display">Pantalla</string>
+    <string name="display_button_description">Cambiar de pantalla o de modo de transmisión. El cambio vuelve a conectar.</string>
+    <string name="display_primary">Principal</string>
+    <string name="display_virtual">Virtual</string>
+    <string name="display_switch_reconnecting">Cambiando de pantalla: volviendo a conectar…</string>
+    <string name="display_selected">La próxima conexión usará: %1$s</string>
+    <string name="display_none_found">El host no informó de ninguna pantalla</string>
+    <string name="settings_stream_mode">Modo de transmisión</string>
+    <string name="stream_data_saver">Ahorro de datos</string>
+    <string name="stream_standard">Estándar</string>
+    <string name="stream_high">Alta frecuencia</string>
+    <string name="stream_mode_caption">Ahorro 30 fps · Estándar 60 fps · Alta 120 fps. Se aplica en la próxima conexión; cambiarlo durante una sesión vuelve a conectar.</string>
+    <string name="stream_switch_reconnecting">Cambiando el modo de transmisión: volviendo a conectar…</string>
+    <string name="clipboard_type">Escribir el portapapeles tecla a tecla</string>
+    <string name="clipboard_type_description">Escribir el texto del portapapeles tecla a tecla, funciona en pantallas de bloqueo</string>
+    <string name="clipboard_empty">El portapapeles está vacío o no tiene texto</string>
+    <string name="clipboard_typing">Escribiendo %1$d caracteres del portapapeles</string>
+    <string name="clipboard_typing_truncated">Escribiendo los primeros %1$d caracteres del portapapeles (%2$d más no se enviaron)</string>
+    <string name="clipboard_untyped_only">El texto del portapapeles no se puede escribir tecla a tecla (%1$d caracteres)</string>
+    <string name="notice_display_missing">La pantalla elegida ya no está disponible. Se usará la pantalla principal.</string>
 </resources>

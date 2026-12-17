@@ -40,15 +40,28 @@ class SessionController(
     token: String?,
     private val callbacks: Callbacks,
     /** 使用者選的文字輸入模式；null 是沒選過，依主機平台決定。之後可用 [setTextInputMode] 改 */
-    initialTextInputMode: TextInputMode? = null
+    initialTextInputMode: TextInputMode? = null,
+    /** 使用者上次在這台主機選的螢幕 id；null 是沒選過，用主螢幕。之後可用 [switchDisplay] 改 */
+    initialDisplayId: String? = null,
+    /** 串流模式（offer 的 fps 和碼率）。之後可用 [setStreamMode] 改 */
+    initialStreamMode: StreamMode = StreamMode.STANDARD
 ) {
     /** 都在主執行緒上呼叫；[stop] 之後不會再被呼叫 */
     interface Callbacks {
         fun onStatus(status: SessionLogic.Status)
         fun onNotice(notice: SessionLogic.Notice)
 
-        /** 每次讀到 `/api/status` 都會呼叫；platform 是 "macos"、"windows"、"linux" 或別的字串 */
-        fun onHostInfo(platform: String, hostVersion: String)
+        /**
+         * 每次讀到 `/api/status` 都會呼叫；platform 是 "macos"、"windows"、"linux" 或別的字串，
+         * displays 是主機的全部螢幕，currentDisplayId 是這次嘗試實際要用的那台（沒有螢幕時是空字串）
+         */
+        fun onHostInfo(
+            platform: String,
+            hostVersion: String,
+            hostName: String,
+            displays: List<HostDisplay>,
+            currentDisplayId: String
+        )
     }
 
     private class ActiveSession(val generation: Int, val handle: SessionHandle) {
@@ -85,6 +98,18 @@ class SessionController(
     @Volatile
     private var textInputMode: TextInputMode? = initialTextInputMode
 
+    /** 使用者選的螢幕 id；主執行緒寫（切換時），工作執行緒讀（每次嘗試挑螢幕） */
+    @Volatile
+    private var preferredDisplayId: String? = initialDisplayId?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** 串流模式；主執行緒寫，工作執行緒讀（每次 offer） */
+    @Volatile
+    private var streamMode: StreamMode = initialStreamMode
+
+    /** 最近一次 `/api/status` 的平台；剪貼簿打字還原文字模式時要知道「自動」是哪一種 */
+    @Volatile
+    private var hostPlatform: String? = null
+
     // ---- 只在工作執行緒上用 ----
     private val logic = SessionLogic(endpoint.isDirectMode) { attempt, isDirectMode ->
         NativeBridge.reconnectDelayMs(attempt, isDirectMode)
@@ -97,6 +122,9 @@ class SessionController(
     private val pendingDeletes = ArrayList<String>()
     private var reconnectTimer: ScheduledFuture<*>? = null
     private var deviceHevcLevel = -1
+
+    /** 已經提醒過「選的螢幕不在了」的 id；同一台不要每次重連都跳一次提示 */
+    private var notifiedMissingDisplayId: String? = null
 
     // ------------------------------------------------------------------
     // 主執行緒上的入口
@@ -183,6 +211,61 @@ class SessionController(
     fun sendSas(): Boolean {
         if (closed) return false
         return liveHandle?.use { NativeBridge.sendSas(it) } != null
+    }
+
+    /**
+     * 切換螢幕。協定裡螢幕只在 offer 當下決定（displayID），沒有已驗證的
+     * 連線中熱切換，所以這裡記下選擇並立刻重連，新的 offer 用新螢幕。
+     * 畫面先解除綁定：游標回中央、縮放重置，不要把上一台螢幕的
+     * 游標位置和縮放帶到新螢幕上。還沒開始或已經結束時回 false。
+     */
+    fun switchDisplay(displayId: String): Boolean {
+        if (closed || !started) return false
+        val id = displayId.trim()
+        if (id.isEmpty()) return false
+        preferredDisplayId = id
+        // 主執行緒上直接解除綁定，順序保證在下一次嘗試綁新 handle 之前
+        view.bindSession(null)
+        submit(SessionLogic.Event.ReconnectRequested)
+        return true
+    }
+
+    /**
+     * 改串流模式。fps 和碼率一樣只在 offer 當下決定，
+     * 連線中改就立刻重連套用（不重置游標和縮放，螢幕沒換）。
+     * 還沒開始時只記下選擇，下一次連線套用。
+     */
+    fun setStreamMode(mode: StreamMode) {
+        streamMode = mode
+        if (closed || !started) return
+        submit(SessionLogic.Event.ReconnectRequested)
+    }
+
+    /**
+     * 把一段文字逐字打過去：暫時切到按鍵模式送出，再還原原本的模式。
+     * 鎖定畫面的密碼欄不收文字注入、但收按鍵事件，這條路才打得進去。
+     * 打不出去的字元（非 ASCII 等）由原生跳過並用 onTextNotSent 回報，
+     * 和一般按鍵模式打字一樣。沒有可用的工作階段時回 false。
+     *
+     * 三個命令（切模式、送文字、還原）進同一條原生命令佇列、照順序處理，
+     * 所以還原不會搶在文字前面。還原時如果使用者沒選過模式（自動），
+     * 還原成依平台算出來的那一種；這個 handle 之後就固定是那一種，
+     * 但下一次連線是新的 handle、重新依平台決定，行為和自動一樣。
+     */
+    fun typeClipboardText(text: String): Boolean {
+        if (closed) return false
+        val clean = text.replace("\u0000", "")
+        if (clean.isEmpty()) return false
+        val restore = textInputMode ?: if (hostPlatform.equals("linux", ignoreCase = true)) {
+            TextInputMode.KEYS
+        } else {
+            TextInputMode.TEXT
+        }
+        return liveHandle?.use {
+            NativeBridge.setTextInputMode(it, TextInputMode.KEYS.nativeValue)
+            NativeBridge.sendText(it, clean)
+            NativeBridge.setTextInputMode(it, restore.nativeValue)
+        } != null
     }
 
     // ------------------------------------------------------------------
@@ -294,9 +377,29 @@ class SessionController(
 
         val status = api.fetchStatus()
         checkNotCancelled()
-        postMain { callbacks.onHostInfo(status.platform, status.hostVersion) }
+        hostPlatform = status.platform
+        // 這次要用哪台螢幕：使用者選的那台還在就用它，不在就退回主螢幕並提醒一次
+        val preferred = preferredDisplayId
+        val display = Displays.choose(status.displays, preferred)
+        if (Displays.preferredMissing(status.displays, preferred)) {
+            if (notifiedMissingDisplayId != preferred) {
+                notifiedMissingDisplayId = preferred
+                postMain { callbacks.onNotice(SessionLogic.Notice.PreferredDisplayMissing) }
+            }
+        } else {
+            notifiedMissingDisplayId = null
+        }
+        postMain {
+            callbacks.onHostInfo(
+                status.platform,
+                status.hostVersion,
+                status.hostName,
+                status.displays,
+                display?.id ?: ""
+            )
+        }
         if (!status.permissionsReady) throw Abort(SessionLogic.Failure.HostNotReady)
-        if (status.primaryDisplayId.isEmpty()) throw Abort(SessionLogic.Failure.NoDisplay)
+        if (display == null) throw Abort(SessionLogic.Failure.NoDisplay)
 
         // 主機連得到：先把上一個工作階段關掉，再送新的 offer
         flushDeletes()
@@ -336,12 +439,11 @@ class SessionController(
 
         val (remoteId, answerSdp) = api.sendOffer(
             offerSdp,
-            status.primaryDisplayId,
-            OFFER_FPS,
+            display.id,
+            streamMode,
             hevcLevel,
             maxWidth,
-            maxHeight,
-            false
+            maxHeight
         )
         session.remoteId = remoteId
         checkNotCancelled()
@@ -450,8 +552,6 @@ class SessionController(
     }
 
     private companion object {
-        /** 主機只接受 30、60、90、120 */
-        const val OFFER_FPS = 60
         const val MIN_VIEWPORT = 320
         const val MAX_VIEWPORT = 16384
     }

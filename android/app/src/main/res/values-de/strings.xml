@@ -93,4 +93,35 @@
     <string name="demo_pattern_text">Demobildschirm</string>
     <string name="demo_sample_caption">Demomodus: Beispielnachricht</string>
     <string name="demo_host">Demo-Host (nicht verbunden)</string>
+
+    <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
+    <string name="choose_display">Display wählen</string>
+    <string name="save_host">Host speichern</string>
+    <string name="saved_hosts">Gespeicherte Hosts</string>
+    <string name="saved_hosts_empty">Noch keine gespeicherten Hosts. Verbundene Hosts werden hier gemerkt (ohne Token).</string>
+    <string name="saved_host_delete">Löschen</string>
+    <string name="host_saved">Host gespeichert</string>
+    <string name="host_deleted">Host gelöscht</string>
+    <string name="host_name_hint">Hostname</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="display">Display</string>
+    <string name="display_button_description">Display oder Stream-Modus wechseln. Der Wechsel verbindet neu.</string>
+    <string name="display_primary">Primär</string>
+    <string name="display_virtual">Virtuell</string>
+    <string name="display_switch_reconnecting">Display wird gewechselt — Verbindung wird neu aufgebaut…</string>
+    <string name="display_selected">Nächste Verbindung nutzt: %1$s</string>
+    <string name="display_none_found">Der Host meldet keine Displays</string>
+    <string name="settings_stream_mode">Stream-Modus</string>
+    <string name="stream_data_saver">Datensparer</string>
+    <string name="stream_standard">Standard</string>
+    <string name="stream_high">Hohe Bildrate</string>
+    <string name="stream_mode_caption">Datensparer 30 fps · Standard 60 fps · Hohe Bildrate 120 fps. Gilt ab der nächsten Verbindung; Änderungen in einer Sitzung verbinden neu.</string>
+    <string name="stream_switch_reconnecting">Stream-Modus wird geändert — Verbindung wird neu aufgebaut…</string>
+    <string name="clipboard_type">Zwischenablage als Tastenanschläge senden</string>
+    <string name="clipboard_type_description">Zwischenablage als Tastenanschläge senden, funktioniert auch auf Sperrbildschirmen</string>
+    <string name="clipboard_empty">Zwischenablage ist leer oder enthält keinen Text</string>
+    <string name="clipboard_typing">%1$d Zeichen aus der Zwischenablage werden getippt</string>
+    <string name="clipboard_typing_truncated">Die ersten %1$d Zeichen der Zwischenablage werden getippt (%2$d weitere wurden nicht gesendet)</string>
+    <string name="clipboard_untyped_only">Der Text der Zwischenablage kann nicht als Tastenanschläge gesendet werden (%1$d Zeichen)</string>
+    <string name="notice_display_missing">Das gewählte Display ist nicht mehr verfügbar. Das primäre Display wird verwendet.</string>
 </resources>

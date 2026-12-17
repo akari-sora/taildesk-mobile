@@ -93,4 +93,35 @@
     <string name="demo_pattern_text">デモ画面</string>
     <string name="demo_sample_caption">デモモード：サンプルメッセージ</string>
     <string name="demo_host">デモホスト（未接続）</string>
+
+    <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
+    <string name="choose_display">ディスプレイを選択</string>
+    <string name="save_host">ホストを保存</string>
+    <string name="saved_hosts">保存したホスト</string>
+    <string name="saved_hosts_empty">保存したホストはまだありません。接続したホストがここに残ります（トークンは保存されません）。</string>
+    <string name="saved_host_delete">削除</string>
+    <string name="host_saved">ホストを保存しました</string>
+    <string name="host_deleted">ホストを削除しました</string>
+    <string name="host_name_hint">ホスト名</string>
+    <string name="cancel">キャンセル</string>
+    <string name="display">ディスプレイ</string>
+    <string name="display_button_description">ディスプレイやストリームモードを切り替えます。切り替えると再接続します。</string>
+    <string name="display_primary">メイン</string>
+    <string name="display_virtual">仮想</string>
+    <string name="display_switch_reconnecting">ディスプレイを切り替えて再接続しています…</string>
+    <string name="display_selected">次回の接続で使用：%1$s</string>
+    <string name="display_none_found">ホストからディスプレイが報告されませんでした</string>
+    <string name="settings_stream_mode">ストリームモード</string>
+    <string name="stream_data_saver">データセーバー</string>
+    <string name="stream_standard">標準</string>
+    <string name="stream_high">高フレームレート</string>
+    <string name="stream_mode_caption">データセーバー 30 fps · 標準 60 fps · 高フレームレート 120 fps。次回の接続で適用され、セッション中の変更では再接続します。</string>
+    <string name="stream_switch_reconnecting">ストリームモードを変更して再接続しています…</string>
+    <string name="clipboard_type">クリップボードをキー入力で送信</string>
+    <string name="clipboard_type_description">クリップボードのテキストをキー入力として送信します。ロック画面でも使えます</string>
+    <string name="clipboard_empty">クリップボードが空か、テキストがありません</string>
+    <string name="clipboard_typing">クリップボードの %1$d 文字を入力しています</string>
+    <string name="clipboard_typing_truncated">クリップボードの最初の %1$d 文字を入力しています（残り %2$d 文字は送信されません）</string>
+    <string name="clipboard_untyped_only">クリップボードのテキストはキー入力できません（%1$d 文字）</string>
+    <string name="notice_display_missing">選択したディスプレイが見つからないため、メインディスプレイを使います。</string>
 </resources>
