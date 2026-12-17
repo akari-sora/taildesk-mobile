@@ -16,6 +16,7 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -37,6 +38,8 @@ import kotlin.math.roundToInt
  * - 單指按住 350 ms：計時到就按住左鍵（震動加拖曳圓環，不用等移動），移動就是拖曳，放開手指放開左鍵。
  * - 輕點後 300 ms 內再按下並移動：按住左鍵拖曳（雙擊按住拖曳）；第二下不移動就放開則是雙擊。
  * - 雙指捏合：縮放畫面 1 到 4 倍，以雙指中心為錨點，中心移動同時平移；縮回接近 1 倍自動置中歸位。
+ * - 放大時移游標（拖曳中也一樣）：游標接近可視區邊緣，畫面自動平移跟著走（AnyDesk 式邊緣跟隨），
+ *   只補到游標回到邊距內、不置中；游標在可視區內就不搶畫面，手動平移的位置不會被拉回來。
  * - 雙指同方向移動：捲動（以像素為單位）。捏合和捲動哪個先超過門檻就鎖定哪個，這次觸控不再切換。
  * - 雙指輕點：右鍵點一下。放大時連續兩次雙指輕點：重置縮放回 1 倍（第二次不送右鍵）。
  * - 三指輕點：中鍵點一下。
@@ -574,10 +577,45 @@ class RemoteSessionView @JvmOverloads constructor(
         val gain = (1.0f + (step / 18.0f).coerceIn(0f, 1.8f)) * pointerGainMultiplier
         cursorX = (cursorX + (dxPx * gain) / width).coerceIn(0f, 1f)
         cursorY = (cursorY + (dyPx * gain) / height).coerceIn(0f, 1f)
+        followCursorIfNeeded()
         val sent = session?.use { NativeBridge.pointerMove(it, cursorX, cursorY) } != null
         debugMoves++
         if (sent) debugMovesSent++
         postInvalidateOnAnimation()
+    }
+
+    /**
+     * 放大時畫面跟著游標走（AnyDesk 式邊緣跟隨）：游標越過可視區邊緣的邊距才平移，
+     * 平移量剛好把游標補回邊距線上，不置中、不用動畫，跟手指同一幀，畫面不會跳也不會抖。
+     * 游標還在邊距內就完全不動——手動 pinch 平移到別處後，移游標不會把畫面搶回來。
+     * 平移一樣走 [applyZoomTransform] 的 clamp，游標在畫面角落時 pan 到上限、游標貼邊即可。
+     * 邊距取 56dp 與可視寬高 12% 的較大者：小螢幕有絕對下限，大螢幕（摺疊展開）比例跟著放大。
+     */
+    private fun followCursorIfNeeded() {
+        if (zoomScale <= 1f) return
+        val viewW = basePicture.width().toFloat()
+        val viewH = basePicture.height().toFloat()
+        if (viewW <= 0f || viewH <= 0f) return
+        val marginX = min(max(CURSOR_FOLLOW_MARGIN_DP * density, viewW * 0.12f), viewW / 2f)
+        val marginY = min(max(CURSOR_FOLLOW_MARGIN_DP * density, viewH * 0.12f), viewH / 2f)
+        val px = picture.left + cursorX * picture.width()
+        val py = picture.top + cursorY * picture.height()
+        var shiftX = 0f
+        var shiftY = 0f
+        if (px < basePicture.left + marginX) {
+            shiftX = basePicture.left + marginX - px
+        } else if (px > basePicture.right - marginX) {
+            shiftX = basePicture.right - marginX - px
+        }
+        if (py < basePicture.top + marginY) {
+            shiftY = basePicture.top + marginY - py
+        } else if (py > basePicture.bottom - marginY) {
+            shiftY = basePicture.bottom - marginY - py
+        }
+        if (shiftX == 0f && shiftY == 0f) return
+        panX += shiftX
+        panY += shiftY
+        onZoomChanged()
     }
 
     /** 單指的一個取樣點：判斷還算不算輕點，再移游標。只看距按下點的總位移，微抖不算移動 */
@@ -809,6 +847,9 @@ class RemoteSessionView @JvmOverloads constructor(
 
         /** 倍率低於這個就吸附回 1 並置中歸位 */
         const val ZOOM_SNAP = 1.05f
+
+        /** 放大跟隨游標的邊距下限（dp）；實際邊距取這個與可視寬高 12% 的較大者 */
+        const val CURSOR_FOLLOW_MARGIN_DP = 56f
 
         const val RIPPLE_NONE = 0
         const val RIPPLE_LEFT = 1
