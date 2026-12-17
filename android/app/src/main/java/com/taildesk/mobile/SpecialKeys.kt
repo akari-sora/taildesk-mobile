@@ -4,8 +4,28 @@ package com.taildesk.mobile
  * 特殊鍵列的內容，還有示範模式的狀態和指標速度的選項。純 Kotlin，沒有用到 android.*。
  */
 object SpecialKeys {
-    /** label 是按鈕上的字；code 是 W3C KeyboardEvent.code；modifier 不是 null 的是黏著的修飾鍵 */
-    class Key(val label: String, val code: String, val modifier: StickyModifiers.Modifier? = null)
+    /**
+     * label 是按鈕上的字；code 是 W3C KeyboardEvent.code；modifier 不是 null 的是黏著的修飾鍵。
+     * [repeatable] 的鍵按住會連發（見 [REPEAT_INITIAL_DELAY_MS]）；修飾鍵是黏著切換，不連發，
+     * Enter 按住連發會連續送出表單，也不連發。
+     */
+    class Key(val label: String, val code: String, val modifier: StickyModifiers.Modifier? = null) {
+        val repeatable: Boolean
+            get() = modifier == null && code in REPEATABLE_CODES
+    }
+
+    /** 按住連發的鍵：刪字和移動游標類的，按住不放應該一直有效，跟實體鍵盤一樣 */
+    private val REPEATABLE_CODES = setOf(
+        "Backspace", "Delete",
+        "ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight",
+        "Home", "End", "PageUp", "PageDown"
+    )
+
+    /** 連發首延遲：按下先送一次，按住超過這個時間才開始連發 */
+    const val REPEAT_INITIAL_DELAY_MS = 400L
+
+    /** 連發間隔 */
+    const val REPEAT_INTERVAL_MS = 50L
 
     /**
      * 第一列：固定不捲動、等寬排滿，全部不用找就按得到。

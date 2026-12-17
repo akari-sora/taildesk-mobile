@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -72,6 +73,9 @@ class MainActivity : Activity() {
     private lateinit var textModeButton: Button
 
     private lateinit var settings: AppSettings
+
+    /** 特殊鍵連發的取消函式（每個可連發的鍵帽一個）。退到背景或銷毀時全部取消，不留著連發 */
+    private val keyRepeatCancellers = mutableListOf<() -> Unit>()
 
     /** 黏住的修飾鍵（Ctrl、Alt、Shift、Meta）；規則在 [StickyModifiers]。 */
     private val sticky = StickyModifiers()
@@ -198,7 +202,8 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
-        // 到背景之前把還按著的東西放開，主機上才不會留著按住的 Ctrl 或滑鼠左鍵
+        // 到背景之前把還按著的東西放開，主機上才不會留著按住的 Ctrl 或滑鼠左鍵，連發也停掉
+        cancelKeyRepeats()
         if (!demoSession) releaseModifiers()
         sessionView.releaseHeldInput()
         dotPulse?.cancel()
@@ -207,6 +212,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelKeyRepeats()
         // 修飾鍵要在 stop() 之前放開：stop() 之後就送不出去了
         if (!demoSession) releaseModifiers()
         sessionView.releaseHeldInput()
@@ -217,13 +223,18 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    /** 返回鍵：設定頁 → 關掉；鍵盤面板開著 → 收起來；示範 → 離開示範；其他照系統原本的行為。 */
+    /**
+     * 返回鍵：設定頁 → 關掉；鍵盤面板開著 → 收起來；畫面放大中 → 先重置縮放；
+     * 示範 → 離開示範；工作階段中 → 中斷連線；其他照系統原本的行為。
+     */
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onBackPressed() {
         when {
             settingsPage.visibility == View.VISIBLE -> closeSettings()
             sessionPage.visibility == View.VISIBLE && keyPanel.visibility == View.VISIBLE ->
                 setKeyPanelOpen(false, raiseKeyboard = false)
+            sessionPage.visibility == View.VISIBLE && sessionView.isZoomed ->
+                sessionView.resetZoom()
             demoSession -> exitDemo()
             // 工作階段中按返回：中斷連線回連線頁，不要直接把 App 殺掉
             sessionPage.visibility == View.VISIBLE -> leaveSession()
@@ -570,6 +581,7 @@ class MainActivity : Activity() {
             cap.setPadding(sidePadding, 0, sidePadding, 0)
         }
         cap.setOnClickListener { view -> onKeyCap(key, view) }
+        if (key.repeatable) installKeyRepeat(cap, key)
         val params = if (weighted) {
             LinearLayout.LayoutParams(0, dp(KEYCAP_HEIGHT_DP), 1f)
         } else {
@@ -581,8 +593,62 @@ class MainActivity : Activity() {
         if (modifier != null) modifierCaps[modifier] = cap
     }
 
-    private fun onKeyCap(key: SpecialKeys.Key, view: View) {
-        if (sessionView.hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    /**
+     * 可連發鍵帽的觸控處理：按下就送一次（跟實體鍵盤一樣，不等放開），
+     * 按住超過首延遲後每 50 ms 連發，放開、取消或手指滑出鍵帽就停。
+     * 觸控被這裡吃掉，放開時不會再觸發 click 重複送一次；
+     * click listener 留著給無障礙服務和鍵盤操作用。
+     * 第二列在橫向捲動區裡：開始捲動時父層會攔截觸控、這裡收到取消，連發就停。
+     * 修飾鍵是黏著切換，不裝這個（[SpecialKeys.Key.repeatable] 為 false）。
+     */
+    private fun installKeyRepeat(cap: TextView, key: SpecialKeys.Key) {
+        var repeatRunnable: Runnable? = null
+        fun cancelRepeat() {
+            repeatRunnable?.let { cap.removeCallbacks(it) }
+            repeatRunnable = null
+            cap.isPressed = false
+        }
+        keyRepeatCancellers += { cancelRepeat() }
+        cap.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {}
+            override fun onViewDetachedFromWindow(view: View) = cancelRepeat()
+        })
+        cap.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.isPressed = true
+                    onKeyCap(key, view)
+                    val runnable = object : Runnable {
+                        override fun run() {
+                            onKeyCap(key, view, repeat = true)
+                            view.postDelayed(this, SpecialKeys.REPEAT_INTERVAL_MS)
+                        }
+                    }
+                    repeatRunnable = runnable
+                    view.postDelayed(runnable, SpecialKeys.REPEAT_INITIAL_DELAY_MS)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (event.x < 0f || event.y < 0f ||
+                        event.x > view.width || event.y > view.height
+                    ) {
+                        cancelRepeat()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cancelRepeat()
+            }
+            true
+        }
+    }
+
+    private fun cancelKeyRepeats() {
+        for (cancel in keyRepeatCancellers) cancel()
+    }
+
+    private fun onKeyCap(key: SpecialKeys.Key, view: View, repeat: Boolean = false) {
+        // 連發時不每下都震，按下那一下震就夠了
+        if (!repeat && sessionView.hapticsEnabled) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
         val modifier = key.modifier
         if (modifier != null) {
             val turningOn = !sticky.isHeld(modifier)
@@ -600,7 +666,11 @@ class MainActivity : Activity() {
         }
         // 輸入框裡還有字就先送字再送 Enter：打完密碼直接按 ⏎ 應該是送出，不是只送一個 Enter
         if (key.code == "Enter" && textInput.text.isNotEmpty()) sendTypedText()
-        if (!demoSession) reportIfNotSent(controller?.tapKey(key.code))
+        if (!demoSession) {
+            val sent = controller?.tapKey(key.code)
+            // 連發送不出去不要每 50 ms 跳一次提示，按下那一下提示就夠了
+            if (!repeat) reportIfNotSent(sent)
+        }
         // 一般鍵按完，黏住的修飾鍵就放開
         releaseModifiers()
     }
@@ -637,6 +707,7 @@ class MainActivity : Activity() {
     }
 
     private fun setKeyPanelOpen(open: Boolean, raiseKeyboard: Boolean) {
+        if (!open) cancelKeyRepeats()
         keyboardButton.setTextColor(getColor(if (open) R.color.accent else R.color.text_primary))
         keyPanel.animate().cancel()
         if (open) {
