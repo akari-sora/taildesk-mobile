@@ -111,6 +111,13 @@ class MainActivity : Activity() {
     /** 連線前向主機問螢幕清單的請求進行中，避免連點 */
     private var probingDisplays = false
 
+    /**
+     * 螢幕探測的世代編號。探測在背景執行緒跑，Activity 被銷毀後
+     * 結果回來不能再跳對話框（window token 已失效，會 BadTokenException）；
+     * onDestroy 把編號往前推，晚到的結果就對不上、直接丟掉。
+     */
+    private var probeGeneration = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -242,6 +249,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // 還在跑的螢幕探測作廢：結果回來時 Activity 已經不在了，不能再跳對話框
+        probeGeneration += 1
+        probingDisplays = false
         // 修飾鍵要在 stop() 之前放開：stop() 之後就送不出去了
         if (!demoSession) releaseModifiers()
         sessionView.releaseHeldInput()
@@ -925,6 +935,7 @@ class MainActivity : Activity() {
         val address = SavedHosts.stripToken(hostInput.text.toString())
         val token = tokenInput.text.toString().trim()
         probingDisplays = true
+        val generation = ++probeGeneration
         chooseDisplayButton.isEnabled = false
         chooseDisplayButton.alpha = DISABLED_ALPHA
         Thread {
@@ -936,6 +947,10 @@ class MainActivity : Activity() {
                 Result.failure(e)
             }
             runOnUiThread {
+                // Activity 已經銷毀（或這是舊的探測）：丟掉結果，不要碰畫面
+                if (generation != probeGeneration || isFinishing || isDestroyed) {
+                    return@runOnUiThread
+                }
                 probingDisplays = false
                 chooseDisplayButton.isEnabled = true
                 chooseDisplayButton.alpha = 1f
