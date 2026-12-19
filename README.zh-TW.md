@@ -199,6 +199,31 @@ App 翻譯之後再檢查過（GitHub Actions，2026-12-16，提交 `97fff0b`，
 - 連線中斷的偵測和重連：只測了判斷用的純函式，沒有對真的網路中斷測過。
 - 把文字拆成按鍵送出（按鍵模式，以及對 Linux 主機時的預設）：對照表是這個專案自己寫的美式鍵盤配置，沒有對主機驗證過；用它打 macOS 鎖定畫面的密碼欄也還沒在實機上試過。
 
+## 我的裝置（裝置發現）
+
+桌面版 TailRemote 的「我的裝置」是讀本機 Tailscale 的 peer 清單再逐台探測；
+手機沙盒讀不到那份清單，所以這裡用兩條路做到打開就有裝置：
+
+- **已存裝置自動探測**：連過的裝置會記下來（名稱、位址；權杖只進 Android
+  Keystore／iOS Keychain 加密儲存，忘記裝置時一起刪）。打開 App 就平行探測
+  每台的 `GET /api/device`（不帶權杖），列出在線、延遲和已連線狀態，
+  點一台直接連、長按忘記。Android 在 Tailscale VPN 沒開時會送
+  `CONNECT_VPN` 廣播喚醒官方 App（它唯一開放的介面，拿不到 peer 清單）。
+- **用短名加裝置**：從連過的主機 `/api/status` 學到 tailnet suffix 後，
+  打短名（例如 `mac8`）就能探測加入。探測不帶權杖。
+- **Tailscale API 唯讀匯入（可選）**：在 Admin console 建只給
+  `devices:core:read` 的 OAuth client，把 ID/secret 貼進 App，
+  之後打開 App 會自動重新匯入，整個 tailnet 裡探測確認是 TailRemote
+  的桌面裝置會自己出現，新裝置也一樣。憑證驗證成功才存，
+  之後可以在 App 裡更換或清除。
+  Secret 只存在裝置的安全儲存，可隨時去後台撤銷；建 credential 需要
+  tailnet 管理員權限。Tailscale 沒有給第三方 App 的登入授權流程，
+  所以這一步沒辦法在 App 內一鍵完成。
+
+沒驗證過：這套發現流程還沒有在實體手機上對真的 mac8／mac9 類主機跑過，
+OAuth 匯入也還沒有用真的 credential 試過；規則本身有 Rust、Kotlin、Swift
+三邊的單元測試。
+
 ## 文字輸入模式與特殊鍵列
 
 打好的文字有兩種送法，用鍵盤面板裡送出鈕旁邊的按鈕切換：

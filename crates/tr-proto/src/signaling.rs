@@ -108,6 +108,10 @@ pub struct StatusResponse {
     pub accessibility: bool,
     #[serde(default)]
     pub connections: u32,
+    /// 主機自己的 Serve 網址（`https://<machine>.<tailnet>.ts.net:7443`）；
+    /// 裝置發現用它學 tailnet suffix，沒有就空字串
+    #[serde(default)]
+    pub url: String,
     #[serde(default)]
     pub update: HostUpdateInfo,
     #[serde(flatten)]

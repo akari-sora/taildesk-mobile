@@ -157,7 +157,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 記住的主機：點一台就填進上面的位址欄；token 不存在這裡 -->
+            <!-- 我的裝置：打開就自動探測，點一台直接連；token 只在 SecureStore -->
             <LinearLayout
                 android:id="@+id/saved_hosts_card"
                 android:layout_width="match_parent"
@@ -190,6 +190,31 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
+
+                <!-- 裝置發現：用短名加裝置、Tailscale API 唯讀匯入 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/add_device_button"
+                        style="@style/Button.Quiet"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:text="@string/device_add" />
+
+                    <Button
+                        android:id="@+id/tailscale_import_button"
+                        style="@style/Button.Quiet"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/tailscale_import" />
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout

@@ -80,3 +80,37 @@
 "fail_start_failed" = "无法启动会话（%@）";
 "fail_timeout" = "等不到主机的响应。Direct 模式请确认已允许此 App 使用本地网络";
 "fail_lost_before_picture" = "还没看到画面连接就断开了";
+
+/* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
+"saved_hosts" = "我的设备";
+"saved_hosts_empty" = "还没有设备。连接过的设备会出现在这里，打开就自动探测。";
+"saved_host_delete" = "删除";
+"cancel" = "取消";
+"device_connect" = "连接";
+"device_switch" = "切换";
+"device_probing" = "探测中…";
+"device_offline" = "离线";
+"device_needs_pairing" = "在线？· 无法确认，可能需要配对令牌";
+"device_online_latency" = "在线 · %@ ms";
+"device_viewing_latency" = "已连接 · %@ ms";
+"device_forget_message" = "忘记这台设备？保存的令牌也会一并删除。";
+"device_add" = "添加设备";
+"device_name_hint" = "设备名称（例如 mac8）";
+"device_suffix_hint" = "Tailnet 后缀（例如 tail1234.ts.net）";
+"device_add_message" = "在你的 tailnet 上探测这台设备。探测时不发送令牌。";
+"device_tailscale_off_warning" = "看起来 Tailscale 还没连上，设备名称可能泄露到公共 DNS。先连上 Tailscale 再添加设备。";
+"device_add_invalid" = "请输入设备名称和 .ts.net 后缀";
+"device_not_found" = "找不到设备，或它没有运行 TailRemote";
+"tailscale_import" = "从 Tailscale 导入";
+"tailscale_import_message" = "在 Tailscale 管理后台（Settings → Trust credentials）建一个只给 devices:core:read 的 OAuth client，再把 ID 和 secret 粘贴进来。Secret 只存在这台设备的 Keychain，随时可以去后台撤销。建 credential 需要 tailnet 管理员权限。";
+"tailscale_client_id_hint" = "OAuth client ID";
+"tailscale_client_secret_hint" = "OAuth client secret";
+"tailscale_import_invalid" = "请粘贴 client ID 和 secret";
+"tailscale_importing" = "正在从 Tailscale 导入设备…";
+"tailscale_import_done" = "导入了 %@ 台新设备";
+"tailscale_import_failed" = "Tailscale 导入失败。请确认 credential 有 devices:core:read。";
+"tailscale_replace_credential" = "更换凭据";
+"tailscale_clear_credential" = "清除凭据";
+"tailscale_credential_cleared" = "已清除 Tailscale 凭据";
+"tailscale_import_scope_failed" = "Tailscale 导入失败：缺少 devices:core:read。凭据已保留，请修正 scope 后重试。";
+"tailscale_credential_save_failed" = "无法安全保存凭据";

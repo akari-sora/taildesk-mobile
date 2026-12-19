@@ -5,9 +5,10 @@ import android.content.SharedPreferences
 
 /**
  * 使用者的偏好設定，存在 SharedPreferences("taildesk_settings")。
- * 這裡沒有任何祕密：token 絕對不存（位址存進來之前先拿掉 `?token=…`，
- * 見 [SavedHosts.stripToken]），存的只有操作手感、串流模式、
- * 記住的主機清單（名稱加位址）和上次選的螢幕。
+ * 這裡沒有任何祕密：token 和 OAuth secret 只進 [SecureStore]
+ * （Keystore 加密），位址存進來之前先拿掉 `?token=…`
+ * （見 [SavedHosts.stripToken]）。存的只有操作手感、串流模式、
+ * 記住的主機清單（名稱加位址）、上次選的螢幕和學到的 tailnet suffix。
  */
 class AppSettings(context: Context) {
     private val prefs: SharedPreferences =
@@ -45,6 +46,11 @@ class AppSettings(context: Context) {
         get() = SavedHosts.deserialize(prefs.getString(KEY_SAVED_HOSTS, null))
         set(value) = prefs.edit().putString(KEY_SAVED_HOSTS, SavedHosts.serialize(value)).apply()
 
+    /** 從主機 /api/status 學到的 tailnet suffix（例如 tail1234.ts.net）；沒學到是 null */
+    var tailnetSuffix: String?
+        get() = prefs.getString(KEY_TAILNET_SUFFIX, null)?.takeIf { it.isNotEmpty() }
+        set(value) = prefs.edit().putString(KEY_TAILNET_SUFFIX, value).apply()
+
     /**
      * 上次選的螢幕（主機位址加螢幕 id）。螢幕 id 只對那一台主機有意義，
      * 所以兩個一起存、一起比對；換主機就不套用。
@@ -53,10 +59,10 @@ class AppSettings(context: Context) {
         get() {
             val host = prefs.getString(KEY_PREFERRED_DISPLAY_HOST, null)?.takeIf { it.isNotEmpty() }
             val display = prefs.getString(KEY_PREFERRED_DISPLAY_ID, null)?.takeIf { it.isNotEmpty() }
-            return if (host != null && display != null) host to display else null
+            return if (host != null && display != null) SavedHosts.identity(host) to display else null
         }
         set(value) = prefs.edit()
-            .putString(KEY_PREFERRED_DISPLAY_HOST, value?.first?.let { SavedHosts.stripToken(it) })
+            .putString(KEY_PREFERRED_DISPLAY_HOST, value?.first?.let { SavedHosts.identity(it) })
             .putString(KEY_PREFERRED_DISPLAY_ID, value?.second)
             .apply()
 
@@ -71,5 +77,6 @@ class AppSettings(context: Context) {
         const val KEY_SAVED_HOSTS = "saved_hosts"
         const val KEY_PREFERRED_DISPLAY_HOST = "preferred_display_host"
         const val KEY_PREFERRED_DISPLAY_ID = "preferred_display_id"
+        const val KEY_TAILNET_SUFFIX = "tailnet_suffix"
     }
 }

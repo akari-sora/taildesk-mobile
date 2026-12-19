@@ -97,7 +97,7 @@
     <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
     <string name="choose_display">Choisir l\'écran</string>
     <string name="save_host">Enregistrer l\'hôte</string>
-    <string name="saved_hosts">Hôtes enregistrés</string>
+    <string name="saved_hosts">Mes appareils</string>
     <string name="saved_hosts_empty">Aucun hôte enregistré. Les hôtes connectés sont mémorisés ici (sans le jeton).</string>
     <string name="saved_host_delete">Supprimer</string>
     <string name="host_saved">Hôte enregistré</string>
@@ -124,4 +124,34 @@
     <string name="clipboard_typing_truncated">Saisie des %1$d premiers caractères du presse-papiers (%2$d autres non envoyés)</string>
     <string name="clipboard_untyped_only">Le texte du presse-papiers ne peut pas être tapé touche par touche (%1$d caractères)</string>
     <string name="notice_display_missing">L\'écran choisi n\'est plus disponible. Utilisation de l\'écran principal.</string>
+
+    <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
+    <string name="device_connect">Se connecter</string>
+    <string name="device_switch">Basculer</string>
+    <string name="device_probing">Vérification…</string>
+    <string name="device_offline">Hors ligne</string>
+    <string name="device_needs_pairing">En ligne ? · non confirmé, jeton d\'appairage peut-être requis</string>
+    <string name="device_online_latency">En ligne · %1$d ms</string>
+    <string name="device_viewing_latency">Connecté · %1$d ms</string>
+    <string name="device_forget_message">Oublier cet appareil ? Son jeton enregistré sera aussi supprimé.</string>
+    <string name="device_add">Ajouter un appareil</string>
+    <string name="device_name_hint">Nom de l\'appareil (ex. mac8)</string>
+    <string name="device_suffix_hint">Suffixe du tailnet (ex. tail1234.ts.net)</string>
+    <string name="device_add_message">Rechercher cet appareil sur votre tailnet. Aucun jeton n\'est envoyé pendant la recherche.</string>
+    <string name="device_tailscale_off_warning">Tailscale ne semble pas connecté. Le nom de l\'appareil pourrait fuiter vers le DNS public. Connectez d\'abord Tailscale.</string>
+    <string name="device_add_invalid">Saisissez un nom d\'appareil et un suffixe .ts.net</string>
+    <string name="device_not_found">Appareil introuvable ou TailRemote ne tourne pas</string>
+    <string name="tailscale_import">Importer depuis Tailscale</string>
+    <string name="tailscale_import_message">Créez un client OAuth dans la console d\'administration Tailscale (Settings → Trust credentials) avec uniquement le scope devices:core:read, puis collez son ID et son secret. Le secret est stocké chiffré sur cet appareil et peut être révoqué à tout moment. Sa création nécessite un accès admin au tailnet.</string>
+    <string name="tailscale_client_id_hint">ID du client OAuth</string>
+    <string name="tailscale_client_secret_hint">Secret du client OAuth</string>
+    <string name="tailscale_import_invalid">Collez l\'ID et le secret du client</string>
+    <string name="tailscale_importing">Importation des appareils depuis Tailscale…</string>
+    <string name="tailscale_import_done">%1$d nouvel(s) appareil(s) importé(s)</string>
+    <string name="tailscale_import_failed">Échec de l\'import Tailscale. Vérifiez que le credential a devices:core:read.</string>
+    <string name="tailscale_replace_credential">Remplacer l\'identifiant</string>
+    <string name="tailscale_clear_credential">Effacer l\'identifiant</string>
+    <string name="tailscale_credential_cleared">Identifiant Tailscale effacé</string>
+    <string name="tailscale_import_scope_failed">Échec de l\'import Tailscale : devices:core:read manquant. Identifiant conservé ; corrigez la portée et réessayez.</string>
+    <string name="tailscale_credential_save_failed">Impossible d\'enregistrer l\'identifiant en sécurité</string>
 </resources>

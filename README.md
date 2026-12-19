@@ -199,6 +199,40 @@ Not checked:
 - Detecting a dropped connection and reconnecting: only the pure functions that make the decision were tested; it was not tested against a real network interruption.
 - Sending text as keystrokes (key mode, and by default against a Linux host): the mapping table is a US keyboard layout written by this project itself and has not been verified against a host, and typing into a macOS lock-screen password field with it has not been tried on a physical device.
 
+## My devices (device discovery)
+
+The desktop TailRemote panel reads the local Tailscale peer list and probes
+each peer; a phone sandbox cannot read that list, so this app gets
+"devices already there on open" two ways:
+
+- **Saved devices with auto-probe**: connected devices are remembered
+  (name and address; the token only goes into Android Keystore / iOS
+  Keychain encrypted storage and is deleted when you forget the device).
+  On open, every saved device is probed in parallel with
+  `GET /api/device` (no token sent), showing online state, latency and
+  whether it is being viewed. Tap to connect, long-press to forget.
+  On Android, if the Tailscale VPN is off, the app sends the official
+  app's `CONNECT_VPN` broadcast to wake it (its only exposed interface;
+  it does not return the peer list).
+- **Add by short name**: after learning the tailnet suffix from a
+  connected host's `/api/status`, a short name such as `mac8` can be
+  probed and added. Probing sends no token.
+- **Tailscale API read-only import (optional)**: create an OAuth client
+  in the admin console with only the `devices:core:read` scope and paste
+  its ID/secret into the app; on open the app re-imports automatically
+  and the desktop devices in the whole tailnet that answer a probe as
+  TailRemote hosts appear, including new ones. The credential is only
+  saved after it verifies, and can be replaced or cleared in the app.
+  The secret stays in secure
+  storage on the device and can be revoked in the console at any time;
+  creating the credential needs tailnet admin access. Tailscale offers
+  no sign-in authorization flow for third-party apps, so this step
+  cannot be done with one tap inside the app.
+
+Not verified: this discovery flow has not run on a physical phone
+against real hosts, and the OAuth import has not been tried with a real
+credential; the rules themselves have unit tests in Rust, Kotlin and Swift.
+
 ## Text input modes and the key rows
 
 Typed text can be sent two ways, switchable from the button next to Send in the keyboard panel:

@@ -34,14 +34,15 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.EnumMap
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * 唯一的 Activity，裡面疊三個頁面：連線、工作階段、設定，一次只顯示一個。
  * 用系統內建的 View，沒有用 Compose 或 androidx。
  *
  * 連線的流程和重連都在 [SessionController] 裡；這裡只把它回報的狀態換成畫面。
- * 權杖只留在輸入框裡，不寫到磁碟，App 被系統收掉之後要重新輸入。
- * 主機位址和名稱會記住（[SavedHosts]，存之前先拿掉網址裡的 token），
+ * 連線成功後權杖只進 [SecureStore]（Keystore 加密），清單點了就能連；
+ * 忘記裝置時一起刪。主機位址和名稱會記住（[SavedHosts]，存之前先拿掉網址裡的 token），
  * 設定（指標速度、捲動方向、觸覺回饋、螢幕保持開啟、串流模式）存在 [AppSettings]，裡面沒有機密。
  *
  * 示範模式不連網路、不建立工作階段：畫面是 [RemoteSessionView] 自己畫的測試圖，
@@ -83,6 +84,20 @@ class MainActivity : Activity() {
     private lateinit var textModeButton: Button
 
     private lateinit var settings: AppSettings
+    private lateinit var secureStore: SecureStore
+
+    /** 裝置探測結果（位址 -> 狀態）和每列的狀態文字；探測回來只更新文字不重建清單 */
+    private val probeResults = mutableMapOf<String, Discovery.ProbeResult>()
+    private val probeStatusViews = mutableMapOf<String, TextView>()
+    private val probeButtonViews = mutableMapOf<String, Button>()
+    private var discoveryGeneration = 0
+
+    /** 探測/匯入共用的有上限執行緒池：refresh 連點不會疊出無上限的裸 Thread */
+    private val discoveryExecutor = Executors.newFixedThreadPool(4)
+
+    /** 已存憑證的自動匯入每個 process 只跑一次，失敗不吵 */
+    private var autoImportAttempted = false
+    private var sessionToken: String = ""
 
     /** 特殊鍵連發的取消函式（每個可連發的鍵帽一個）。退到背景或銷毀時全部取消，不留著連發 */
     private val keyRepeatCancellers = mutableListOf<() -> Unit>()
@@ -126,6 +141,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         settings = AppSettings(this)
+        secureStore = SecureStore(this)
 
         root = findViewById(R.id.root)
         connectPage = findViewById(R.id.connect_page)
@@ -180,6 +196,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.settings_back).setOnClickListener { closeSettings() }
         chooseDisplayButton.setOnClickListener { probeDisplays() }
         findViewById<View>(R.id.save_host_button).setOnClickListener { saveCurrentHostDialog() }
+        findViewById<View>(R.id.add_device_button).setOnClickListener { addDeviceByNameDialog() }
+        findViewById<View>(R.id.tailscale_import_button).setOnClickListener { tailscaleImportDialog() }
         displayButton.setOnClickListener {
             if (knownDisplays.isEmpty()) {
                 Toast.makeText(this, getString(R.string.display_none_found), Toast.LENGTH_SHORT).show()
@@ -191,6 +209,7 @@ class MainActivity : Activity() {
 
         // 記住的主機清單；連線頁預填最近使用的那台（位址裡沒有 token）
         refreshSavedHosts()
+        maybeAutoImportTailscale()
         settings.savedHosts.firstOrNull()?.let { hostInput.setText(it.address) }
 
         disconnectButton.setOnClickListener { leaveSession() }
@@ -256,6 +275,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         // 還在跑的螢幕探測作廢：結果回來時 Activity 已經不在了，不能再跳對話框
         probeGeneration += 1
+        discoveryGeneration += 1
+        discoveryExecutor.shutdownNow()
         probingDisplays = false
         cancelKeyRepeats()
         // 修飾鍵要在 stop() 之前放開：stop() 之後就送不出去了
@@ -384,12 +405,12 @@ class MainActivity : Activity() {
 
     /** 這台主機上次選的螢幕 id：先看已儲存主機的紀錄，再看連線前選的那個 */
     private fun preferredDisplayFor(address: String): String? {
-        val key = SavedHosts.stripToken(address)
+        val key = SavedHosts.identity(address)
         SavedHosts.find(settings.savedHosts, key)?.displayId?.let { return it }
         return settings.preferredDisplay?.takeIf { it.first == key }?.second
     }
 
-    private fun connect() {
+    private fun connect(tokenOverride: String? = null) {
         if (controller != null) return
         resetDemo()
         val endpoint = when (val parsed = HostEndpoint.parse(hostInput.text.toString())) {
@@ -402,8 +423,12 @@ class MainActivity : Activity() {
         hideKeyboard(hostInput)
         showConnectMessage(null)
         warnedHostVersion = false
-        // 顯示和儲存都用拿掉 token 的版本；token 只留在輸入框和這次連線裡
-        sessionHost = SavedHosts.stripToken(hostInput.text.toString())
+        // 顯示和儲存都用正規化 origin（不含 token）；token 只在這次連線裡
+        sessionHost = SavedHosts.identity(hostInput.text.toString())
+        sessionToken = tokenOverride?.trim()?.takeIf { it.isNotEmpty() }
+            ?: tokenInput.text.toString().trim().ifEmpty {
+                Discovery.extractToken(hostInput.text.toString()) ?: ""
+            }
         prepareSessionChrome(demo = false)
         renderConnecting()
         showPage(sessionPage)
@@ -413,7 +438,7 @@ class MainActivity : Activity() {
             this,
             sessionView,
             endpoint,
-            tokenInput.text.toString(),
+            sessionToken,
             object : SessionController.Callbacks {
                 override fun onStatus(status: SessionLogic.Status) = showStatus(status)
                 override fun onNotice(notice: SessionLogic.Notice) = showNotice(notice)
@@ -422,8 +447,9 @@ class MainActivity : Activity() {
                     hostVersion: String,
                     hostName: String,
                     displays: List<HostDisplay>,
-                    currentDisplayId: String
-                ) = showHostInfo(platform, hostVersion, hostName, displays, currentDisplayId)
+                    currentDisplayId: String,
+                    statusUrl: String
+                ) = showHostInfo(platform, hostVersion, hostName, displays, currentDisplayId, statusUrl)
             },
             settings.textInputMode,
             preferredDisplayFor(sessionHost),
@@ -607,7 +633,8 @@ class MainActivity : Activity() {
         hostVersion: String,
         hostName: String,
         displays: List<HostDisplay>,
-        displayId: String
+        displayId: String,
+        statusUrl: String = ""
     ) {
         hostPlatform = platform
         knownDisplays = displays
@@ -633,6 +660,17 @@ class MainActivity : Activity() {
                 )
             )
             currentDisplayId?.let { settings.preferredDisplay = sessionHost to it }
+            // 認證過了才存 token（只進 Keystore 加密儲存）；suffix 學起來供加裝置用
+            if (sessionToken.isNotEmpty() &&
+                !secureStore.put(SecureStore.hostTokenKey(sessionHost), sessionToken)
+            ) {
+                Toast.makeText(
+                    this, getString(R.string.tailscale_credential_save_failed),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            Discovery.tailnetSuffixFromStatusUrl(statusUrl)?.let { settings.tailnetSuffix = it }
+                ?: Discovery.tailnetSuffixFromStatusUrl(sessionHost)?.let { settings.tailnetSuffix = it }
             refreshSavedHosts()
         }
     }
@@ -909,11 +947,17 @@ class MainActivity : Activity() {
 
     // ---- 記住的主機、多螢幕、剪貼簿打字 ----
 
-    /** 重建連線頁的已儲存主機清單。點一台填進位址欄，右邊的按鈕刪除。 */
+    /**
+     * 重建連線頁的裝置清單：先用快取立刻渲染，再平行探測每台
+     * `/api/device`（不帶 token）更新在線／延遲／已連線狀態。
+     * 點一台直接連（token 從 SecureStore 取），長按忘記。
+     */
     private fun refreshSavedHosts() {
         val hosts = settings.savedHosts
         savedHostsEmpty.visibility = if (hosts.isEmpty()) View.VISIBLE else View.GONE
         savedHostsList.removeAllViews()
+        probeStatusViews.clear()
+        probeButtonViews.clear()
         for (host in hosts) {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
@@ -922,9 +966,10 @@ class MainActivity : Activity() {
             row.setBackgroundResource(R.drawable.bg_button_quiet)
             row.setPadding(dp(14), dp(8), dp(6), dp(8))
             row.contentDescription = "${host.name} ${host.address}"
-            row.setOnClickListener {
-                hostInput.setText(host.address)
-                showConnectMessage(null)
+            row.setOnClickListener { connectToSavedHost(host) }
+            row.setOnLongClickListener {
+                forgetHostDialog(host)
+                true
             }
 
             val texts = LinearLayout(this)
@@ -935,33 +980,33 @@ class MainActivity : Activity() {
             name.setTextColor(getColor(R.color.text_primary))
             name.maxLines = 1
             name.ellipsize = android.text.TextUtils.TruncateAt.END
-            val address = TextView(this)
-            address.text = host.address
-            address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            address.setTextColor(getColor(R.color.text_secondary))
-            address.maxLines = 1
-            address.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            val status = TextView(this)
+            status.text = probeStatusText(probeResults[host.address])
+            status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            status.setTextColor(getColor(R.color.text_secondary))
+            status.maxLines = 1
+            status.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            probeStatusViews[host.address] = status
             texts.addView(name)
-            texts.addView(address)
+            texts.addView(status)
             row.addView(
                 texts,
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
 
-            val delete = Button(this)
-            delete.setText(R.string.saved_host_delete)
-            delete.contentDescription = "${getString(R.string.saved_host_delete)} ${host.name}"
-            delete.setTextColor(getColor(R.color.danger))
-            delete.setBackgroundResource(R.drawable.bg_button_quiet)
-            delete.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            delete.isAllCaps = false
-            delete.setOnClickListener {
-                settings.savedHosts = SavedHosts.remove(settings.savedHosts, host.address)
-                refreshSavedHosts()
-                Toast.makeText(this, getString(R.string.host_deleted), Toast.LENGTH_SHORT).show()
-            }
+            val connect = Button(this)
+            connect.setText(
+                if (probeResults[host.address]?.viewing == true) R.string.device_switch
+                else R.string.device_connect
+            )
+            connect.contentDescription = "${getString(R.string.device_connect)} ${host.name}"
+            connect.setBackgroundResource(R.drawable.bg_button_quiet)
+            connect.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            connect.isAllCaps = false
+            connect.setOnClickListener { connectToSavedHost(host) }
+            probeButtonViews[host.address] = connect
             row.addView(
-                delete,
+                connect,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     dp(TOUCH_TARGET_DP)
@@ -975,11 +1020,333 @@ class MainActivity : Activity() {
             params.topMargin = dp(8)
             savedHostsList.addView(row, params)
         }
+        probeSavedHosts(hosts)
     }
+
+    private fun probeStatusText(result: Discovery.ProbeResult?): String = when {
+        result == null -> getString(R.string.device_probing)
+        result.needsPairing -> getString(R.string.device_needs_pairing)
+        !result.online -> getString(R.string.device_offline)
+        result.viewing -> getString(
+            R.string.device_viewing_latency, result.latencyMs ?: 0
+        )
+        else -> getString(R.string.device_online_latency, result.latencyMs ?: 0)
+    }
+
+    /** 平行探測全部已存裝置；世代編號擋掉 Activity 銷毀後的晚到結果 */
+    private fun probeSavedHosts(hosts: List<SavedHost>) {
+        if (hosts.isEmpty() || demoSession) return
+        wakeTailscaleIfNeeded()
+        val generation = ++discoveryGeneration
+        for (host in hosts) {
+            discoveryExecutor.execute {
+                val result = runCatching {
+                    TailRemoteApiClient(host.address).probeDevice()
+                }.getOrElse { Discovery.ProbeResult(online = false) }
+                runOnUiThread {
+                    if (generation != discoveryGeneration || isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
+                    probeResults[host.address] = result
+                    probeStatusViews[host.address]?.text = probeStatusText(result)
+                    probeButtonViews[host.address]?.setText(
+                        if (result.viewing) R.string.device_switch
+                        else R.string.device_connect
+                    )
+                    // 主機自己報的名字比猜的好；使用者取過的名字不蓋掉的判斷太複雜，
+                    // 這裡只在名稱等於位址猜測值時更新
+                    if (result.online && result.deviceName.isNotEmpty() &&
+                        host.name == SavedHosts.defaultName(host.address) &&
+                        result.deviceName != host.name
+                    ) {
+                        settings.savedHosts = SavedHosts.upsert(
+                            settings.savedHosts,
+                            host.copy(name = result.deviceName)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Tailscale VPN 沒開時送 CONNECT_VPN 廣播喚醒官方 App。
+     * 這是它唯一開放的介面之一：fire-and-forget，沒有回傳值，
+     * 更拿不到 peer 清單；探測結果就是答案。絕不送 DISCONNECT。
+     */
+    private fun wakeTailscaleIfNeeded() {
+        if (TailscaleNetProbe.findTailscaleVpnIpv4(this) != null) return
+        runCatching {
+            val intent = Intent("com.tailscale.ipn.CONNECT_VPN")
+                .setPackage("com.tailscale.ipn")
+            sendBroadcast(intent)
+        }
+    }
+
+    /**
+     * 點裝置直接連：位址填好，token 從安全儲存取、用參數傳進連線，
+     * 不填進輸入框（截圖/無障礙服務看不到）。輸入框清空避免用到舊 token。
+     */
+    private fun connectToSavedHost(host: SavedHost) {
+        hostInput.setText(host.address)
+        tokenInput.setText("")
+        showConnectMessage(null)
+        connect(tokenOverride = secureStore.get(SecureStore.hostTokenKey(host.address)))
+    }
+
+    private fun forgetHostDialog(host: SavedHost) {
+        AlertDialog.Builder(this)
+            .setTitle(host.name)
+            .setMessage(R.string.device_forget_message)
+            .setPositiveButton(R.string.saved_host_delete) { _, _ ->
+                settings.savedHosts = SavedHosts.remove(settings.savedHosts, host.address)
+                secureStore.remove(SecureStore.hostTokenKey(host.address))
+                probeResults.remove(host.address)
+                refreshSavedHosts()
+                Toast.makeText(this, getString(R.string.host_deleted), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * 用短名加裝置：suffix 從連過的主機學到，或使用者自己貼完整 suffix。
+     * 探測不帶 token；Tailscale VPN 不在時先警告，名稱可能漏到公開 DNS。
+     */
+    private fun addDeviceByNameDialog() {
+        val container = LinearLayout(this)
+        container.orientation = LinearLayout.VERTICAL
+        val padding = dp(20)
+        container.setPadding(padding, dp(8), padding, 0)
+        val nameInput = EditText(this)
+        nameInput.hint = getString(R.string.device_name_hint)
+        nameInput.setSingleLine()
+        val suffixInput = EditText(this)
+        suffixInput.hint = getString(R.string.device_suffix_hint)
+        suffixInput.setText(settings.tailnetSuffix ?: "")
+        suffixInput.setSingleLine()
+        container.addView(nameInput)
+        container.addView(suffixInput)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.device_add)
+            .setMessage(
+                if (TailscaleNetProbe.findTailscaleVpnIpv4(this) == null) {
+                    getString(R.string.device_tailscale_off_warning)
+                } else {
+                    getString(R.string.device_add_message)
+                }
+            )
+            .setView(container)
+            .setPositiveButton(R.string.device_add) { _, _ ->
+                val origin = Discovery.candidateOrigin(
+                    nameInput.text.toString(), suffixInput.text.toString()
+                )
+                if (origin == null) {
+                    showConnectMessage(getString(R.string.device_add_invalid))
+                    return@setPositiveButton
+                }
+                settings.tailnetSuffix = suffixInput.text.toString().trim().trim('.').lowercase()
+                discoveryExecutor.execute {
+                    val result = runCatching {
+                        TailRemoteApiClient(origin).probeDevice()
+                    }.getOrElse { Discovery.ProbeResult(online = false) }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        // needsPairing（401/403 未確認）也允許加入：連線時再配對
+                        if (result.online) {
+                            settings.savedHosts = SavedHosts.upsert(
+                                settings.savedHosts,
+                                SavedHost(
+                                    name = result.deviceName.ifEmpty {
+                                        nameInput.text.toString().trim()
+                                    },
+                                    address = origin
+                                )
+                            )
+                            probeResults[origin] = result
+                            refreshSavedHosts()
+                            Toast.makeText(
+                                this, getString(R.string.host_saved), Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            showConnectMessage(getString(R.string.device_not_found))
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * Tailscale API 唯讀匯入（可選）：貼 OAuth client ID/secret
+     * （只需要 devices:core:read）。憑證驗證成功才存進 SecureStore，
+     * 已有憑證時可以重新匯入、重貼或清除，不會被壞憑證鎖死。
+     */
+    private fun tailscaleImportDialog() {
+        val existingId = secureStore.get(SecureStore.TAILSCALE_CLIENT_ID)
+        val existingSecret = secureStore.get(SecureStore.TAILSCALE_CLIENT_SECRET)
+        if (existingId.isNullOrEmpty() || existingSecret.isNullOrEmpty()) {
+            tailscaleCredentialDialog(prefillId = existingId ?: "")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.tailscale_import)
+            .setMessage(R.string.tailscale_import_message)
+            .setPositiveButton(R.string.tailscale_import) { _, _ ->
+                runTailscaleImport(existingId, existingSecret, saveOnSuccess = false, silent = false)
+            }
+            .setNeutralButton(R.string.tailscale_replace_credential) { _, _ ->
+                tailscaleCredentialDialog(prefillId = existingId)
+            }
+            .setNegativeButton(R.string.tailscale_clear_credential) { _, _ ->
+                secureStore.remove(SecureStore.TAILSCALE_CLIENT_ID)
+                secureStore.remove(SecureStore.TAILSCALE_CLIENT_SECRET)
+                showConnectMessage(getString(R.string.tailscale_credential_cleared))
+            }
+            .show()
+    }
+
+    private fun tailscaleCredentialDialog(prefillId: String) {
+        val container = LinearLayout(this)
+        container.orientation = LinearLayout.VERTICAL
+        val padding = dp(20)
+        container.setPadding(padding, dp(8), padding, 0)
+        val idInput = EditText(this)
+        idInput.hint = getString(R.string.tailscale_client_id_hint)
+        idInput.setText(prefillId)
+        idInput.setSingleLine()
+        val secretInput = EditText(this)
+        secretInput.hint = getString(R.string.tailscale_client_secret_hint)
+        secretInput.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        secretInput.setSingleLine()
+        container.addView(idInput)
+        container.addView(secretInput)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.tailscale_import)
+            .setMessage(R.string.tailscale_import_message)
+            .setView(container)
+            .setPositiveButton(R.string.tailscale_import) { _, _ ->
+                val id = idInput.text.toString().trim()
+                val secret = secretInput.text.toString().trim()
+                if (id.isEmpty() || secret.isEmpty()) {
+                    showConnectMessage(getString(R.string.tailscale_import_invalid))
+                    return@setPositiveButton
+                }
+                // 先驗證，成功才存：貼錯不會把舊的可用憑證蓋掉
+                runTailscaleImport(id, secret, saveOnSuccess = true, silent = false)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** 開 App 時有已存憑證就自動匯入一次；失敗不吵、也不清憑證 */
+    private fun maybeAutoImportTailscale() {
+        if (autoImportAttempted || demoSession) return
+        autoImportAttempted = true
+        val id = secureStore.get(SecureStore.TAILSCALE_CLIENT_ID)
+        val secret = secureStore.get(SecureStore.TAILSCALE_CLIENT_SECRET)
+        if (id.isNullOrEmpty() || secret.isNullOrEmpty()) return
+        runTailscaleImport(id, secret, saveOnSuccess = false, silent = true)
+    }
+
+    private fun runTailscaleImport(
+        clientId: String,
+        clientSecret: String,
+        saveOnSuccess: Boolean,
+        silent: Boolean
+    ) {
+        if (!silent) showConnectMessage(getString(R.string.tailscale_importing))
+        // 匯入協調用自己的執行緒，探測才不會跟自己搶同一個池子卡死
+        Thread {
+            val result = runCatching {
+                val devices = TailscaleApiClient.fetchDevices(clientId, clientSecret)
+                // 先探測，只把確認是 TailRemote 的併進清單，不灌滿上限
+                val confirmed = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+                val latch = java.util.concurrent.CountDownLatch(
+                    Discovery.desktopCandidates(devices).size
+                )
+                for (device in Discovery.desktopCandidates(devices)) {
+                    val origin = device.probeOrigin
+                    if (origin == null) {
+                        latch.countDown()
+                        continue
+                    }
+                    discoveryExecutor.execute {
+                        try {
+                            val probe = runCatching {
+                                TailRemoteApiClient(origin).probeDevice()
+                            }.getOrNull()
+                            if (probe != null && probe.online && !probe.needsPairing) {
+                                confirmed += origin
+                            }
+                        } finally {
+                            latch.countDown()
+                        }
+                    }
+                }
+                latch.await(30, java.util.concurrent.TimeUnit.SECONDS)
+                devices to confirmed.toSet()
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { (devices, confirmed) ->
+                        if (saveOnSuccess) {
+                            val savedId = secureStore.put(
+                                SecureStore.TAILSCALE_CLIENT_ID, clientId
+                            )
+                            val savedSecret = secureStore.put(
+                                SecureStore.TAILSCALE_CLIENT_SECRET, clientSecret
+                            )
+                            if (!savedId || !savedSecret) {
+                                showConnectMessage(
+                                    getString(R.string.tailscale_credential_save_failed)
+                                )
+                            }
+                        }
+                        val before = settings.savedHosts.size
+                        settings.savedHosts = Discovery.mergeImported(
+                            settings.savedHosts, devices, confirmed
+                        )
+                        refreshSavedHosts()
+                        if (!silent) {
+                            showConnectMessage(
+                                getString(
+                                    R.string.tailscale_import_done,
+                                    settings.savedHosts.size - before
+                                )
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (silent) return@fold
+                        val status = (error as? TailscaleApiClient.ApiException)?.status
+                        when (status) {
+                            // 憑證本身錯才清；403 多半是 scope 不足，保留讓使用者改 scope
+                            400, 401 -> {
+                                secureStore.remove(SecureStore.TAILSCALE_CLIENT_ID)
+                                secureStore.remove(SecureStore.TAILSCALE_CLIENT_SECRET)
+                                showConnectMessage(getString(R.string.tailscale_import_failed))
+                            }
+                            403 -> showConnectMessage(
+                                getString(R.string.tailscale_import_scope_failed)
+                            )
+                            else -> showConnectMessage(
+                                getString(R.string.tailscale_import_failed)
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    }
+
 
     /** 把位址欄現在這台主機存下來，名稱可以改。token 不會被存進去。 */
     private fun saveCurrentHostDialog() {
-        val address = SavedHosts.stripToken(hostInput.text.toString())
+        val address = SavedHosts.identity(hostInput.text.toString())
         when (val parsed = HostEndpoint.parse(hostInput.text.toString())) {
             is HostEndpoint.Parsed.Ok -> Unit
             is HostEndpoint.Parsed.Rejected -> {
@@ -1030,13 +1397,15 @@ class MainActivity : Activity() {
                 return
             }
         }
-        val address = SavedHosts.stripToken(hostInput.text.toString())
-        val token = tokenInput.text.toString().trim()
+        val address = SavedHosts.identity(hostInput.text.toString())
+        val token = tokenInput.text.toString().trim().ifEmpty {
+            Discovery.extractToken(hostInput.text.toString()) ?: ""
+        }
         probingDisplays = true
         val generation = ++probeGeneration
         chooseDisplayButton.isEnabled = false
         chooseDisplayButton.alpha = DISABLED_ALPHA
-        Thread {
+        discoveryExecutor.execute {
             val result = try {
                 val api = TailRemoteApiClient(endpoint.url)
                 if (token.isEmpty()) api.authenticateIfNeeded() else api.authenticateIfNeeded(token)
@@ -1080,7 +1449,7 @@ class MainActivity : Activity() {
                     }
                 )
             }
-        }.start()
+        }
     }
 
     private fun displayLabel(display: HostDisplay): String {
@@ -1101,7 +1470,7 @@ class MainActivity : Activity() {
         displays: List<HostDisplay>,
         selectedId: String?,
         inSession: Boolean,
-        address: String = SavedHosts.stripToken(sessionHost)
+        address: String = SavedHosts.identity(sessionHost)
     ) {
         val container = LinearLayout(this)
         container.orientation = LinearLayout.VERTICAL

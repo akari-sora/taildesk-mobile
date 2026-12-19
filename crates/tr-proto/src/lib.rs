@@ -1,4 +1,5 @@
 pub mod control;
+pub mod discovery;
 pub mod reconnect;
 pub mod signaling;
 pub mod video;

@@ -80,3 +80,37 @@
 "fail_start_failed" = "セッションを開始できませんでした（%@）";
 "fail_timeout" = "ホストからの応答がありません。Direct モードでは、この App にローカルネットワークの使用が許可されていることを確認してください";
 "fail_lost_before_picture" = "画面が表示される前に接続が切れました";
+
+/* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
+"saved_hosts" = "マイデバイス";
+"saved_hosts_empty" = "まだデバイスがありません。接続したデバイスがここに表示され、自動で確認されます。";
+"saved_host_delete" = "削除";
+"cancel" = "キャンセル";
+"device_connect" = "接続";
+"device_switch" = "切り替え";
+"device_probing" = "確認中…";
+"device_offline" = "オフライン";
+"device_needs_pairing" = "オンライン？ · 未確認、ペアリング用トークンが必要な場合があります";
+"device_online_latency" = "オンライン · %@ ms";
+"device_viewing_latency" = "接続中 · %@ ms";
+"device_forget_message" = "このデバイスを忘れますか？保存したトークンも削除されます。";
+"device_add" = "デバイスを追加";
+"device_name_hint" = "デバイス名（例：mac8）";
+"device_suffix_hint" = "Tailnet サフィックス（例：tail1234.ts.net）";
+"device_add_message" = "tailnet 上でこのデバイスを探します。探査時にトークンは送りません。";
+"device_tailscale_off_warning" = "Tailscale が接続されていないようです。デバイス名が公開 DNS に漏れる可能性があります。先に Tailscale を接続してください。";
+"device_add_invalid" = "デバイス名と .ts.net サフィックスを入力してください";
+"device_not_found" = "デバイスが見つからないか、TailRemote が動いていません";
+"tailscale_import" = "Tailscale からインポート";
+"tailscale_import_message" = "Tailscale 管理コンソール（Settings → Trust credentials）で devices:core:read のみの OAuth クライアントを作成し、ID と secret を貼り付けてください。Secret はこのデバイスの Keychain に保存され、いつでも失効できます。作成には tailnet 管理者権限が必要です。";
+"tailscale_client_id_hint" = "OAuth クライアント ID";
+"tailscale_client_secret_hint" = "OAuth クライアント secret";
+"tailscale_import_invalid" = "クライアント ID と secret の両方を貼り付けてください";
+"tailscale_importing" = "Tailscale からデバイスをインポート中…";
+"tailscale_import_done" = "%@ 台の新しいデバイスをインポートしました";
+"tailscale_import_failed" = "Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。";
+"tailscale_replace_credential" = "認証情報を置き換える";
+"tailscale_clear_credential" = "認証情報を消去";
+"tailscale_credential_cleared" = "Tailscale 認証情報を消去しました";
+"tailscale_import_scope_failed" = "Tailscale インポート失敗：devices:core:read がありません。認証情報は保持しました。スコープを直して再試行してください。";
+"tailscale_credential_save_failed" = "認証情報を安全に保存できませんでした";

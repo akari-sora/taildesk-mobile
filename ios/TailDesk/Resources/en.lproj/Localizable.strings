@@ -80,3 +80,37 @@
 "fail_start_failed" = "Couldn't start the session (%@)";
 "fail_timeout" = "The host didn't answer in time. In Direct mode, check that this app is allowed to use the local network.";
 "fail_lost_before_picture" = "The connection dropped before any picture arrived";
+
+/* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
+"saved_hosts" = "My devices";
+"saved_hosts_empty" = "No devices yet. Devices you connect to appear here and are checked automatically.";
+"saved_host_delete" = "Delete";
+"cancel" = "Cancel";
+"device_connect" = "Connect";
+"device_switch" = "Switch";
+"device_probing" = "Checking…";
+"device_offline" = "Offline";
+"device_needs_pairing" = "Online? · couldn't confirm, may need pairing token";
+"device_online_latency" = "Online · %@ ms";
+"device_viewing_latency" = "Connected · %@ ms";
+"device_forget_message" = "Forget this device? Its saved token is deleted too.";
+"device_add" = "Add device";
+"device_name_hint" = "Device name (e.g. mac8)";
+"device_suffix_hint" = "Tailnet suffix (e.g. tail1234.ts.net)";
+"device_add_message" = "Probe this device on your tailnet. No token is sent while probing.";
+"device_tailscale_off_warning" = "Tailscale does not look connected. The device name may leak to public DNS. Connect Tailscale first, then add the device.";
+"device_add_invalid" = "Enter a device name and a .ts.net suffix";
+"device_not_found" = "Device not found or not running TailRemote";
+"tailscale_import" = "Import from Tailscale";
+"tailscale_import_message" = "Create an OAuth client in the Tailscale admin console (Settings → Trust credentials) with only the devices:core:read scope, then paste its ID and secret. The secret is stored in the Keychain on this device and can be revoked anytime. You need tailnet admin access to create it.";
+"tailscale_client_id_hint" = "OAuth client ID";
+"tailscale_client_secret_hint" = "OAuth client secret";
+"tailscale_import_invalid" = "Paste both the client ID and secret";
+"tailscale_importing" = "Importing devices from Tailscale…";
+"tailscale_import_done" = "Imported %@ new device(s)";
+"tailscale_import_failed" = "Tailscale import failed. Check the credential has devices:core:read.";
+"tailscale_replace_credential" = "Replace credential";
+"tailscale_clear_credential" = "Clear credential";
+"tailscale_credential_cleared" = "Tailscale credential cleared";
+"tailscale_import_scope_failed" = "Tailscale import failed: the credential lacks devices:core:read. It was kept; fix the scope and try again.";
+"tailscale_credential_save_failed" = "Couldn't save the credential securely on this device";

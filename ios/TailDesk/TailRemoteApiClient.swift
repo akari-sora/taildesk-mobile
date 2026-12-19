@@ -22,6 +22,10 @@ struct HostStatus {
     let hostVersion: String
     /// 螢幕錄製和控制輸入的權限都有。欄位不存在時當成有
     let permissionsReady: Bool
+    /// 主機自己報的名稱，沒有是空字串
+    var hostName: String = ""
+    /// 主機自己的 Serve 網址，裝置發現用它學 tailnet suffix
+    var statusUrl: String = ""
 }
 
 final class TailRemoteApiClient {
@@ -47,7 +51,7 @@ final class TailRemoteApiClient {
         self.originHeader = origin
         self.baseUrl = origin
         self.isTailscaleServe = (scheme == "https")
-        self.extractedToken = comps.queryItems?.first(where: { $0.name.caseInsensitiveCompare("token") == .orderedSame })?.value
+        self.extractedToken = Discovery.extractToken(rawUrl)
 
         // Cookie 只放在這個 session 的記憶體裡，不落地。它的值等同權杖（規格 4.2）
         let cfg = URLSessionConfiguration.ephemeral
@@ -117,8 +121,40 @@ final class TailRemoteApiClient {
             displayIds: displayIds,
             supportsHevc: hevc,
             hostVersion: version,
-            permissionsReady: recording && accessibility
+            permissionsReady: recording && accessibility,
+            hostName: ((json["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+            statusUrl: ((json["url"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
         )
+    }
+
+    /// 裝置發現探測：`GET /api/device`，不帶 token、不認證。
+    /// Tailnet 路徑靠來源 peer 身分放行；Direct 路徑回 401/403，
+    /// 表示主機在但需要配對。連不到或不是 TailRemote 回 offline。
+    func probeDevice() async -> Discovery.ProbeResult {
+        let started = Date()
+        do {
+            var req = try makeRequest(path: "/api/device", method: "GET")
+            req.timeoutInterval = 3
+            let data = try await send(req)
+            guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  Discovery.isTailRemoteDevice(service: (json["service"] as? String) ?? "")
+            else {
+                return Discovery.ProbeResult(online: false)
+            }
+            return Discovery.ProbeResult(
+                online: true,
+                latencyMs: Int(Date().timeIntervalSince(started) * 1000),
+                viewing: (json["viewing"] as? Bool) ?? false,
+                deviceName: ((json["name"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces),
+                deviceType: ((json["deviceType"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces)
+            )
+        } catch let error as TailRemoteHttpError where error.status == 401 || error.status == 403 {
+            return Discovery.ProbeResult(online: true, needsPairing: true)
+        } catch {
+            return Discovery.ProbeResult(online: false)
+        }
     }
 
     func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int) async throws -> (sessionId: String, answerSdp: String) {

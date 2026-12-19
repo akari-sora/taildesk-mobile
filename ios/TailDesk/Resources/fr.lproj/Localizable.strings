@@ -80,3 +80,37 @@
 "fail_start_failed" = "Impossible de démarrer la session (%@)";
 "fail_timeout" = "L'hôte n'a pas répondu à temps. En mode Direct, vérifiez que cette app est autorisée à utiliser le réseau local.";
 "fail_lost_before_picture" = "La connexion a été coupée avant l'arrivée de l'image";
+
+/* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
+"saved_hosts" = "Mes appareils";
+"saved_hosts_empty" = "Aucun appareil pour le moment. Les appareils connectés apparaissent ici et sont vérifiés automatiquement.";
+"saved_host_delete" = "Supprimer";
+"cancel" = "Annuler";
+"device_connect" = "Se connecter";
+"device_switch" = "Basculer";
+"device_probing" = "Vérification…";
+"device_offline" = "Hors ligne";
+"device_needs_pairing" = "En ligne ? · non confirmé, jeton d'appairage peut-être requis";
+"device_online_latency" = "En ligne · %@ ms";
+"device_viewing_latency" = "Connecté · %@ ms";
+"device_forget_message" = "Oublier cet appareil ? Son jeton enregistré sera aussi supprimé.";
+"device_add" = "Ajouter un appareil";
+"device_name_hint" = "Nom de l'appareil (ex. mac8)";
+"device_suffix_hint" = "Suffixe du tailnet (ex. tail1234.ts.net)";
+"device_add_message" = "Rechercher cet appareil sur votre tailnet. Aucun jeton n'est envoyé pendant la recherche.";
+"device_tailscale_off_warning" = "Tailscale ne semble pas connecté. Le nom de l'appareil pourrait fuiter vers le DNS public. Connectez d'abord Tailscale.";
+"device_add_invalid" = "Saisissez un nom d'appareil et un suffixe .ts.net";
+"device_not_found" = "Appareil introuvable ou TailRemote ne tourne pas";
+"tailscale_import" = "Importer depuis Tailscale";
+"tailscale_import_message" = "Créez un client OAuth dans la console d'administration Tailscale (Settings → Trust credentials) avec uniquement le scope devices:core:read, puis collez son ID et son secret. Le secret est stocké dans le Keychain de cet appareil et peut être révoqué à tout moment. Sa création nécessite un accès admin au tailnet.";
+"tailscale_client_id_hint" = "ID du client OAuth";
+"tailscale_client_secret_hint" = "Secret du client OAuth";
+"tailscale_import_invalid" = "Collez l'ID et le secret du client";
+"tailscale_importing" = "Importation des appareils depuis Tailscale…";
+"tailscale_import_done" = "%@ nouvel(s) appareil(s) importé(s)";
+"tailscale_import_failed" = "Échec de l'import Tailscale. Vérifiez que le credential a devices:core:read.";
+"tailscale_replace_credential" = "Remplacer l'identifiant";
+"tailscale_clear_credential" = "Effacer l'identifiant";
+"tailscale_credential_cleared" = "Identifiant Tailscale effacé";
+"tailscale_import_scope_failed" = "Échec de l'import Tailscale : devices:core:read manquant. Identifiant conservé ; corrigez la portée et réessayez.";
+"tailscale_credential_save_failed" = "Impossible d'enregistrer l'identifiant en sécurité";

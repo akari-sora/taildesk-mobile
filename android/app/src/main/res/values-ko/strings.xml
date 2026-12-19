@@ -97,7 +97,7 @@
     <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
     <string name="choose_display">디스플레이 선택</string>
     <string name="save_host">호스트 저장</string>
-    <string name="saved_hosts">저장된 호스트</string>
+    <string name="saved_hosts">내 기기</string>
     <string name="saved_hosts_empty">저장된 호스트가 아직 없습니다. 연결한 호스트가 여기에 남습니다(토큰은 저장되지 않음).</string>
     <string name="saved_host_delete">삭제</string>
     <string name="host_saved">호스트를 저장했습니다</string>
@@ -124,4 +124,34 @@
     <string name="clipboard_typing_truncated">클립보드 처음 %1$d개 문자를 입력 중입니다(나머지 %2$d개는 전송되지 않음)</string>
     <string name="clipboard_untyped_only">클립보드 텍스트는 키 입력으로 보낼 수 없습니다(문자 %1$d개)</string>
     <string name="notice_display_missing">선택한 디스플레이가 없어 주 디스플레이를 사용합니다.</string>
+
+    <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
+    <string name="device_connect">연결</string>
+    <string name="device_switch">전환</string>
+    <string name="device_probing">확인 중…</string>
+    <string name="device_offline">오프라인</string>
+    <string name="device_needs_pairing">온라인? · 확인 불가, 페어링 토큰이 필요할 수 있음</string>
+    <string name="device_online_latency">온라인 · %1$d ms</string>
+    <string name="device_viewing_latency">연결됨 · %1$d ms</string>
+    <string name="device_forget_message">이 기기를 잊을까요? 저장된 토큰도 삭제됩니다.</string>
+    <string name="device_add">기기 추가</string>
+    <string name="device_name_hint">기기 이름 (예: mac8)</string>
+    <string name="device_suffix_hint">Tailnet 접미사 (예: tail1234.ts.net)</string>
+    <string name="device_add_message">tailnet에서 이 기기를 탐색합니다. 탐색 중 토큰은 보내지 않습니다.</string>
+    <string name="device_tailscale_off_warning">Tailscale이 연결되지 않은 것 같습니다. 기기 이름이 공개 DNS로 유출될 수 있습니다. 먼저 Tailscale을 연결하세요.</string>
+    <string name="device_add_invalid">기기 이름과 .ts.net 접미사를 입력하세요</string>
+    <string name="device_not_found">기기를 찾을 수 없거나 TailRemote가 실행 중이 아닙니다</string>
+    <string name="tailscale_import">Tailscale에서 가져오기</string>
+    <string name="tailscale_import_message">Tailscale 관리 콘솔(Settings → Trust credentials)에서 devices:core:read만 부여한 OAuth 클라이언트를 만들고 ID와 secret을 붙여넣으세요. Secret은 이 기기에 암호화되어 저장되며 언제든 폐기할 수 있습니다. 만들려면 tailnet 관리자 권한이 필요합니다.</string>
+    <string name="tailscale_client_id_hint">OAuth 클라이언트 ID</string>
+    <string name="tailscale_client_secret_hint">OAuth 클라이언트 secret</string>
+    <string name="tailscale_import_invalid">클라이언트 ID와 secret을 모두 붙여넣으세요</string>
+    <string name="tailscale_importing">Tailscale에서 기기를 가져오는 중…</string>
+    <string name="tailscale_import_done">새 기기 %1$d대를 가져왔습니다</string>
+    <string name="tailscale_import_failed">Tailscale 가져오기에 실패했습니다. credential에 devices:core:read가 있는지 확인하세요.</string>
+    <string name="tailscale_replace_credential">자격 증명 교체</string>
+    <string name="tailscale_clear_credential">자격 증명 지우기</string>
+    <string name="tailscale_credential_cleared">Tailscale 자격 증명을 지웠습니다</string>
+    <string name="tailscale_import_scope_failed">Tailscale 가져오기 실패: devices:core:read가 없습니다. 자격 증명은 유지했습니다. 범위를 고치고 다시 시도하세요.</string>
+    <string name="tailscale_credential_save_failed">자격 증명을 안전하게 저장하지 못했습니다</string>
 </resources>
