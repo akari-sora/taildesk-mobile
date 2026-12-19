@@ -99,6 +99,10 @@ class RemoteSessionView @JvmOverloads constructor(
     private var cursorX = 0.5f
     private var cursorY = 0.5f
 
+    /** 手寫筆這一筆按住的滑鼠鍵；-1 代表筆沒落下。筆走絕對定位，不進手勢狀態機 */
+    private var stylusButton = -1
+    private var stylusPointerId = -1
+
     /** 手勢狀態機。長按計時器由這裡排，時間到把事件丟回去 */
     private val gesture = GestureLogic(
         touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
@@ -681,9 +685,91 @@ class RemoteSessionView @JvmOverloads constructor(
         DebugLog.d { "click button=$button at=$cursorX,$cursorY sent=$sent" }
     }
 
+    /**
+     * 手寫筆懸停（S Pen 還沒碰到螢幕）：游標直接跟著筆尖走，不按鍵。
+     * 主機的 mouse move 本來就支援無按鍵移動，這條路不用新協定。
+     */
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (session == null && !demoMode) return false
+        if (!StylusLogic.isStylus(event.getToolType(0))) return super.onHoverEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE) {
+            moveCursorTo(event.x, event.y)
+        }
+        return true
+    }
+
+    /** 絕對定位：View 座標直接換成畫面比例，游標跳到筆尖底下並送出 */
+    private fun moveCursorTo(viewX: Float, viewY: Float) {
+        val norm = StylusLogic.normInPicture(
+            viewX, viewY,
+            picture.left.toFloat(), picture.top.toFloat(),
+            picture.width().toFloat(), picture.height().toFloat()
+        ) ?: return
+        cursorX = norm.first
+        cursorY = norm.second
+        followCursorIfNeeded()
+        session?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
+        postInvalidateOnAnimation()
+    }
+
+    /**
+     * 手寫筆事件：落筆＝游標到筆尖並按住鍵（側鍵／橡皮擦換鍵，見 [StylusLogic]），
+     * 移動＝拖曳，抬筆＝放開。筆落下期間手指事件全部忽略（手掌壓到螢幕不會亂點）。
+     * 回傳 true 代表這串事件由筆處理完，不進手指手勢狀態機。
+     */
+    private fun handleStylusEvent(event: MotionEvent): Boolean {
+        val action = event.actionMasked
+        if (stylusButton < 0) {
+            // 筆還沒落下：只有筆的 Down 才接手，手指事件照常走手勢
+            if (action != MotionEvent.ACTION_DOWN &&
+                action != MotionEvent.ACTION_POINTER_DOWN
+            ) return false
+            val index = if (action == MotionEvent.ACTION_POINTER_DOWN) event.actionIndex else 0
+            if (!StylusLogic.isStylus(event.getToolType(index))) return false
+            stylusPointerId = event.getPointerId(index)
+            stylusButton = StylusLogic.buttonFor(event.getToolType(index), event.buttonState)
+            moveCursorTo(event.getX(index), event.getY(index))
+            session?.use { NativeBridge.mouseButton(it, true, stylusButton, cursorX, cursorY) }
+            return true
+        }
+        // 筆已落下：只認筆的那個 pointer，其餘（手掌、手指）一律吞掉
+        val index = event.findPointerIndex(stylusPointerId)
+        when (action) {
+            MotionEvent.ACTION_MOVE -> {
+                if (index >= 0) {
+                    // 歷史取樣點逐點送，筆跡不走折線；壓力主機還沒欄位收（見 StylusLogic）
+                    for (h in 0 until event.historySize) {
+                        moveCursorTo(event.getHistoricalX(index, h), event.getHistoricalY(index, h))
+                    }
+                    moveCursorTo(event.getX(index), event.getY(index))
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP,
+            MotionEvent.ACTION_CANCEL -> {
+                val upIndex = if (action == MotionEvent.ACTION_POINTER_UP) {
+                    event.actionIndex
+                } else {
+                    0
+                }
+                if (action == MotionEvent.ACTION_CANCEL ||
+                    event.getPointerId(upIndex) == stylusPointerId
+                ) {
+                    if (index >= 0) moveCursorTo(event.getX(index), event.getY(index))
+                    session?.use {
+                        NativeBridge.mouseButton(it, false, stylusButton, cursorX, cursorY)
+                    }
+                    stylusButton = -1
+                    stylusPointerId = -1
+                }
+            }
+        }
+        return true
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // 沒有工作階段時不接觸控；示範模式例外，游標和回饋照常在本機動
         if (session == null && !demoMode) return false
+        if (handleStylusEvent(event)) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 debugMoves = 0
