@@ -89,6 +89,7 @@ class SecureStore(context: Context) {
         /** 每台主機的 token 用位址當鍵的一部分；位址先拿掉 token 參數 */
         fun hostTokenKey(address: String): String = "host_token:" + SavedHosts.identity(address)
 
+        const val CLIENT_ID = "client_id"
         const val TAILSCALE_CLIENT_ID = "tailscale_oauth_client_id"
         const val TAILSCALE_CLIENT_SECRET = "tailscale_oauth_client_secret"
     }

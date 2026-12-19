@@ -570,7 +570,8 @@ final class SessionController: RemoteInputSink {
                 displayId: status.displayId,
                 hevcLevel: level,
                 maxW: size.width,
-                maxH: size.height
+                maxH: size.height,
+                clientId: ClientId.getOrCreate()
             )
         } catch {
             session.close()

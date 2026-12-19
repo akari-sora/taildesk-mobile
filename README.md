@@ -2,7 +2,7 @@
 
 English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) v2.1.0 hosts. The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
+A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) hosts (protocol checked up to v2.3.1; live-host sessions recorded against v2.1.0). The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
 The license is AGPL-3.0 (version 3 only, `AGPL-3.0-only`); the full text is in [LICENSE](LICENSE). For where the protocol comes from and other notes, see [NOTICE.md](NOTICE.md).
 
 ## Showcase
@@ -198,6 +198,34 @@ Not checked:
 - Android: whether `libtr_ffi.so` meets the 16 KB page-size alignment requirement has not been checked; no release build or signing has been done.
 - Detecting a dropped connection and reconnecting: only the pure functions that make the decision were tested; it was not tested against a real network interruption.
 - Sending text as keystrokes (key mode, and by default against a Linux host): the mapping table is a US keyboard layout written by this project itself and has not been verified against a host, and typing into a macOS lock-screen password field with it has not been tried on a physical device.
+
+## Host version compatibility
+
+Upstream changes from v2.1.0 to v2.3.1 were checked item by item against
+the changelog and the web viewer's offer code (`web/session.js`,
+`web/api.js`):
+
+- **v2.2.0**: phone-matched virtual displays, display switcher, IME/media
+  key mapping. No signaling break; existing display listing and input
+  events keep working.
+- **v2.3.0**: per-device multi-window coexistence and takeover (#81) via a
+  stable `clientId` in the offer — this app now generates one per device,
+  stores it in Keystore/Keychain, and sends it on every offer. Opt-in
+  HDR10 (`hdr: true`, needs Main10 HEVC decode) is **not** requested: the
+  decode pipeline here is 8-bit, so streams stay SDR. Wide-gamut P3,
+  stereo Opus, and Swap Ctrl/Cmd are host/viewer-side and need no client
+  change. H.264 Main-level probing and dual-stack ICE fixes are
+  viewer/host-side.
+- **v2.3.1**: macOS-only Tailscale Serve 403 hotfix; Windows/Linux stay on
+  v2.3.0, which is why the real-host scripts default to v2.3.0. The
+  workflow pin itself still needs the repo owner to update it (the
+  integration that pushed this cannot write workflow files), so CI
+  still runs v2.1.0 until then.
+
+Honest status: protocol compatibility is checked up to v2.3.1, but the
+recorded live-host sessions are still against v2.1.0. Until the
+real-host CI runs green on v2.3.0, treat newer hosts as
+protocol-checked, not verified.
 
 ## My devices (device discovery)
 

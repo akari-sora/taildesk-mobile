@@ -203,7 +203,8 @@ class TailRemoteApiClient(rawUrl: String) {
         streamMode: StreamMode,
         hevcLevel: Int,
         maxW: Int,
-        maxH: Int
+        maxH: Int,
+        clientId: String = ""
     ): Pair<String, String> {
         val payload = JSONObject().apply {
             put("sdp", sdp)
@@ -212,6 +213,8 @@ class TailRemoteApiClient(rawUrl: String) {
             put("audio", false)
             put("showCursor", false)
             put("maxBitrateMbps", streamMode.maxBitrateMbps)
+            // v2.3.0 起的穩定裝置 ID；舊主機忽略未知欄位
+            if (ClientId.isValid(clientId)) put("clientId", clientId)
             put("maxWidth", (maxW / 2) * 2)
             put("maxHeight", (maxH / 2) * 2)
             if (hevcLevel > 0) {

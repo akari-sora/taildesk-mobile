@@ -74,6 +74,7 @@
 "notice_sas_failed" = "ホストが Ctrl+Alt+Del を送信しませんでした";
 "notice_fallback_h264" = "HEVC のデコードに失敗したため、H.264 で再接続します";
 "notice_unverified_host" = "ホストのバージョン %@ は確認されていないため、互換性の問題があるかもしれません";
+"notice_protocol_checked_host" = "ホストのバージョン %@：プロトコル確認済み、実機未テスト";
 "fail_unreachable" = "ホストに接続できません";
 "fail_bad_response" = "ホストの応答を読み取れませんでした";
 "fail_http_status" = "ホストが HTTP %@ を返しました";

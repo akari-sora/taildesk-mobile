@@ -117,4 +117,38 @@ final class DiscoveryTests: XCTestCase {
             "http://192.168.1.10:7444/?x=1"
         )
     }
+    func testClientIdRule() {
+        for _ in 0..<20 {
+            let id = ClientId.generate()
+            XCTAssertEqual(id.count, 32)
+            XCTAssertTrue(ClientId.isValid(id))
+        }
+        XCTAssertTrue(ClientId.isValid("taildesk-desktop-smoke"))
+        XCTAssertFalse(ClientId.isValid("short"))
+        XCTAssertFalse(ClientId.isValid("has space in it"))
+        XCTAssertFalse(ClientId.isValid(String(repeating: "a", count: 65)))
+    }
+
+    func testClientIdGetOrCreateReusesStored() {
+        ClientId.resetCacheForTest()
+        var puts = 0
+        let id = ClientId.getOrCreate(get: { "stored-id-1234" }, put: { _ in puts += 1 })
+        XCTAssertEqual(id, "stored-id-1234")
+        XCTAssertEqual(puts, 0)
+        XCTAssertEqual(ClientId.getOrCreate(get: { nil }, put: { _ in puts += 1 }), id)
+        ClientId.resetCacheForTest()
+    }
+
+    func testClientIdGetOrCreatePersistsAndStaysStableWhenPutFails() {
+        ClientId.resetCacheForTest()
+        var stored: String? = "bad id!"
+        let first = ClientId.getOrCreate(get: { stored }, put: { stored = $0 })
+        XCTAssertTrue(ClientId.isValid(first))
+        XCTAssertEqual(stored, first)
+        ClientId.resetCacheForTest()
+        let a = ClientId.getOrCreate(get: { nil }, put: { _ in })
+        let b = ClientId.getOrCreate(get: { nil }, put: { _ in })
+        XCTAssertEqual(a, b)
+        ClientId.resetCacheForTest()
+    }
 }

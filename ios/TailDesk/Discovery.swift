@@ -315,6 +315,7 @@ enum SecureStore {
         "host_token:" + SavedDevices.identity(address)
     }
 
+    static let clientId = "client_id"
     static let tailscaleClientId = "tailscale_oauth_client_id"
     static let tailscaleClientSecret = "tailscale_oauth_client_secret"
 
@@ -365,5 +366,57 @@ enum SecureStore {
             kSecAttrAccount as String: key,
         ]
         SecItemDelete(query as CFDictionary)
+    }
+}
+
+/// 穩定裝置 ID（offer 的 `clientId`，上游 v2.3.0 起）：
+/// 同一台手機每次連線都帶同一個 ID，主機靠它分辨裝置——
+/// 同裝置多視窗共存、不同裝置連入時接管（上游 #81）。
+/// 只存 Keychain，不進 UserDefaults、不寫 log。舊主機忽略未知欄位。
+enum ClientId {
+    /// 上游 web/api.js 的 CLIENT_ID_RE：^[A-Za-z0-9_-]{8,64}$
+    static func isValid(_ id: String) -> Bool {
+        guard (8...64).contains(id.count) else { return false }
+        return id.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "-" || $0 == "_"
+        }
+    }
+
+    /// UUID 去掉連字號：32 個 hex 字元，符合上游規則
+    static func generate() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    /// Process 內快取：Keychain 寫入失敗時，本次執行期間仍用同一個 ID，
+    /// 不會每次 offer 換一個被主機當新裝置接管。
+    private static var cached: String?
+    private static let lock = NSLock()
+
+    static func getOrCreate() -> String {
+        getOrCreate(
+            get: { SecureStore.get(SecureStore.clientId) },
+            put: { SecureStore.put($0, for: SecureStore.clientId) }
+        )
+    }
+
+    static func getOrCreate(get: () -> String?, put: (String) -> Void) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached { return cached }
+        let id: String
+        if let stored = get(), isValid(stored) {
+            id = stored
+        } else {
+            id = generate()
+            put(id)
+        }
+        cached = id
+        return id
+    }
+
+    static func resetCacheForTest() {
+        lock.lock()
+        defer { lock.unlock() }
+        cached = nil
     }
 }

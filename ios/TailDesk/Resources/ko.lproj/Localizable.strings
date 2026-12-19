@@ -74,6 +74,7 @@
 "notice_sas_failed" = "호스트가 Ctrl+Alt+Del을 보내지 않았습니다";
 "notice_fallback_h264" = "HEVC 디코딩에 실패하여 H.264로 다시 연결합니다";
 "notice_unverified_host" = "호스트 버전 %@은(는) 확인되지 않았으며 호환되지 않는 부분이 있을 수 있습니다";
+"notice_protocol_checked_host" = "호스트 버전 %@: 프로토콜 확인됨, 실제 호스트 미테스트";
 "fail_unreachable" = "호스트에 연결할 수 없습니다";
 "fail_bad_response" = "호스트의 응답을 읽을 수 없습니다";
 "fail_http_status" = "호스트가 HTTP %@로 응답했습니다";

@@ -328,7 +328,11 @@ final class SessionDecisionsTests: XCTestCase {
         XCTAssertNil(SessionPolicy.hostVersionNotice(SessionPolicy.verifiedHostVersion))
         XCTAssertNil(SessionPolicy.hostVersionNotice("v" + SessionPolicy.verifiedHostVersion))
         XCTAssertNil(SessionPolicy.hostVersionNotice(""))
+        XCTAssertEqual(SessionPolicy.hostVersionNotice("2.2.0"), .protocolCheckedHostVersion("2.2.0"))
+        XCTAssertEqual(SessionPolicy.hostVersionNotice("v2.3.0"), .protocolCheckedHostVersion("v2.3.0"))
+        XCTAssertEqual(SessionPolicy.hostVersionNotice("2.3.1"), .protocolCheckedHostVersion("2.3.1"))
         XCTAssertEqual(SessionPolicy.hostVersionNotice(" 9.9.9 "), .untestedHostVersion("9.9.9"))
+        XCTAssertEqual(SessionPolicy.hostVersionNotice("vv2.3.0"), .untestedHostVersion("vv2.3.0"))
     }
 
     // MARK: 編碼格式和大小

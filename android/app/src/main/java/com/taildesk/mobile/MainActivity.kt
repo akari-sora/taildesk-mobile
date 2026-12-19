@@ -643,9 +643,17 @@ class MainActivity : Activity() {
         refreshTextModeButton()
         // Ctrl+Alt+Del 只有 Windows 主機有意義
         sasButton.visibility = if (platform.equals("windows", ignoreCase = true)) View.VISIBLE else View.GONE
-        if (!warnedHostVersion && !SessionLogic.isVerifiedHostVersion(hostVersion)) {
-            warnedHostVersion = true
-            Toast.makeText(this, getString(R.string.notice_unverified_host, hostVersion), Toast.LENGTH_LONG).show()
+        if (!warnedHostVersion) {
+            val notice = SessionLogic.hostVersionNotice(hostVersion)
+            if (notice != null) {
+                warnedHostVersion = true
+                val res = if (notice == SessionLogic.Companion.HostVersionNotice.PROTOCOL_CHECKED) {
+                    R.string.notice_protocol_checked_host
+                } else {
+                    R.string.notice_unverified_host
+                }
+                Toast.makeText(this, getString(res, hostVersion), Toast.LENGTH_LONG).show()
+            }
         }
         // 主機連得到而且認證過了：把這台記下來（名稱加位址，不含 token），
         // 連同這次用的螢幕，下次連線直接預填。使用者自己取的名字不被主機名稱蓋掉。
