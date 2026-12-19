@@ -131,7 +131,7 @@
     <string name="device_probing">探測中…</string>
     <string name="device_offline">離線</string>
     <string name="device_wake">喚醒</string>
-    <string name="device_wake_sent">已透過 %1$s 送出喚醒封包</string>
+    <string name="device_wake_sent">已透過 %1$s 送出喚醒封包；只有 %1$s 與目標在同一個 LAN 時才叫得醒</string>
     <string name="device_wake_no_relay">沒有在線裝置能送喚醒封包，先讓任一台已存裝置在線。</string>
     <string name="device_wake_failed">喚醒封包送不出去</string>
     <string name="device_needs_pairing">在線 · 需要配對權杖</string>
@@ -153,4 +153,6 @@
     <string name="tailscale_importing">正在從 Tailscale 匯入裝置…</string>
     <string name="tailscale_import_done">匯入了 %1$d 台新裝置</string>
     <string name="tailscale_import_failed">Tailscale 匯入失敗。請確認 credential 有 devices:core:read。</string>
+    <string name="device_wake_forbidden">在線裝置無法透過這條連線送喚醒封包，請改用 Tailscale 連線後再試。</string>
+    <string name="device_wake_bad_mac">存的 MAC 位址無效，沒有送出喚醒封包。</string>
 </resources>

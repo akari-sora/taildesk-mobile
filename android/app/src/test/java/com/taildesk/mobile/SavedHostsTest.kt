@@ -116,7 +116,8 @@ class SavedHostsTest {
         val hosts = listOf(
             SavedHost(
                 "mac8", "https://mac8.tail1.ts.net:7443", "1",
-                mac = "AA:BB:CC:DD:EE:01", broadcast = "192.168.1.255"
+                mac = "AA:BB:CC:DD:EE:01", broadcast = "192.168.1.255",
+                subnet = "192.168.1.0/24"
             )
         )
         assertEquals(hosts, SavedHosts.deserialize(SavedHosts.serialize(hosts)))
@@ -129,5 +130,13 @@ class SavedHostsTest {
         assertEquals(listOf("mac8", "mac9"), updated.map { it.name })
         assertEquals("AA:BB:CC:DD:EE:02", updated[1].mac)
         assertEquals(two, SavedHosts.withWolInfo(two, two[1].address, "bad", null))
+        // onlyIfNoMac 不覆寫已學到的 MAC
+        assertEquals(
+            hosts,
+            SavedHosts.withWolInfo(
+                hosts, hosts[0].address, "3c:22:fb:aa:bb:02", "10.0.0.255",
+                "10.0.0.0/24", onlyIfNoMac = true
+            )
+        )
     }
 }

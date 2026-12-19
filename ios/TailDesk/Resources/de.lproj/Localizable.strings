@@ -91,7 +91,7 @@
 "device_probing" = "Wird geprüft…";
 "device_offline" = "Offline";
 "device_wake" = "Aufwecken";
-"device_wake_sent" = "Aufweckpaket über %@ gesendet";
+"device_wake_sent" = "Aufweckpaket über %1$@ gesendet; es weckt das Gerät nur, wenn %1$@ im selben LAN ist";
 "device_wake_no_relay" = "Kein Online-Gerät kann das Aufweckpaket senden. Bringen Sie zuerst ein gespeichertes Gerät online.";
 "device_wake_failed" = "Aufweckpaket konnte nicht gesendet werden";
 "device_needs_pairing" = "Online · Kopplungstoken nötig";
@@ -112,3 +112,5 @@
 "tailscale_importing" = "Geräte werden aus Tailscale importiert…";
 "tailscale_import_done" = "%@ neue(s) Gerät(e) importiert";
 "tailscale_import_failed" = "Tailscale-Import fehlgeschlagen. Prüfen Sie, ob die Credential devices:core:read hat.";
+"device_wake_forbidden" = "Das Online-Gerät kann über diese Verbindung keine Aufweckpakete senden. Verbinden Sie sich über Tailscale und versuchen Sie es erneut.";
+"device_wake_bad_mac" = "Die gespeicherte MAC-Adresse ist ungültig, es wurde kein Aufweckpaket gesendet.";

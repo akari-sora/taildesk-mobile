@@ -131,7 +131,7 @@
     <string name="device_probing">Comprobando…</string>
     <string name="device_offline">Sin conexión</string>
     <string name="device_wake">Despertar</string>
-    <string name="device_wake_sent">Paquete de activación enviado mediante %1$s</string>
+    <string name="device_wake_sent">Paquete de activación enviado mediante %1$s; solo activa el dispositivo si %1$s está en la misma LAN</string>
     <string name="device_wake_no_relay">Ningún dispositivo en línea puede enviar el paquete de activación. Pon primero en línea un dispositivo guardado.</string>
     <string name="device_wake_failed">No se pudo enviar el paquete de activación</string>
     <string name="device_needs_pairing">En línea · necesita token de emparejamiento</string>
@@ -153,4 +153,6 @@
     <string name="tailscale_importing">Importando dispositivos desde Tailscale…</string>
     <string name="tailscale_import_done">Se importaron %1$d dispositivo(s) nuevo(s)</string>
     <string name="tailscale_import_failed">La importación de Tailscale falló. Comprueba que la credencial tenga devices:core:read.</string>
+    <string name="device_wake_forbidden">El dispositivo en línea no puede enviar paquetes de activación por esta conexión. Conéctate mediante Tailscale e inténtalo de nuevo.</string>
+    <string name="device_wake_bad_mac">La dirección MAC guardada no es válida, no se envió ningún paquete.</string>
 </resources>

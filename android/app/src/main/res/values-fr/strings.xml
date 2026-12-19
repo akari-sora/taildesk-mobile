@@ -131,7 +131,7 @@
     <string name="device_probing">Vérification…</string>
     <string name="device_offline">Hors ligne</string>
     <string name="device_wake">Réveiller</string>
-    <string name="device_wake_sent">Paquet de réveil envoyé via %1$s</string>
+    <string name="device_wake_sent">Paquet de réveil envoyé via %1$s ; il ne réveille l’appareil que si %1$s est sur le même LAN</string>
     <string name="device_wake_no_relay">Aucun appareil en ligne ne peut envoyer le paquet de réveil. Mettez d’abord un appareil enregistré en ligne.</string>
     <string name="device_wake_failed">Impossible d’envoyer le paquet de réveil</string>
     <string name="device_needs_pairing">En ligne · jeton d\'appairage requis</string>
@@ -153,4 +153,6 @@
     <string name="tailscale_importing">Importation des appareils depuis Tailscale…</string>
     <string name="tailscale_import_done">%1$d nouvel(s) appareil(s) importé(s)</string>
     <string name="tailscale_import_failed">Échec de l\'import Tailscale. Vérifiez que le credential a devices:core:read.</string>
+    <string name="device_wake_forbidden">L’appareil en ligne ne peut pas envoyer de paquet de réveil via cette connexion. Connectez-vous via Tailscale et réessayez.</string>
+    <string name="device_wake_bad_mac">L’adresse MAC enregistrée est invalide, aucun paquet n’a été envoyé.</string>
 </resources>

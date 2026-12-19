@@ -35,10 +35,21 @@ object Discovery {
     data class WakeablePeer(
         val name: String = "",
         val mac: String = "",
-        val broadcast: String = ""
+        val broadcast: String = "",
+        val subnet: String = ""
     )
 
-    /** MAC 正規化成 AA:BB:…；接受 : 或 - 分隔，全 0／全 FF 回 null */
+    /** 喚醒目標：正規化 MAC、broadcast、subnet（挑同 LAN relay 的依據） */
+    data class WakeTarget(
+        val mac: String,
+        val broadcast: String,
+        val subnet: String = ""
+    )
+
+    /**
+     * MAC 正規化成 AA:BB:…；接受 : 或 - 分隔，全 0／全 FF／multicast
+     * （第一 byte 最低 bit = 1，WoL 無效）回 null
+     */
     fun normalizeMac(raw: String): String? {
         val text = raw.trim()
         val sep = if (text.contains(':')) ':' else '-'
@@ -49,47 +60,150 @@ object Discovery {
             if (parts[i].length != 2) return null
             bytes[i] = parts[i].toIntOrNull(16) ?: return null
         }
-        if (bytes.all { it == 0 } || bytes.all { it == 0xFF }) return null
+        if (bytes.all { it == 0 } || bytes.all { it == 0xFF } || bytes[0] and 1 == 1) {
+            return null
+        }
         return bytes.joinToString(":") { "%02X".format(it) }
     }
 
-    /** broadcast 合法 IPv4 且不是 0.0.0.0／127.x（比照上游） */
-    fun isValidBroadcast(ip: String): Boolean {
+    private fun parseIpv4(ip: String): IntArray? {
         val parts = ip.trim().split('.')
-        if (parts.size != 4) return false
+        if (parts.size != 4) return null
         val octets = IntArray(4)
         for (i in parts.indices) {
-            val v = parts[i].toIntOrNull() ?: return false
-            if (v !in 0..255 || parts[i] != v.toString()) return false
+            val v = parts[i].toIntOrNull() ?: return null
+            if (v !in 0..255 || parts[i] != v.toString()) return null
             octets[i] = v
         }
-        return !(octets.all { it == 0 }) && octets[0] != 127
+        return octets
     }
 
-    /** 從 LAN 清單挑喚醒目標：第一個 MAC 與 broadcast 都合法的，回 (MAC, broadcast) */
-    fun wakeTarget(lan: List<LanInterface>): Pair<String, String>? {
-        for (iface in lan) {
-            val mac = normalizeMac(iface.mac) ?: continue
-            if (isValidBroadcast(iface.broadcast)) return mac to iface.broadcast.trim()
-        }
-        return null
+    private fun ipv4ToLong(octets: IntArray): Long =
+        octets.fold(0L) { acc, v -> (acc shl 8) or v.toLong() }
+
+    /** subnet（CIDR）正規化成 network 形式，192.168.1.8/24 -> 192.168.1.0/24 */
+    fun normalizeSubnet(raw: String): String? {
+        val parts = raw.trim().split('/')
+        if (parts.size != 2) return null
+        val prefix = parts[1].trim().toIntOrNull() ?: return null
+        if (prefix !in 0..32) return null
+        val addr = ipv4ToLong(parseIpv4(parts[0]) ?: return null)
+        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+        val network = addr and mask
+        return listOf(24, 16, 8, 0).joinToString(".") {
+            ((network shr it) and 0xFF).toString()
+        } + "/" + prefix
     }
 
     /**
-     * 挑一台在線已存 host 幫忙送 magic packet：不能是目標自己、要在線、
-     * 不能是 Direct 路徑（上游 /api/wake 對 Direct 回 403）、要是 https。
-     * 沒有回 null，UI 明確提示先讓任一台裝置在線。
+     * broadcast 合法性：擋 0.x、127.x、multicast（224–239）、保留段
+     * （240+，255.255.255.255 除外）。有 subnet 時必須剛好是該
+     * subnet 的 broadcast，host IP 混進來會被擋；subnet 壞掉也回 false。
      */
-    fun pickRelayHost(
+    fun isValidBroadcast(ip: String, subnet: String = ""): Boolean {
+        val octets = parseIpv4(ip) ?: return false
+        if (octets[0] == 0 || octets[0] == 127 || octets[0] in 224..239) return false
+        if (octets[0] >= 240 && !octets.all { it == 255 }) return false
+        if (subnet.isBlank()) return true
+        val normalized = normalizeSubnet(subnet) ?: return false
+        val prefix = normalized.substringAfter('/').toInt()
+        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+        val network = ipv4ToLong(parseIpv4(normalized.substringBefore('/')) ?: return false)
+        return ipv4ToLong(octets) == (network or (mask.inv() and 0xFFFFFFFFL))
+    }
+
+    /**
+     * 從 LAN 清單挑喚醒目標。虛擬介面（Docker/VM/VPN）也「合法」，
+     * 所以評分不取第一個：subnet 完整、ip 在 subnet 內、
+     * globally-administered MAC（實體網卡）分數高。同分取先出現的。
+     */
+    fun wakeTarget(lan: List<LanInterface>): WakeTarget? {
+        var best: Pair<Int, WakeTarget>? = null
+        for (iface in lan) {
+            val mac = normalizeMac(iface.mac) ?: continue
+            if (!isValidBroadcast(iface.broadcast, iface.subnet)) continue
+            val subnet = normalizeSubnet(iface.subnet) ?: ""
+            var score = 0
+            if (subnet.isNotEmpty()) {
+                score += 4
+                val ip = parseIpv4(iface.ip)
+                val prefix = subnet.substringAfter('/').toInt()
+                val mask = if (prefix == 0) 0L
+                    else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+                val network = parseIpv4(subnet.substringBefore('/'))
+                if (ip != null && network != null &&
+                    ipv4ToLong(ip) and mask == ipv4ToLong(network)
+                ) score += 2
+            }
+            if (mac.substring(0, 2).toInt(16) and 2 == 0) score += 1
+            val target = WakeTarget(mac, iface.broadcast.trim(), subnet)
+            val current = best
+            if (current == null || score > current.first) best = score to target
+        }
+        return best?.second
+    }
+
+    /**
+     * 挑能幫忙送 magic packet 的在線 host，依同 LAN 把握排序：
+     * 同 subnet 最前、同 broadcast 次之、其他最後（封包可能到不了）。
+     * 呼叫端依序嘗試、失敗換下一台。排除目標自己（同位址、同 MAC、
+     * 探測報的名字就是目標名＝同機另一個 entry）、離線、Direct 路徑
+     * （/api/wake 對 Direct 回 403）、非 https。
+     */
+    fun pickRelayHosts(
         hosts: List<SavedHost>,
         results: Map<String, ProbeResult>,
-        targetAddress: String
-    ): SavedHost? = hosts.firstOrNull { host ->
-        val result = results[host.address]
-        host.address != targetAddress &&
-            host.address.startsWith("https://") &&
-            result?.online == true && !result.needsPairing
+        target: SavedHost
+    ): List<SavedHost> {
+        val targetMac = target.mac?.let { normalizeMac(it) }
+        val targetSubnet = target.subnet?.let { normalizeSubnet(it) } ?: ""
+        fun lanScore(host: SavedHost): Int = when {
+            targetSubnet.isNotEmpty() &&
+                host.subnet?.let { normalizeSubnet(it) } == targetSubnet -> 2
+            !target.broadcast.isNullOrBlank() &&
+                host.broadcast?.trim() == target.broadcast.trim() -> 1
+            else -> 0
+        }
+        return hosts.filter { host ->
+            val result = results[host.address]
+            host.address != target.address &&
+                host.address.startsWith("https://", ignoreCase = true) &&
+                result?.online == true && !result.needsPairing &&
+                !(targetMac != null && host.mac?.let { normalizeMac(it) } == targetMac) &&
+                !(target.name.isNotBlank() &&
+                    result.deviceName.trim().equals(target.name.trim(), ignoreCase = true))
+        }.sortedByDescending { lanScore(it) }
     }
+
+    /**
+     * wakeablePeer 的 MAC 配給哪台已存裝置。名稱配對易寫錯台，條件收緊：
+     * peer 名稱唯一、已存同名唯一、目標還沒有 MAC（不覆寫）、
+     * 不是目前連著的那台、peer 的 MAC/broadcast 合法。
+     */
+    fun wakeablePeerMatch(
+        saved: List<SavedHost>,
+        peers: List<WakeablePeer>,
+        peer: WakeablePeer,
+        excludeAddress: String = ""
+    ): SavedHost? {
+        val name = peer.name.trim()
+        if (name.isEmpty()) return null
+        if (peers.count { it.name.trim().equals(name, ignoreCase = true) } != 1) return null
+        if (normalizeMac(peer.mac) == null) return null
+        if (peer.broadcast.isNotBlank() &&
+            !isValidBroadcast(peer.broadcast, peer.subnet)
+        ) return null
+        val matches = saved.filter { it.name.trim().equals(name, ignoreCase = true) }
+        if (matches.size != 1) return null
+        val target = matches[0]
+        if (target.address == excludeAddress) return null
+        if (target.mac?.let { normalizeMac(it) } != null) return null
+        return target
+    }
+
+    /** `/api/wake` 回應判讀：HTTP 200 不算數，ok 必須是 true 才回 via */
+    fun wakeSentVia(ok: Boolean?, via: String): String? =
+        if (ok == true) via.trim() else null
 
     fun isTailRemoteDevice(service: String): Boolean = service == "tailremote"
 

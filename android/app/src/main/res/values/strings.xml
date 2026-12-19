@@ -135,7 +135,7 @@
     <string name="device_probing">Checking…</string>
     <string name="device_offline">Offline</string>
     <string name="device_wake">Wake</string>
-    <string name="device_wake_sent">Wake packet sent via %1$s</string>
+    <string name="device_wake_sent">Wake packet sent via %1$s; it only wakes the device if %1$s is on the same LAN</string>
     <string name="device_wake_no_relay">No online device can send the wake packet. Bring any saved device online first.</string>
     <string name="device_wake_failed">Could not send the wake packet</string>
     <string name="device_needs_pairing">Online · needs pairing token</string>
@@ -157,4 +157,6 @@
     <string name="tailscale_importing">Importing devices from Tailscale…</string>
     <string name="tailscale_import_done">Imported %1$d new device(s)</string>
     <string name="tailscale_import_failed">Tailscale import failed. Check the credential has devices:core:read.</string>
+    <string name="device_wake_forbidden">The online device cannot send wake packets over this connection. Connect via Tailscale and try again.</string>
+    <string name="device_wake_bad_mac">The saved MAC address is invalid, so no wake packet was sent.</string>
 </resources>

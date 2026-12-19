@@ -58,7 +58,8 @@ pub struct WakeablePeer {
 }
 
 /// MAC 正規化成 `AA:BB:CC:DD:EE:FF`；接受 `:` 或 `-` 分隔（上游兩種都收）。
-/// 全 0、全 FF、長度或字元不對回 None。
+/// 全 0、全 FF、multicast（第一 byte 最低 bit = 1，WoL 對它無效）、
+/// 長度或字元不對回 None。
 pub fn normalize_mac(raw: &str) -> Option<String> {
     let text = raw.trim();
     let sep = if text.contains(':') { ':' } else { '-' };
@@ -73,7 +74,7 @@ pub fn normalize_mac(raw: &str) -> Option<String> {
         }
         bytes[i] = u8::from_str_radix(part, 16).ok()?;
     }
-    if bytes.iter().all(|b| *b == 0) || bytes.iter().all(|b| *b == 0xFF) {
+    if bytes.iter().all(|b| *b == 0) || bytes.iter().all(|b| *b == 0xFF) || bytes[0] & 1 == 1 {
         return None;
     }
     Some(
@@ -85,60 +86,254 @@ pub fn normalize_mac(raw: &str) -> Option<String> {
     )
 }
 
-/// broadcast 是不是合法 IPv4 且不是 0.0.0.0／127.x（比照上游 isValidBroadcastIPv4）。
-pub fn is_valid_broadcast(ip: &str) -> bool {
+fn parse_ipv4(ip: &str) -> Option<[u8; 4]> {
     let parts: Vec<&str> = ip.trim().split('.').collect();
     if parts.len() != 4 {
-        return false;
+        return None;
     }
     let mut octets = [0u8; 4];
     for (i, part) in parts.iter().enumerate() {
         if part.is_empty() || part.len() > 3 || !part.chars().all(|c| c.is_ascii_digit()) {
-            return false;
+            return None;
         }
         match part.parse::<u8>() {
             Ok(v) if *part == v.to_string() => octets[i] = v,
-            _ => return false,
+            _ => return None,
         }
     }
-    octets != [0, 0, 0, 0] && octets[0] != 127
+    Some(octets)
 }
 
-/// 從 LAN 介面清單挑喚醒目標：第一個 MAC 合法且 broadcast 合法的。
-/// 回 (正規化 MAC, broadcast)。
-pub fn wake_target(lan: &[LanInterface]) -> Option<(String, String)> {
-    lan.iter().find_map(|iface| {
-        let mac = normalize_mac(&iface.mac)?;
-        if is_valid_broadcast(&iface.broadcast) {
-            Some((mac, iface.broadcast.trim().to_string()))
-        } else {
-            None
+fn ipv4_to_u32(octets: [u8; 4]) -> u32 {
+    u32::from_be_bytes(octets)
+}
+
+/// subnet（CIDR）正規化成 network 位址形式，例如 `192.168.1.8/24`
+/// -> `192.168.1.0/24`，讓同 LAN 比對不被主機位址寫法影響。壞格式回 None。
+pub fn normalize_subnet(raw: &str) -> Option<String> {
+    let (ip, prefix) = raw.trim().split_once('/')?;
+    let prefix: u32 = prefix.trim().parse().ok()?;
+    if prefix > 32 {
+        return None;
+    }
+    let addr = ipv4_to_u32(parse_ipv4(ip)?);
+    let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+    let network = (addr & mask).to_be_bytes();
+    Some(format!(
+        "{}.{}.{}.{}/{}",
+        network[0], network[1], network[2], network[3], prefix
+    ))
+}
+
+/// broadcast 是不是合法 IPv4 broadcast：擋 0.x、127.x、multicast
+/// （224–239）和保留段（240+，255.255.255.255 除外）。
+/// 有給 subnet 時，必須剛好是該 subnet 的 broadcast 位址，
+/// 一般 host IP 混進來會被擋；subnet 本身壞掉也回 false。
+pub fn is_valid_broadcast(ip: &str, subnet: &str) -> bool {
+    let Some(octets) = parse_ipv4(ip) else { return false };
+    if octets[0] == 0 || octets[0] == 127 || (224..=239).contains(&octets[0]) {
+        return false;
+    }
+    if octets[0] >= 240 && octets != [255, 255, 255, 255] {
+        return false;
+    }
+    if subnet.trim().is_empty() {
+        return true;
+    }
+    let Some(normalized) = normalize_subnet(subnet) else { return false };
+    let (network, prefix) = normalized.split_once('/').unwrap();
+    let prefix: u32 = prefix.parse().unwrap();
+    let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+    let expected = ipv4_to_u32(parse_ipv4(network).unwrap()) | !mask;
+    ipv4_to_u32(octets) == expected
+}
+
+/// 喚醒目標：正規化 MAC、broadcast 和（正規化後的）subnet。
+/// subnet 是挑同 LAN relay 的依據，要跟著裝置一起存。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WakeTarget {
+    pub mac: String,
+    pub broadcast: String,
+    pub subnet: String,
+}
+
+/// 從 LAN 介面清單挑喚醒目標。虛擬介面（Docker/VM/VPN）的 MAC 和
+/// broadcast 也「合法」，排在前面就學錯，所以不取第一個、改評分：
+/// subnet 完整且 broadcast 對得上、ip 在 subnet 內、MAC 是
+/// globally-administered（實體網卡；虛擬介面多半 locally-administered）
+/// 分數高。同分取先出現的。
+pub fn wake_target(lan: &[LanInterface]) -> Option<WakeTarget> {
+    let mut best: Option<(i32, WakeTarget)> = None;
+    for iface in lan {
+        let Some(mac) = normalize_mac(&iface.mac) else { continue };
+        if !is_valid_broadcast(&iface.broadcast, &iface.subnet) {
+            continue;
         }
-    })
+        let subnet = normalize_subnet(&iface.subnet).unwrap_or_default();
+        let mut score = 0;
+        if !subnet.is_empty() {
+            score += 4;
+            if let (Some(ip), Some((network, prefix))) =
+                (parse_ipv4(&iface.ip), subnet.split_once('/'))
+            {
+                let prefix: u32 = prefix.parse().unwrap_or(32);
+                let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+                if ipv4_to_u32(ip) & mask == ipv4_to_u32(parse_ipv4(network).unwrap()) {
+                    score += 2;
+                }
+            }
+        }
+        let first = u8::from_str_radix(&mac[..2], 16).unwrap_or(0);
+        if first & 2 == 0 {
+            score += 1;
+        }
+        let target = WakeTarget {
+            mac,
+            broadcast: iface.broadcast.trim().to_string(),
+            subnet,
+        };
+        if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+            best = Some((score, target));
+        }
+    }
+    best.map(|(_, target)| target)
 }
 
 /// 喚醒中繼候選：一台已存裝置和它最近一次探測結果。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RelayCandidate {
     pub address: String,
+    pub name: String,
+    /// 探測時主機自己報的名字；同機不同位址 entry 靠它排除。
+    pub device_name: String,
+    pub mac: String,
+    pub broadcast: String,
+    pub subnet: String,
     pub online: bool,
     /// Direct 路徑（要 token）的主機不能當中繼：上游 /api/wake 對 Direct 回 403。
     pub needs_pairing: bool,
 }
 
-/// 挑一台在線的已存 host 幫忙送 magic packet：不能是目標自己、
+/// 要喚醒的目標裝置身分。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RelayTarget {
+    pub address: String,
+    pub name: String,
+    pub mac: String,
+    pub broadcast: String,
+    pub subnet: String,
+}
+
+/// 挑能幫忙送 magic packet 的在線 host，依「跟目標同 LAN 的把握」
+/// 排序回傳清單，呼叫端依序嘗試、失敗換下一台：
+/// 同 subnet 最前、同 broadcast 次之、其他最後（封包可能到不了，
+/// 文案不能宣稱已喚醒）。排除目標自己：同位址、同 MAC、
+/// 或探測報的名字就是目標名（同機另一個 entry）。
 /// 要在線、不能是 Direct 路徑、位址要是 https（Tailnet Serve）。
-/// 沒有就回 None，UI 要明確告訴使用者先讓任一台裝置在線。
-pub fn pick_relay_host<'a>(candidates: &'a [RelayCandidate], target_address: &str) -> Option<&'a str> {
-    candidates
+pub fn pick_relay_hosts<'a>(
+    candidates: &'a [RelayCandidate],
+    target: &RelayTarget,
+) -> Vec<&'a RelayCandidate> {
+    let target_mac = normalize_mac(&target.mac);
+    let target_subnet = normalize_subnet(&target.subnet).unwrap_or_default();
+    let mut relays: Vec<&RelayCandidate> = candidates
         .iter()
-        .find(|c| {
+        .filter(|c| {
             c.online
                 && !c.needs_pairing
-                && c.address != target_address
-                && c.address.starts_with("https://")
+                && c.address != target.address
+                && c.address
+                    .get(..8)
+                    .map(|scheme| scheme.eq_ignore_ascii_case("https://"))
+                    .unwrap_or(false)
+                && !(target_mac.is_some() && normalize_mac(&c.mac) == target_mac)
+                && !(c.device_name.trim().eq_ignore_ascii_case(target.name.trim())
+                    && !target.name.trim().is_empty())
         })
-        .map(|c| c.address.as_str())
+        .collect();
+    let lan_score = |c: &RelayCandidate| {
+        if !target_subnet.is_empty()
+            && normalize_subnet(&c.subnet).as_deref() == Some(target_subnet.as_str())
+        {
+            2
+        } else if !target.broadcast.trim().is_empty()
+            && c.broadcast.trim() == target.broadcast.trim()
+        {
+            1
+        } else {
+            0
+        }
+    };
+    relays.sort_by_key(|c| -lan_score(c));
+    relays
+}
+
+/// wakeablePeers 名稱配對的已存裝置身分。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WakeMatchCandidate {
+    pub name: String,
+    pub address: String,
+    pub mac: String,
+}
+
+/// 把 wakeablePeer 的 MAC 配給哪台已存裝置。名稱配對很容易寫錯台，
+/// 所以條件收緊：peer 名稱在清單裡唯一、已存裝置同名也唯一、
+/// 目標還沒有 MAC（不覆寫已學到的）、不是目前連著的那台
+/// （exclude_address）、peer 的 MAC/broadcast 合法。回目標位址。
+pub fn wakeable_peer_match(
+    saved: &[WakeMatchCandidate],
+    peers: &[WakeablePeer],
+    peer: &WakeablePeer,
+    exclude_address: &str,
+) -> Option<String> {
+    let name = peer.name.trim();
+    if name.is_empty()
+        || peers
+            .iter()
+            .filter(|p| p.name.trim().eq_ignore_ascii_case(name))
+            .count()
+            != 1
+    {
+        return None;
+    }
+    normalize_mac(&peer.mac)?;
+    if !peer.broadcast.trim().is_empty()
+        && !is_valid_broadcast(&peer.broadcast, &peer.subnet)
+    {
+        return None;
+    }
+    let matches: Vec<&WakeMatchCandidate> = saved
+        .iter()
+        .filter(|s| s.name.trim().eq_ignore_ascii_case(name))
+        .collect();
+    if matches.len() != 1 {
+        return None;
+    }
+    let target = matches[0];
+    if target.address == exclude_address || normalize_mac(&target.mac).is_some() {
+        return None;
+    }
+    Some(target.address.clone())
+}
+
+/// `/api/wake` 回應。HTTP 200 不代表送出去了，要看 `ok`。
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default)]
+pub struct WakeResponse {
+    #[serde(default)]
+    pub ok: bool,
+    #[serde(default)]
+    pub via: String,
+}
+
+impl WakeResponse {
+    /// ok 才回 via 名稱；ok:false 或欄位缺失回 None，呼叫端當失敗處理。
+    pub fn sent_via(&self) -> Option<&str> {
+        if self.ok {
+            Some(self.via.trim())
+        } else {
+            None
+        }
+    }
 }
 
 impl DeviceInfo {
@@ -296,40 +491,112 @@ mod tests {
         assert_eq!(normalize_mac("00:00:00:00:00:00"), None);
         assert_eq!(normalize_mac("FF:FF:FF:FF:FF:FF"), None);
         assert_eq!(normalize_mac("aa:bb:cc"), None);
+        // multicast MAC：WoL 無效
+        assert_eq!(normalize_mac("01:00:5e:00:00:01"), None);
         assert_eq!(normalize_mac("zz:bb:cc:dd:ee:01"), None);
     }
 
     #[test]
-    fn wake_target_picks_first_valid_lan() {
+    fn wake_target_prefers_physical_interface_with_subnet() {
         let info: DeviceInfo = serde_json::from_str(
             r#"{"service":"tailremote","name":"mac8","lan":[
               {"mac":"bad","ip":"192.168.1.8","broadcast":"192.168.1.255","subnet":"192.168.1.0/24"},
               {"mac":"aa:bb:cc:dd:ee:01","ip":"192.168.1.8","broadcast":"127.0.0.1","subnet":""},
-              {"mac":"aa:bb:cc:dd:ee:02","ip":"10.0.0.8","broadcast":"10.0.0.255","subnet":"10.0.0.0/24"}
+              {"mac":"02:42:ac:11:00:02","ip":"172.17.0.1","broadcast":"172.17.255.255","subnet":"172.17.0.0/16"},
+              {"mac":"3c:22:fb:aa:bb:02","ip":"10.0.0.8","broadcast":"10.0.0.255","subnet":"10.0.0.0/24"}
             ]}"#,
         )
         .unwrap();
+        // Docker 介面（locally-administered）排在實體網卡前面也不能選它
         assert_eq!(
             wake_target(&info.lan),
-            Some(("AA:BB:CC:DD:EE:02".to_string(), "10.0.0.255".to_string()))
+            Some(WakeTarget {
+                mac: "3C:22:FB:AA:BB:02".to_string(),
+                broadcast: "10.0.0.255".to_string(),
+                subnet: "10.0.0.0/24".to_string(),
+            })
         );
-        assert!(!is_valid_broadcast("0.0.0.0"));
-        assert!(!is_valid_broadcast("999.1.1.255"));
-        assert!(is_valid_broadcast("255.255.255.255"));
+        assert!(!is_valid_broadcast("0.0.0.0", ""));
+        assert!(!is_valid_broadcast("0.1.2.255", ""));
+        assert!(!is_valid_broadcast("224.0.0.1", ""));
+        assert!(!is_valid_broadcast("999.1.1.255", ""));
+        assert!(is_valid_broadcast("255.255.255.255", ""));
+        // 有 subnet 時必須是該 subnet 的 broadcast，host IP 不算
+        assert!(is_valid_broadcast("192.168.1.255", "192.168.1.8/24"));
+        assert!(!is_valid_broadcast("192.168.1.8", "192.168.1.0/24"));
+        assert!(!is_valid_broadcast("192.168.2.255", "192.168.1.0/24"));
+        assert_eq!(normalize_subnet("192.168.1.8/24").as_deref(), Some("192.168.1.0/24"));
     }
 
     #[test]
-    fn pick_relay_host_skips_target_offline_and_direct() {
+    fn pick_relay_hosts_orders_same_lan_first_and_excludes_self() {
+        let target = RelayTarget {
+            address: "https://mac8.tail1.ts.net:7443".into(),
+            name: "mac8".into(),
+            mac: "3C:22:FB:AA:BB:02".into(),
+            broadcast: "192.168.1.255".into(),
+            subnet: "192.168.1.0/24".into(),
+        };
         let candidates = vec![
-            RelayCandidate { address: "https://mac8.tail1.ts.net:7443".into(), online: false, needs_pairing: false },
-            RelayCandidate { address: "http://192.168.1.9:7443".into(), online: true, needs_pairing: true },
-            RelayCandidate { address: "https://mac9.tail1.ts.net:7443".into(), online: true, needs_pairing: false },
+            RelayCandidate { address: "https://office.tail1.ts.net:7443".into(), name: "office".into(), subnet: "10.9.0.0/24".into(), broadcast: "10.9.0.255".into(), online: true, ..Default::default() },
+            RelayCandidate { address: "http://192.168.1.9:7443".into(), online: true, needs_pairing: true, ..Default::default() },
+            RelayCandidate { address: "HTTPS://home.tail1.ts.net:7443".into(), name: "home".into(), subnet: "192.168.1.9/24".into(), broadcast: "192.168.1.255".into(), online: true, ..Default::default() },
+            // 同機另一個 entry：MAC 相同，不能當自己的 relay
+            RelayCandidate { address: "https://mac8-lan.tail1.ts.net:7443".into(), name: "mac8 lan".into(), device_name: "mac8".into(), mac: "3c-22-fb-aa-bb-02".into(), online: true, ..Default::default() },
+            RelayCandidate { address: "https://down.tail1.ts.net:7443".into(), online: false, ..Default::default() },
         ];
+        let relays: Vec<&str> = pick_relay_hosts(&candidates, &target)
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(relays, vec!["home", "office"]);
+    }
+
+    #[test]
+    fn wakeable_peer_match_requires_unique_name_and_no_existing_mac() {
+        let peer = WakeablePeer {
+            name: "MacBook Pro".into(),
+            mac: "3c:22:fb:aa:bb:02".into(),
+            broadcast: "192.168.1.255".into(),
+            subnet: "192.168.1.0/24".into(),
+            ..Default::default()
+        };
+        let saved = vec![
+            WakeMatchCandidate { name: "MacBook Pro".into(), address: "https://a.ts.net:7443".into(), mac: "".into() },
+            WakeMatchCandidate { name: "macbook pro".into(), address: "https://b.ts.net:7443".into(), mac: "".into() },
+        ];
+        // 已存同名兩台：不配，免得寫錯台
+        assert_eq!(wakeable_peer_match(&saved, &[peer.clone()], &peer, ""), None);
+        let saved = vec![saved[0].clone()];
         assert_eq!(
-            pick_relay_host(&candidates, "https://mac8.tail1.ts.net:7443"),
-            Some("https://mac9.tail1.ts.net:7443")
+            wakeable_peer_match(&saved, &[peer.clone()], &peer, "").as_deref(),
+            Some("https://a.ts.net:7443")
         );
-        assert_eq!(pick_relay_host(&candidates[..2], "https://mac8.tail1.ts.net:7443"), None);
+        // 已有 MAC 不覆寫；目前連著的那台不配
+        let mut with_mac = saved.clone();
+        with_mac[0].mac = "AA:BB:CC:DD:EE:01".into();
+        assert_eq!(wakeable_peer_match(&with_mac, &[peer.clone()], &peer, ""), None);
+        assert_eq!(
+            wakeable_peer_match(&saved, &[peer.clone()], &peer, "https://a.ts.net:7443"),
+            None
+        );
+        // peer 清單同名兩筆也不配
+        assert_eq!(
+            wakeable_peer_match(&saved, &[peer.clone(), peer.clone()], &peer, ""),
+            None
+        );
+    }
+
+    #[test]
+    fn wake_response_requires_ok_true() {
+        let ok: WakeResponse =
+            serde_json::from_str(r#"{"ok":true,"mac":"AA:BB:CC:DD:EE:01","via":"mac9"}"#).unwrap();
+        assert_eq!(ok.sent_via(), Some("mac9"));
+        let rejected: WakeResponse =
+            serde_json::from_str(r#"{"ok":false,"via":"mac9"}"#).unwrap();
+        assert_eq!(rejected.sent_via(), None);
+        let missing: WakeResponse = serde_json::from_str(r#"{"via":"mac9"}"#).unwrap();
+        assert_eq!(missing.sent_via(), None);
     }
 
     #[test]

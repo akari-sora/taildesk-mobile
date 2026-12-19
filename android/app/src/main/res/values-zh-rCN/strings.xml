@@ -131,7 +131,7 @@
     <string name="device_probing">探测中…</string>
     <string name="device_offline">离线</string>
     <string name="device_wake">唤醒</string>
-    <string name="device_wake_sent">已通过 %1$s 发送唤醒包</string>
+    <string name="device_wake_sent">已通过 %1$s 发送唤醒包；只有 %1$s 与目标在同一局域网时才能唤醒</string>
     <string name="device_wake_no_relay">没有在线设备能发送唤醒包，先让任一台已存设备在线。</string>
     <string name="device_wake_failed">唤醒包发送失败</string>
     <string name="device_needs_pairing">在线 · 需要配对令牌</string>
@@ -153,4 +153,6 @@
     <string name="tailscale_importing">正在从 Tailscale 导入设备…</string>
     <string name="tailscale_import_done">导入了 %1$d 台新设备</string>
     <string name="tailscale_import_failed">Tailscale 导入失败。请确认 credential 有 devices:core:read。</string>
+    <string name="device_wake_forbidden">在线设备无法通过这条连接发送唤醒包，请改用 Tailscale 连接后再试。</string>
+    <string name="device_wake_bad_mac">保存的 MAC 地址无效，未发送唤醒包。</string>
 </resources>

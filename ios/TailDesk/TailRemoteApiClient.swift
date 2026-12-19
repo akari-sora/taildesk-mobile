@@ -10,6 +10,11 @@ struct TailRemoteHttpError: Error, Equatable {
 /// 回了 200 但內容讀不懂
 struct TailRemoteBadResponse: Error {}
 
+/// /api/wake 失敗種類：403 Direct 路徑、400 MAC 格式、200 但 ok:false、其他
+enum WakeErrorKind: Error, Equatable {
+    case forbidden, badMac, rejected, other
+}
+
 /// `/api/status` 裡用得到的欄位。不認得的欄位一律忽略
 struct HostStatus {
     /// "macos"、"windows"、"linux"，沒有這個欄位時是 "unknown"
@@ -182,6 +187,8 @@ final class TailRemoteApiClient {
                 name: ((row["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
                 mac: ((row["mac"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
                 broadcast: ((row["broadcast"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces),
+                subnet: ((row["subnet"] as? String) ?? "")
                     .trimmingCharacters(in: .whitespaces)
             )
         }
@@ -194,9 +201,22 @@ final class TailRemoteApiClient {
         var body: [String: Any] = ["mac": mac]
         if let broadcast, !broadcast.isEmpty { body["broadcast"] = broadcast }
         let req = try makeRequest(path: "/api/wake", method: "POST", jsonBody: body)
-        let data = try await send(req)
+        let data: Data
+        do {
+            data = try await send(req)
+        } catch let error as TailRemoteHttpError {
+            switch error.status {
+            case 403: throw WakeErrorKind.forbidden
+            case 400: throw WakeErrorKind.badMac
+            default: throw WakeErrorKind.other
+            }
+        }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        return ((json?["via"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+        guard let via = Discovery.wakeSentVia(
+            ok: json?["ok"] as? Bool,
+            via: (json?["via"] as? String) ?? ""
+        ) else { throw WakeErrorKind.rejected }
+        return via
     }
 
     func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int) async throws -> (sessionId: String, answerSdp: String) {

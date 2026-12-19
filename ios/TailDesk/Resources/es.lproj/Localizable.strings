@@ -91,7 +91,7 @@
 "device_probing" = "Comprobando…";
 "device_offline" = "Sin conexión";
 "device_wake" = "Despertar";
-"device_wake_sent" = "Paquete de activación enviado mediante %@";
+"device_wake_sent" = "Paquete de activación enviado mediante %1$@; solo activa el dispositivo si %1$@ está en la misma LAN";
 "device_wake_no_relay" = "Ningún dispositivo en línea puede enviar el paquete de activación. Pon primero en línea un dispositivo guardado.";
 "device_wake_failed" = "No se pudo enviar el paquete de activación";
 "device_needs_pairing" = "En línea · necesita token de emparejamiento";
@@ -112,3 +112,5 @@
 "tailscale_importing" = "Importando dispositivos desde Tailscale…";
 "tailscale_import_done" = "Se importaron %@ dispositivo(s) nuevo(s)";
 "tailscale_import_failed" = "La importación de Tailscale falló. Comprueba que la credencial tenga devices:core:read.";
+"device_wake_forbidden" = "El dispositivo en línea no puede enviar paquetes de activación por esta conexión. Conéctate mediante Tailscale e inténtalo de nuevo.";
+"device_wake_bad_mac" = "La dirección MAC guardada no es válida, no se envió ningún paquete.";

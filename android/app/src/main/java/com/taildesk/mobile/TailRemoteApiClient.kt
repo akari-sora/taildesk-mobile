@@ -15,6 +15,12 @@ import java.net.URL
 class HttpStatusException(val path: String, val status: Int) :
     IllegalStateException("$path HTTP $status")
 
+/** /api/wake 失敗種類：403 Direct 路徑、400 MAC 格式、200 但 ok:false、其他 */
+enum class WakeErrorKind { FORBIDDEN, BAD_MAC, REJECTED, OTHER }
+
+class WakeException(val kind: WakeErrorKind) :
+    IllegalStateException("wake failed: $kind")
+
 class TailRemoteApiClient(rawUrl: String) {
     val originHeader: String
     val baseUrl: String
@@ -200,7 +206,8 @@ class TailRemoteApiClient(rawUrl: String) {
             out += Discovery.WakeablePeer(
                 name = row.optString("name").trim(),
                 mac = row.optString("mac").trim(),
-                broadcast = row.optString("broadcast").trim()
+                broadcast = row.optString("broadcast").trim(),
+                subnet = row.optString("subnet").trim()
             )
         }
         return out
@@ -217,10 +224,19 @@ class TailRemoteApiClient(rawUrl: String) {
         val conn = openWithOrigin("/api/wake", "POST")
         try {
             conn.outputStream.use { it.write(payload.toString().toByteArray()) }
-            val code = conn.responseCode
-            if (code != 200) throw HttpStatusException("/api/wake", code)
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            return json.optString("via").trim()
+            when (val code = conn.responseCode) {
+                200 -> {
+                    val json = JSONObject(
+                        conn.inputStream.bufferedReader().use { it.readText() }
+                    )
+                    val ok = if (json.has("ok")) json.optBoolean("ok") else null
+                    return Discovery.wakeSentVia(ok, json.optString("via"))
+                        ?: throw WakeException(WakeErrorKind.REJECTED)
+                }
+                403 -> throw WakeException(WakeErrorKind.FORBIDDEN)
+                400 -> throw WakeException(WakeErrorKind.BAD_MAC)
+                else -> throw WakeException(WakeErrorKind.OTHER)
+            }
         } finally {
             conn.disconnect()
         }

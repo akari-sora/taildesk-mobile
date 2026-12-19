@@ -131,7 +131,7 @@
     <string name="device_probing">確認中…</string>
     <string name="device_offline">オフライン</string>
     <string name="device_wake">起動</string>
-    <string name="device_wake_sent">%1$s 経由で起動パケットを送信しました</string>
+    <string name="device_wake_sent">%1$s 経由で起動パケットを送信しました。%1$s が同じ LAN にある場合のみ起動します</string>
     <string name="device_wake_no_relay">起動パケットを送れるオンラインのデバイスがありません。まず保存済みデバイスのどれかをオンラインにしてください。</string>
     <string name="device_wake_failed">起動パケットを送信できませんでした</string>
     <string name="device_needs_pairing">オンライン · ペアリング用トークンが必要</string>
@@ -153,4 +153,6 @@
     <string name="tailscale_importing">Tailscale からデバイスをインポート中…</string>
     <string name="tailscale_import_done">%1$d 台の新しいデバイスをインポートしました</string>
     <string name="tailscale_import_failed">Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。</string>
+    <string name="device_wake_forbidden">オンラインのデバイスはこの接続では起動パケットを送れません。Tailscale 経由で接続して再試行してください。</string>
+    <string name="device_wake_bad_mac">保存された MAC アドレスが無効なため、起動パケットは送信されませんでした。</string>
 </resources>

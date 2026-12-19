@@ -14,7 +14,9 @@ data class SavedHost(
     /** Wake-on-LAN 用的 MAC（正規化後）；還沒學到是 null。不是 secret */
     val mac: String? = null,
     /** WoL broadcast 位址；還沒學到是 null */
-    val broadcast: String? = null
+    val broadcast: String? = null,
+    /** WoL subnet（正規化 CIDR）；挑同 LAN relay 用，還沒學到是 null */
+    val subnet: String? = null
 )
 
 object SavedHosts {
@@ -57,8 +59,10 @@ object SavedHosts {
             address = address,
             displayId = host.displayId?.trim()?.takeIf { it.isNotEmpty() } ?: existing?.displayId,
             mac = host.mac?.let { Discovery.normalizeMac(it) } ?: existing?.mac,
-            broadcast = host.broadcast?.trim()?.takeIf { Discovery.isValidBroadcast(it) }
-                ?: existing?.broadcast
+            broadcast = host.broadcast?.trim()
+                ?.takeIf { Discovery.isValidBroadcast(it, host.subnet ?: "") }
+                ?: existing?.broadcast,
+            subnet = host.subnet?.let { Discovery.normalizeSubnet(it) } ?: existing?.subnet
         )
         return (listOf(merged) + hosts.filter { it.address != address }).take(MAX_HOSTS)
     }
@@ -74,18 +78,31 @@ object SavedHosts {
         hosts: List<SavedHost>,
         address: String,
         mac: String?,
-        broadcast: String?
+        broadcast: String?,
+        subnet: String? = null,
+        onlyIfNoMac: Boolean = false
     ): List<SavedHost> {
         val cleanMac = mac?.let { Discovery.normalizeMac(it) } ?: return hosts
-        val cleanBroadcast = broadcast?.trim()?.takeIf { Discovery.isValidBroadcast(it) }
+        val cleanSubnet = subnet?.let { Discovery.normalizeSubnet(it) }
+        val cleanBroadcast = broadcast?.trim()
+            ?.takeIf { Discovery.isValidBroadcast(it, cleanSubnet ?: "") }
         return hosts.map { host ->
-            if (host.address == stripToken(address)) {
-                host.copy(mac = cleanMac, broadcast = cleanBroadcast ?: host.broadcast)
+            if (host.address == stripToken(address) &&
+                !(onlyIfNoMac && host.mac?.let { Discovery.normalizeMac(it) } != null)
+            ) {
+                host.copy(
+                    mac = cleanMac,
+                    broadcast = cleanBroadcast ?: host.broadcast,
+                    subnet = cleanSubnet ?: host.subnet
+                )
             } else host
         }
     }
 
     // ---- 序列化 ----
+    // 欄位依序 name/address/displayId/mac/broadcast/subnet，後加的欄位
+    // 舊版讀到只取前面幾欄：降版會遺失 MAC/broadcast/subnet（WoL 要重學），
+    // 不會壞清單本身。
     // 一台一行，欄位用 tab 分開；欄位裡的反斜線、tab、換行跳脫成 \\、\t、\n。
     // 讀不回來的行直接跳過，不要因為一筆壞資料整份清單都不見。
 
@@ -93,7 +110,7 @@ object SavedHosts {
         hosts.joinToString("\n") { host ->
             listOf(
                 host.name, host.address, host.displayId.orEmpty(),
-                host.mac.orEmpty(), host.broadcast.orEmpty()
+                host.mac.orEmpty(), host.broadcast.orEmpty(), host.subnet.orEmpty()
             )
                 .joinToString("\t") { escape(it) }
         }
@@ -113,7 +130,12 @@ object SavedHosts {
                 displayId = fields.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() },
                 mac = fields.getOrNull(3)?.let { Discovery.normalizeMac(it) },
                 broadcast = fields.getOrNull(4)?.trim()
-                    ?.takeIf { Discovery.isValidBroadcast(it) }
+                    ?.takeIf {
+                        Discovery.isValidBroadcast(
+                            it, fields.getOrNull(5)?.trim().orEmpty()
+                        )
+                    },
+                subnet = fields.getOrNull(5)?.let { Discovery.normalizeSubnet(it) }
             )
             if (out.size >= MAX_HOSTS) break
         }
