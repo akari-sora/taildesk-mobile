@@ -727,4 +727,44 @@ final class SessionDecisionsTests: XCTestCase {
             state.clamped(baseRect: gestureBaseRect, snap: false).scale, 1.03, accuracy: 0.0001
         )
     }
+
+    func testStylusNormMappingClampsToPicture() {
+        let rect = CGRect(x: 100, y: 50, width: 800, height: 400)
+        XCTAssertEqual(
+            StylusDecisions.norm(point: CGPoint(x: 500, y: 250), in: rect),
+            CGPoint(x: 0.5, y: 0.5)
+        )
+        XCTAssertEqual(
+            StylusDecisions.norm(point: CGPoint(x: 0, y: 9999), in: rect),
+            CGPoint(x: 0, y: 1)
+        )
+        XCTAssertNil(StylusDecisions.norm(point: CGPoint(x: 10, y: 10), in: .zero))
+        XCTAssertNil(
+            StylusDecisions.norm(point: CGPoint(x: CGFloat.nan, y: 10), in: rect)
+        )
+    }
+
+    func testStylusInsidePictureExcludesLetterbox() {
+        let rect = CGRect(x: 100, y: 50, width: 800, height: 400)
+        XCTAssertTrue(StylusDecisions.isInside(point: CGPoint(x: 100, y: 50), in: rect))
+        XCTAssertTrue(StylusDecisions.isInside(point: CGPoint(x: 900, y: 450), in: rect))
+        XCTAssertFalse(StylusDecisions.isInside(point: CGPoint(x: 99, y: 250), in: rect))
+        XCTAssertFalse(StylusDecisions.isInside(point: CGPoint(x: 500, y: 451), in: rect))
+        XCTAssertFalse(StylusDecisions.isInside(point: CGPoint(x: 500, y: 250), in: .zero))
+        XCTAssertFalse(
+            StylusDecisions.isInside(point: CGPoint(x: CGFloat.nan, y: 250), in: rect)
+        )
+    }
+
+    func testStylusHoverDoesNotStealCursor() {
+        XCTAssertTrue(StylusDecisions.hoverShouldMove(
+            pencilDown: false, fingerGestureActive: false, recognizerActive: true))
+        XCTAssertFalse(StylusDecisions.hoverShouldMove(
+            pencilDown: true, fingerGestureActive: false, recognizerActive: true))
+        XCTAssertFalse(StylusDecisions.hoverShouldMove(
+            pencilDown: false, fingerGestureActive: true, recognizerActive: true))
+        // recognizer ended／cancelled 不補移
+        XCTAssertFalse(StylusDecisions.hoverShouldMove(
+            pencilDown: false, fingerGestureActive: false, recognizerActive: false))
+    }
 }

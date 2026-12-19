@@ -5,6 +5,7 @@ English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) ·
 A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) hosts (protocol checked up to v2.3.1; live-host sessions recorded against v2.1.0). The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
 The license is AGPL-3.0 (version 3 only, `AGPL-3.0-only`); the full text is in [LICENSE](LICENSE). For where the protocol comes from and other notes, see [NOTICE.md](NOTICE.md).
 
+
 ## Showcase
 
 ![TailDesk: the remote Mac desktop in the iPhone simulator in landscape, the remote Windows desktop in the Android emulator, and the Mac host's own screen](docs/showcase/hero.png)
@@ -260,6 +261,28 @@ each peer; a phone sandbox cannot read that list, so this app gets
 Not verified: this discovery flow has not run on a physical phone
 against real hosts, and the OAuth import has not been tried with a real
 credential; the rules themselves have unit tests in Rust, Kotlin and Swift.
+
+## Stylus (S Pen / Apple Pencil)
+
+A pen does not use the finger trackpad gestures. The cursor sits under the
+pen tip (absolute positioning), pen-down holds the mouse button, pen-up
+releases it, and pen hover moves the cursor without a button. On Android
+the stylus side button and the eraser end act as the right button
+(secondary side button: middle; read at pen-down only, and whether every
+device reports it in the down event is not verified on hardware). Apple
+Pencil is always the left button — squeeze/barrel roll are not wired, so
+there is no Pencil right-click. Finger and palm touches are ignored
+while the pen is down and until they all lift. Pen-down in the letterbox
+area is ignored rather than clamped to the edge, and absolute pen
+positioning does not edge-follow the zoomed view.
+
+Pressure, tilt and barrel roll are **not** sent: the current TailRemote
+host protocol has no field for them and drops oversized input frames, so
+there is nothing to forward to yet. Details and the 120 Hz / HDR /
+external-display feasibility notes are in
+[docs/stylus-and-display.md](docs/stylus-and-display.md). Not verified on
+physical pen hardware; the mapping rules have unit tests in Kotlin and
+Swift.
 
 ## Text input modes and the key rows
 
