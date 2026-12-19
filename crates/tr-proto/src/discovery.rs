@@ -54,25 +54,154 @@ pub fn tailnet_suffix_from_status_url(url: &str) -> Option<String> {
     Some(suffix.join("."))
 }
 
-/// 短名 + suffix 組候選 origin。短名只接受單一 DNS label
-/// （英數和連字號，不以連字號開頭結尾），避免把任意網址塞進掃描。
+/// 單一 DNS label 是否合法：1–63 字元、英數和連字號、不以連字號開頭結尾。
+/// 空 label（`a..ts.net`）和連字號開頭的 label 都不算。
+pub fn is_valid_dns_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= 63
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// 完整主機名是否合法：每個 label 都合法、總長不超過 253。
+pub fn is_valid_dns_host(host: &str) -> bool {
+    let host = host.trim().trim_end_matches('.');
+    !host.is_empty()
+        && host.len() <= 253
+        && host.split('.').all(is_valid_dns_label)
+}
+
+/// 短名 + suffix 組候選 origin。短名只接受單一 DNS label，
+/// suffix 每個 label 也都要合法，避免把任意網址塞進掃描。
 pub fn candidate_origin(short_name: &str, suffix: &str) -> Option<String> {
     let name = short_name.trim().to_ascii_lowercase();
     let suffix = suffix.trim().trim_matches('.').to_ascii_lowercase();
-    if name.is_empty()
-        || name.len() > 63
-        || name.starts_with('-')
-        || name.ends_with('-')
-        || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        || suffix.is_empty()
+    if !is_valid_dns_label(&name)
         || !suffix.ends_with(".ts.net")
-        || !suffix
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        || !is_valid_dns_host(&suffix)
     {
         return None;
     }
     Some(format!("https://{name}.{suffix}:7443"))
+}
+
+/// 把使用者輸入的位址正規化成 origin（`scheme://host[:port]`），
+/// 當已存裝置的身分用：scheme/host 小寫、去尾點、去路徑/query/fragment
+/// （含 token）。沒寫 scheme 時照連線規則補：IPv4 補 http、其他補 https。
+/// 解析不出主機就回 None，呼叫端保留原字串不要亂猜。
+pub fn normalize_origin(address: &str) -> Option<String> {
+    let text = address.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let (scheme, rest) = match text.split_once("://") {
+        Some((scheme, rest)) => (scheme.to_ascii_lowercase(), rest),
+        None => {
+            let host_part = text
+                .split(['/', '?', '#'])
+                .next()
+                .unwrap_or("")
+                .rsplit('@')
+                .next()
+                .unwrap_or("")
+                .split(':')
+                .next()
+                .unwrap_or("");
+            let is_ipv4 = host_part.split('.').count() == 4
+                && host_part
+                    .split('.')
+                    .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+            (if is_ipv4 { "http" } else { "https" }.to_string(), text)
+        }
+    };
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // 帳號密碼不支援；有 @ 就只取後面的主機部分當身分
+    let authority = authority.rsplit('@').next().unwrap_or("");
+    let (host, port) = if let Some(end) = authority.find(']') {
+        // IPv6 字面值：[::1]:7443
+        let (host, tail) = authority.split_at(end + 1);
+        let port = tail.strip_prefix(':').filter(|p| !p.is_empty());
+        (host.to_ascii_lowercase(), port)
+    } else {
+        match authority.rsplit_once(':') {
+            Some((host, port)) if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => {
+                (host.to_ascii_lowercase(), Some(port))
+            }
+            _ => (authority.to_ascii_lowercase(), None),
+        }
+    };
+    let host = host.trim_end_matches('.').to_string();
+    if host.is_empty() {
+        return None;
+    }
+    let port_part = match port {
+        Some(p) => {
+            let value: u32 = p.parse().ok()?;
+            if value == 0 || value > 65535 {
+                return None;
+            }
+            // 預設埠不寫，https://host 和 https://host:443 是同一台
+            if (scheme == "https" && value == 443) || (scheme == "http" && value == 80) {
+                String::new()
+            } else {
+                format!(":{value}")
+            }
+        }
+        None => String::new(),
+    };
+    Some(format!("{scheme}://{host}{port_part}"))
+}
+
+/// 從位址的 query 取 token：參數名不分大小寫、必須整段等於 `token`
+/// （`xtoken=` 不算），值做 percent-decode（`+` 當空白）。
+pub fn extract_token(address: &str) -> Option<String> {
+    let query = address.split_once('?')?.1.split('#').next().unwrap_or("");
+    for pair in query.split('&') {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if name.eq_ignore_ascii_case("token") {
+            let decoded = percent_decode(value);
+            return if decoded.is_empty() { None } else { Some(decoded) };
+        }
+    }
+    None
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(byte) => {
+                        out.push(byte);
+                        i += 3;
+                    }
+                    Err(_) => {
+                        out.push(bytes[i]);
+                        i += 1;
+                    }
+                }
+            }
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Tailscale API `GET /api/v2/tailnet/-/devices` 的一台裝置，
@@ -105,12 +234,7 @@ impl TailscaleApiDevice {
     /// 沒有合法名稱就回 None，不要猜。
     pub fn probe_origin(&self) -> Option<String> {
         let host = self.name.trim().trim_end_matches('.').to_ascii_lowercase();
-        if host.is_empty()
-            || !host.contains('.')
-            || !host
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
-        {
+        if !host.contains('.') || !is_valid_dns_host(&host) {
             return None;
         }
         Some(format!("https://{host}:7443"))
@@ -191,6 +315,50 @@ mod tests {
         assert_eq!(candidate_origin("a.b", "tail1234.ts.net"), None);
         assert_eq!(candidate_origin("-bad", "tail1234.ts.net"), None);
         assert_eq!(candidate_origin("mac9", "example.com"), None);
+        // 空 label 和連字號開頭的 suffix label 都不接受
+        assert_eq!(candidate_origin("mac9", "tail..ts.net"), None);
+        assert_eq!(candidate_origin("mac9", "-tail.ts.net"), None);
+        assert_eq!(candidate_origin("mac9", "tail-.ts.net"), None);
+    }
+
+    #[test]
+    fn normalize_origin_dedupes_same_host() {
+        let expected = Some("https://mac8.tail1234.ts.net:7443".to_string());
+        assert_eq!(normalize_origin("https://MAC8.tail1234.ts.net:7443/"), expected);
+        assert_eq!(
+            normalize_origin("https://mac8.tail1234.ts.net:7443/?token=secret"),
+            expected
+        );
+        assert_eq!(normalize_origin("mac8.tail1234.ts.net:7443"), expected);
+        assert_eq!(
+            normalize_origin("HTTPS://mac8.tail1234.ts.net.:7443/path#frag"),
+            expected
+        );
+        assert_eq!(
+            normalize_origin("https://mac8.tail1234.ts.net:443").as_deref(),
+            Some("https://mac8.tail1234.ts.net")
+        );
+        assert_eq!(
+            normalize_origin("192.168.1.10:7444/").as_deref(),
+            Some("http://192.168.1.10:7444")
+        );
+        assert_eq!(normalize_origin(""), None);
+        assert_eq!(normalize_origin("ftp://mac8"), None);
+    }
+
+    #[test]
+    fn extract_token_parses_query() {
+        assert_eq!(
+            extract_token("http://192.168.1.10:7444/?Token=a%20b%2Bc").as_deref(),
+            Some("a b+c")
+        );
+        assert_eq!(extract_token("http://192.168.1.10:7444/?xtoken=nope"), None);
+        assert_eq!(
+            extract_token("http://192.168.1.10:7444/?x=1&token=t&y=2").as_deref(),
+            Some("t")
+        );
+        assert_eq!(extract_token("https://mac8.tail1234.ts.net:7443"), None);
+        assert_eq!(extract_token("http://192.168.1.10:7444/?token="), None);
     }
 
     #[test]

@@ -134,7 +134,7 @@
     <string name="device_switch">Switch</string>
     <string name="device_probing">Checking…</string>
     <string name="device_offline">Offline</string>
-    <string name="device_needs_pairing">Online · needs pairing token</string>
+    <string name="device_needs_pairing">Online? · couldn\'t confirm, may need pairing token</string>
     <string name="device_online_latency">Online · %1$d ms</string>
     <string name="device_viewing_latency">Connected · %1$d ms</string>
     <string name="device_forget_message">Forget this device? Its saved token is deleted too.</string>
@@ -153,4 +153,9 @@
     <string name="tailscale_importing">Importing devices from Tailscale…</string>
     <string name="tailscale_import_done">Imported %1$d new device(s)</string>
     <string name="tailscale_import_failed">Tailscale import failed. Check the credential has devices:core:read.</string>
+    <string name="tailscale_replace_credential">Replace credential</string>
+    <string name="tailscale_clear_credential">Clear credential</string>
+    <string name="tailscale_credential_cleared">Tailscale credential cleared</string>
+    <string name="tailscale_import_scope_failed">Tailscale import failed: the credential lacks devices:core:read. It was kept; fix the scope and try again.</string>
+    <string name="tailscale_credential_save_failed">Couldn\'t save the credential securely on this device</string>
 </resources>

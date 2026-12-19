@@ -90,7 +90,7 @@
 "device_switch" = "切換";
 "device_probing" = "探測中…";
 "device_offline" = "離線";
-"device_needs_pairing" = "在線 · 需要配對權杖";
+"device_needs_pairing" = "在線？· 無法確認，可能需要配對權杖";
 "device_online_latency" = "在線 · %@ ms";
 "device_viewing_latency" = "已連線 · %@ ms";
 "device_forget_message" = "忘記這台裝置？存好的權杖也會一起刪掉。";
@@ -98,6 +98,7 @@
 "device_name_hint" = "裝置名稱（例如 mac8）";
 "device_suffix_hint" = "Tailnet suffix（例如 tail1234.ts.net）";
 "device_add_message" = "在你的 tailnet 上探測這台裝置。探測時不送權杖。";
+"device_tailscale_off_warning" = "看起來 Tailscale 還沒連上，裝置名稱可能漏到公開 DNS。先連上 Tailscale 再加裝置。";
 "device_add_invalid" = "請輸入裝置名稱和 .ts.net suffix";
 "device_not_found" = "找不到裝置，或它沒有在跑 TailRemote";
 "tailscale_import" = "從 Tailscale 匯入";
@@ -108,3 +109,8 @@
 "tailscale_importing" = "正在從 Tailscale 匯入裝置…";
 "tailscale_import_done" = "匯入了 %@ 台新裝置";
 "tailscale_import_failed" = "Tailscale 匯入失敗。請確認 credential 有 devices:core:read。";
+"tailscale_replace_credential" = "更換憑證";
+"tailscale_clear_credential" = "清除憑證";
+"tailscale_credential_cleared" = "已清除 Tailscale 憑證";
+"tailscale_import_scope_failed" = "Tailscale 匯入失敗：缺少 devices:core:read。憑證已保留，請修正 scope 後重試。";
+"tailscale_credential_save_failed" = "無法安全儲存憑證";

@@ -213,7 +213,9 @@ App 翻譯之後再檢查過（GitHub Actions，2026-12-16，提交 `97fff0b`，
   打短名（例如 `mac8`）就能探測加入。探測不帶權杖。
 - **Tailscale API 唯讀匯入（可選）**：在 Admin console 建只給
   `devices:core:read` 的 OAuth client，把 ID/secret 貼進 App，
-  之後打開就拿到整個 tailnet 的桌面裝置清單，新裝置自己出現。
+  之後打開 App 會自動重新匯入，整個 tailnet 裡探測確認是 TailRemote
+  的桌面裝置會自己出現，新裝置也一樣。憑證驗證成功才存，
+  之後可以在 App 裡更換或清除。
   Secret 只存在裝置的安全儲存，可隨時去後台撤銷；建 credential 需要
   tailnet 管理員權限。Tailscale 沒有給第三方 App 的登入授權流程，
   所以這一步沒辦法在 App 內一鍵完成。

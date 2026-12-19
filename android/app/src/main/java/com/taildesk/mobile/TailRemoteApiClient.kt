@@ -1,9 +1,6 @@
 package com.taildesk.mobile
 
 import org.json.JSONObject
-import java.net.CookieHandler
-import java.net.CookieManager
-import java.net.CookiePolicy
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -20,10 +17,16 @@ class TailRemoteApiClient(rawUrl: String) {
     val baseUrl: String
     val isTailscaleServe: Boolean
     private val extractedToken: String?
-    private val cookieManager = CookieManager(null, CookiePolicy.ACCEPT_ALL)
+
+    /**
+     * Auth cookie 只存在這個 client 裡、自己帶自己收。
+     * 絕對不用全域 CookieHandler：平行探測建一堆 client 會把 session 的
+     * cookie jar 換掉（連線中途 401），探測也可能帶上等同 token 的 cookie。
+     * 探測 client 是新建的、cookie 是空的，所以探測不帶任何認證。
+     */
+    private val cookies = LinkedHashMap<String, String>()
 
     init {
-        CookieHandler.setDefault(cookieManager)
         val uri = URI(rawUrl.trim())
         val scheme = (uri.scheme ?: "http").lowercase()
         val host = (uri.host ?: throw IllegalArgumentException("Missing host")).lowercase()
@@ -31,10 +34,7 @@ class TailRemoteApiClient(rawUrl: String) {
         originHeader = "$scheme://$host$portPart"
         baseUrl = originHeader
         isTailscaleServe = scheme == "https"
-        extractedToken = uri.rawQuery
-            ?.split("&")
-            ?.firstOrNull { it.startsWith("token=", ignoreCase = true) }
-            ?.substringAfter("=")
+        extractedToken = Discovery.extractToken(rawUrl)
     }
 
     data class HostStatus(
@@ -54,7 +54,7 @@ class TailRemoteApiClient(rawUrl: String) {
             get() = Displays.choose(displays, null)?.id ?: ""
     }
 
-    private fun openWithOrigin(path: String, method: String): HttpURLConnection {
+    private fun openWithOrigin(path: String, method: String, sendCookies: Boolean = true): HttpURLConnection {
         val conn = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 5_000
@@ -63,6 +63,14 @@ class TailRemoteApiClient(rawUrl: String) {
             instanceFollowRedirects = false
             // 關鍵：每個請求皆附帶小寫 Origin，防止 macOS / Windows 回 403
             setRequestProperty("Origin", originHeader)
+            synchronized(cookies) {
+                if (sendCookies && cookies.isNotEmpty()) {
+                    setRequestProperty(
+                        "Cookie",
+                        cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+                    )
+                }
+            }
             if (method == "POST") {
                 setRequestProperty("Content-Type", "application/json")
                 doOutput = true
@@ -71,14 +79,32 @@ class TailRemoteApiClient(rawUrl: String) {
         return conn
     }
 
+    /** 收下回應的 Set-Cookie（只取 name=value，屬性不管）；值等同 token，不寫 log */
+    private fun collectCookies(conn: HttpURLConnection) {
+        val headers = conn.headerFields ?: return
+        for ((name, values) in headers) {
+            if (name == null || !name.equals("Set-Cookie", ignoreCase = true)) continue
+            for (value in values) {
+                val pair = value.substringBefore(';').trim()
+                val eq = pair.indexOf('=')
+                if (eq > 0) {
+                    synchronized(cookies) {
+                        cookies[pair.substring(0, eq).trim()] = pair.substring(eq + 1).trim()
+                    }
+                }
+            }
+        }
+    }
+
     fun authenticateIfNeeded(savedToken: String? = extractedToken) {
         if (isTailscaleServe || savedToken.isNullOrBlank()) return
         val conn = openWithOrigin("/api/auth", "POST")
         try {
             val body = JSONObject().put("token", savedToken).toString()
             conn.outputStream.use { it.write(body.toByteArray()) }
-            // 成功與否只看 200，不解析內文；Set-Cookie 由 CookieManager 收下，之後的請求會自動帶回去
+            // 成功與否只看 200，不解析內文；Set-Cookie 自己收下，之後這個 client 的請求自己帶回去
             val code = conn.responseCode
+            collectCookies(conn)
             if (code != 200) throw HttpStatusException("/api/auth", code)
         } finally {
             conn.disconnect()
@@ -89,6 +115,7 @@ class TailRemoteApiClient(rawUrl: String) {
         val conn = openWithOrigin("/api/status", "GET")
         val json = try {
             val code = conn.responseCode
+            collectCookies(conn)
             if (code != 200) throw HttpStatusException("/api/status", code)
             JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally {
@@ -141,7 +168,7 @@ class TailRemoteApiClient(rawUrl: String) {
      */
     fun probeDevice(): Discovery.ProbeResult {
         val started = System.nanoTime()
-        val conn = openWithOrigin("/api/device", "GET")
+        val conn = openWithOrigin("/api/device", "GET", sendCookies = false)
         conn.connectTimeout = 3_000
         conn.readTimeout = 3_000
         return try {
@@ -198,6 +225,7 @@ class TailRemoteApiClient(rawUrl: String) {
         val ans = try {
             conn.outputStream.use { it.write(payload.toString().toByteArray()) }
             val code = conn.responseCode
+            collectCookies(conn)
             if (code != 200) throw HttpStatusException("/api/offer", code)
             JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally {

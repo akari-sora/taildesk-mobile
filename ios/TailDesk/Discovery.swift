@@ -37,23 +37,121 @@ enum Discovery {
         return labels.dropFirst().joined(separator: ".")
     }
 
-    /// 短名 + suffix 組候選 origin；短名只接受單一 DNS label
+    /// 單一 DNS label 是否合法：1–63 字元、英數和連字號、不以連字號開頭結尾
+    static func isValidDnsLabel(_ label: String) -> Bool {
+        let labelChars = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
+        return !label.isEmpty && label.count <= 63
+            && !label.hasPrefix("-") && !label.hasSuffix("-")
+            && label.unicodeScalars.allSatisfy { labelChars.contains($0) }
+    }
+
+    /// 完整主機名是否合法：每個 label 都合法（空 label 不算）、總長不超過 253
+    static func isValidDnsHost(_ host: String) -> Bool {
+        let clean = host.trimmingCharacters(in: .whitespaces)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return !clean.isEmpty && clean.count <= 253
+            && clean.split(separator: ".", omittingEmptySubsequences: false)
+                .allSatisfy { isValidDnsLabel(String($0)) }
+    }
+
+    /// 短名 + suffix 組候選 origin；短名和 suffix 的每個 label 都要合法
     static func candidateOrigin(shortName: String, suffix: String) -> String? {
         let name = shortName.trimmingCharacters(in: .whitespaces).lowercased()
         let cleanSuffix = suffix
             .trimmingCharacters(in: .whitespaces)
             .trimmingCharacters(in: CharacterSet(charactersIn: "."))
             .lowercased()
-        let labelChars = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
-        guard !name.isEmpty, name.count <= 63,
-              !name.hasPrefix("-"), !name.hasSuffix("-"),
-              name.unicodeScalars.allSatisfy({ labelChars.contains($0) }),
+        guard isValidDnsLabel(name),
               cleanSuffix.hasSuffix(".ts.net"),
-              cleanSuffix.unicodeScalars.allSatisfy({
-                  labelChars.contains($0) || $0 == "."
-              })
+              isValidDnsHost(cleanSuffix)
         else { return nil }
         return "https://\(name).\(cleanSuffix):7443"
+    }
+
+    /**
+     把位址正規化成 origin（`scheme://host[:port]`）當已存裝置的身分：
+     scheme/host 小寫、去尾點、去路徑/query/fragment（含 token）、預設埠省略。
+     沒寫 scheme 時照連線規則補：IPv4 補 http、其他補 https。
+     解析不出主機回 nil，呼叫端保留原字串。
+     */
+    static func normalizeOrigin(_ address: String) -> String? {
+        let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let scheme: String
+        let rest: String
+        if let range = text.range(of: "://") {
+            scheme = String(text[..<range.lowerBound]).lowercased()
+            rest = String(text[range.upperBound...])
+        } else {
+            let hostPart = text
+                .split(whereSeparator: { "/?#".contains($0) }).first.map(String.init) ?? ""
+            let bareHost = hostPart.split(separator: "@").last.map(String.init) ?? hostPart
+            let hostOnly = bareHost.split(separator: ":").first.map(String.init) ?? bareHost
+            let parts = hostOnly.split(separator: ".")
+            let isIpv4 = parts.count == 4 && parts.allSatisfy {
+                !$0.isEmpty && $0.allSatisfy { $0.isNumber }
+            }
+            scheme = isIpv4 ? "http" : "https"
+            rest = text
+        }
+        guard scheme == "http" || scheme == "https" else { return nil }
+        var authority = rest.split(whereSeparator: { "/?#".contains($0) }).first.map(String.init) ?? ""
+        if let at = authority.lastIndex(of: "@") {
+            authority = String(authority[authority.index(after: at)...])
+        }
+        let host: String
+        var port: Int?
+        if authority.hasPrefix("[") {
+            guard let end = authority.firstIndex(of: "]") else { return nil }
+            host = String(authority[...end]).lowercased()
+            let tail = String(authority[authority.index(after: end)...])
+            if tail.hasPrefix(":") {
+                port = Int(tail.dropFirst())
+                guard port != nil else { return nil }
+            } else if !tail.isEmpty {
+                return nil
+            }
+        } else if let colon = authority.lastIndex(of: ":"),
+                  authority[authority.index(after: colon)...].allSatisfy({ $0.isNumber }),
+                  authority.index(after: colon) < authority.endIndex {
+            host = String(authority[..<colon]).lowercased()
+            port = Int(authority[authority.index(after: colon)...])
+            guard port != nil else { return nil }
+        } else {
+            host = authority.lowercased()
+        }
+        let cleanHost = host.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !cleanHost.isEmpty else { return nil }
+        if let port, port <= 0 || port > 65535 { return nil }
+        let portPart: String
+        switch (scheme, port) {
+        case (_, nil), ("https", 443), ("http", 80):
+            portPart = ""
+        case (_, let value?):
+            portPart = ":\(value)"
+        }
+        return "\(scheme)://\(cleanHost)\(portPart)"
+    }
+
+    /**
+     從位址 query 取 token：參數名不分大小寫、必須整段等於 `token`
+     （`xtoken=` 不算），值做 URL 解碼。沒有或空的回 nil。
+     */
+    static func extractToken(_ address: String) -> String? {
+        guard let queryStart = address.firstIndex(of: "?") else { return nil }
+        let query = address[address.index(after: queryStart)...]
+            .split(separator: "#").first.map(String.init) ?? ""
+        for pair in query.split(separator: "&") {
+            let name = pair.split(separator: "=", maxSplits: 1).first.map(String.init) ?? ""
+            if name.caseInsensitiveCompare("token") == .orderedSame {
+                let raw = pair.split(separator: "=", maxSplits: 1).dropFirst()
+                    .first.map(String.init) ?? ""
+                let decoded = raw.replacingOccurrences(of: "+", with: " ")
+                    .removingPercentEncoding ?? raw
+                return decoded.isEmpty ? nil : decoded
+            }
+        }
+        return nil
     }
 
     /// Tailscale API 回的一台裝置（只取發現需要的欄位）
@@ -74,10 +172,7 @@ enum Discovery {
                 .trimmingCharacters(in: .whitespaces)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "."))
                 .lowercased()
-            let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-.")
-            guard !host.isEmpty, host.contains("."),
-                  host.unicodeScalars.allSatisfy({ allowed.contains($0) })
-            else { return nil }
+            guard host.contains("."), Discovery.isValidDnsHost(host) else { return nil }
             return "https://\(host):7443"
         }
 
@@ -113,12 +208,23 @@ enum SavedDevices {
     private static let key = "taildesk.savedDevices"
     private static let suffixKey = "taildesk.tailnetSuffix"
 
+    /// 裝置身分：正規化 origin；解析不了就退回拿掉 token 的原字串
+    static func identity(_ address: String) -> String {
+        Discovery.normalizeOrigin(address) ?? stripToken(address)
+    }
+
     static var all: [SavedDevice] {
         get {
             guard let data = UserDefaults.standard.data(forKey: key),
                   let decoded = try? JSONDecoder().decode([SavedDevice].self, from: data)
             else { return [] }
-            return decoded
+            // 舊資料讀回來就正規化並去重，同一台不會有兩份
+            var seen = Set<String>()
+            return decoded.compactMap { device in
+                let address = identity(device.address)
+                guard !address.isEmpty, seen.insert(address).inserted else { return nil }
+                return SavedDevice(name: device.name, address: address)
+            }
         }
         set {
             let trimmed = Array(newValue.prefix(maxDevices))
@@ -160,7 +266,7 @@ enum SavedDevices {
     /// 放進清單最前面；同位址更新不重複。名稱沒給就留舊的。
     @discardableResult
     static func upsert(name: String, address: String) -> [SavedDevice] {
-        let clean = stripToken(address)
+        let clean = identity(address)
         guard !clean.isEmpty else { return all }
         let existing = all.first { $0.address == clean }
         let merged = SavedDevice(
@@ -174,19 +280,26 @@ enum SavedDevices {
     }
 
     static func remove(address: String) {
-        let clean = stripToken(address)
+        let clean = identity(address)
         all = all.filter { $0.address != clean }
     }
 
-    /// API 匯入併進清單：同位址保留已存的，新的加在後面
+    /**
+     API 匯入併進清單：只併探測確認是 TailRemote 的（confirmedOrigins），
+     沒確認的不存、不灌滿上限。同位址保留已存的，新的加在後面。
+     */
     @discardableResult
-    static func mergeImported(_ imported: [Discovery.ApiDevice]) -> [SavedDevice] {
+    static func mergeImported(
+        _ imported: [Discovery.ApiDevice],
+        confirmedOrigins: Set<String>
+    ) -> [SavedDevice] {
         var result = all
         for device in Discovery.desktopCandidates(imported) {
-            guard let origin = device.probeOrigin else { continue }
+            guard let origin = device.probeOrigin,
+                  confirmedOrigins.contains(origin) else { continue }
             if result.contains(where: { $0.address == origin }) { continue }
-            result.append(SavedDevice(name: device.displayName, address: origin))
             if result.count >= maxDevices { break }
+            result.append(SavedDevice(name: device.displayName, address: origin))
         }
         all = result
         return all
@@ -199,27 +312,35 @@ enum SecureStore {
     private static let service = "com.example.taildesk.secrets"
 
     static func hostTokenKey(address: String) -> String {
-        "host_token:" + SavedDevices.stripToken(address)
+        "host_token:" + SavedDevices.identity(address)
     }
 
     static let tailscaleClientId = "tailscale_oauth_client_id"
     static let tailscaleClientSecret = "tailscale_oauth_client_secret"
 
-    static func put(_ secret: String, for key: String) {
+    /// 存成功回 true。先試 SecItemUpdate 原子更新，舊值不會因失敗被刪掉；
+    /// 不存在才 Add，並檢查 status。
+    @discardableResult
+    static func put(_ secret: String, for key: String) -> Bool {
         if secret.isEmpty {
             remove(key)
-            return
+            return true
         }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key,
         ]
-        SecItemDelete(query as CFDictionary)
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(secret.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecSuccess { return true }
+        guard updateStatus == errSecItemNotFound else { return false }
         var add = query
-        add[kSecValueData as String] = Data(secret.utf8)
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+        for (name, value) in attributes { add[name] = value }
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
     static func get(_ key: String) -> String? {

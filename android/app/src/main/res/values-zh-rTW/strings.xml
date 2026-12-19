@@ -130,7 +130,7 @@
     <string name="device_switch">切換</string>
     <string name="device_probing">探測中…</string>
     <string name="device_offline">離線</string>
-    <string name="device_needs_pairing">在線 · 需要配對權杖</string>
+    <string name="device_needs_pairing">在線？· 無法確認，可能需要配對權杖</string>
     <string name="device_online_latency">在線 · %1$d ms</string>
     <string name="device_viewing_latency">已連線 · %1$d ms</string>
     <string name="device_forget_message">忘記這台裝置？存好的權杖也會一起刪掉。</string>
@@ -149,4 +149,9 @@
     <string name="tailscale_importing">正在從 Tailscale 匯入裝置…</string>
     <string name="tailscale_import_done">匯入了 %1$d 台新裝置</string>
     <string name="tailscale_import_failed">Tailscale 匯入失敗。請確認 credential 有 devices:core:read。</string>
+    <string name="tailscale_replace_credential">更換憑證</string>
+    <string name="tailscale_clear_credential">清除憑證</string>
+    <string name="tailscale_credential_cleared">已清除 Tailscale 憑證</string>
+    <string name="tailscale_import_scope_failed">Tailscale 匯入失敗：缺少 devices:core:read。憑證已保留，請修正 scope 後重試。</string>
+    <string name="tailscale_credential_save_failed">無法安全儲存憑證</string>
 </resources>

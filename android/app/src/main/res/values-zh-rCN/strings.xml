@@ -130,7 +130,7 @@
     <string name="device_switch">切换</string>
     <string name="device_probing">探测中…</string>
     <string name="device_offline">离线</string>
-    <string name="device_needs_pairing">在线 · 需要配对令牌</string>
+    <string name="device_needs_pairing">在线？· 无法确认，可能需要配对令牌</string>
     <string name="device_online_latency">在线 · %1$d ms</string>
     <string name="device_viewing_latency">已连接 · %1$d ms</string>
     <string name="device_forget_message">忘记这台设备？保存的令牌也会一并删除。</string>
@@ -149,4 +149,9 @@
     <string name="tailscale_importing">正在从 Tailscale 导入设备…</string>
     <string name="tailscale_import_done">导入了 %1$d 台新设备</string>
     <string name="tailscale_import_failed">Tailscale 导入失败。请确认 credential 有 devices:core:read。</string>
+    <string name="tailscale_replace_credential">更换凭据</string>
+    <string name="tailscale_clear_credential">清除凭据</string>
+    <string name="tailscale_credential_cleared">已清除 Tailscale 凭据</string>
+    <string name="tailscale_import_scope_failed">Tailscale 导入失败：缺少 devices:core:read。凭据已保留，请修正 scope 后重试。</string>
+    <string name="tailscale_credential_save_failed">无法安全保存凭据</string>
 </resources>

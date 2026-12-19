@@ -130,7 +130,7 @@
     <string name="device_switch">전환</string>
     <string name="device_probing">확인 중…</string>
     <string name="device_offline">오프라인</string>
-    <string name="device_needs_pairing">온라인 · 페어링 토큰 필요</string>
+    <string name="device_needs_pairing">온라인? · 확인 불가, 페어링 토큰이 필요할 수 있음</string>
     <string name="device_online_latency">온라인 · %1$d ms</string>
     <string name="device_viewing_latency">연결됨 · %1$d ms</string>
     <string name="device_forget_message">이 기기를 잊을까요? 저장된 토큰도 삭제됩니다.</string>
@@ -149,4 +149,9 @@
     <string name="tailscale_importing">Tailscale에서 기기를 가져오는 중…</string>
     <string name="tailscale_import_done">새 기기 %1$d대를 가져왔습니다</string>
     <string name="tailscale_import_failed">Tailscale 가져오기에 실패했습니다. credential에 devices:core:read가 있는지 확인하세요.</string>
+    <string name="tailscale_replace_credential">자격 증명 교체</string>
+    <string name="tailscale_clear_credential">자격 증명 지우기</string>
+    <string name="tailscale_credential_cleared">Tailscale 자격 증명을 지웠습니다</string>
+    <string name="tailscale_import_scope_failed">Tailscale 가져오기 실패: devices:core:read가 없습니다. 자격 증명은 유지했습니다. 범위를 고치고 다시 시도하세요.</string>
+    <string name="tailscale_credential_save_failed">자격 증명을 안전하게 저장하지 못했습니다</string>
 </resources>

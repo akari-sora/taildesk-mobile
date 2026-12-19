@@ -51,7 +51,7 @@ final class TailRemoteApiClient {
         self.originHeader = origin
         self.baseUrl = origin
         self.isTailscaleServe = (scheme == "https")
-        self.extractedToken = comps.queryItems?.first(where: { $0.name.caseInsensitiveCompare("token") == .orderedSame })?.value
+        self.extractedToken = Discovery.extractToken(rawUrl)
 
         // Cookie 只放在這個 session 的記憶體裡，不落地。它的值等同權杖（規格 4.2）
         let cfg = URLSessionConfiguration.ephemeral

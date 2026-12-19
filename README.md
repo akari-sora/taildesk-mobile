@@ -219,8 +219,11 @@ each peer; a phone sandbox cannot read that list, so this app gets
   probed and added. Probing sends no token.
 - **Tailscale API read-only import (optional)**: create an OAuth client
   in the admin console with only the `devices:core:read` scope and paste
-  its ID/secret into the app; the desktop devices in the whole tailnet
-  then appear on open, including new ones. The secret stays in secure
+  its ID/secret into the app; on open the app re-imports automatically
+  and the desktop devices in the whole tailnet that answer a probe as
+  TailRemote hosts appear, including new ones. The credential is only
+  saved after it verifies, and can be replaced or cleared in the app.
+  The secret stays in secure
   storage on the device and can be revoked in the console at any time;
   creating the credential needs tailnet admin access. Tailscale offers
   no sign-in authorization flow for third-party apps, so this step

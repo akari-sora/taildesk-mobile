@@ -90,7 +90,7 @@
 "device_switch" = "切り替え";
 "device_probing" = "確認中…";
 "device_offline" = "オフライン";
-"device_needs_pairing" = "オンライン · ペアリング用トークンが必要";
+"device_needs_pairing" = "オンライン？ · 未確認、ペアリング用トークンが必要な場合があります";
 "device_online_latency" = "オンライン · %@ ms";
 "device_viewing_latency" = "接続中 · %@ ms";
 "device_forget_message" = "このデバイスを忘れますか？保存したトークンも削除されます。";
@@ -98,6 +98,7 @@
 "device_name_hint" = "デバイス名（例：mac8）";
 "device_suffix_hint" = "Tailnet サフィックス（例：tail1234.ts.net）";
 "device_add_message" = "tailnet 上でこのデバイスを探します。探査時にトークンは送りません。";
+"device_tailscale_off_warning" = "Tailscale が接続されていないようです。デバイス名が公開 DNS に漏れる可能性があります。先に Tailscale を接続してください。";
 "device_add_invalid" = "デバイス名と .ts.net サフィックスを入力してください";
 "device_not_found" = "デバイスが見つからないか、TailRemote が動いていません";
 "tailscale_import" = "Tailscale からインポート";
@@ -108,3 +109,8 @@
 "tailscale_importing" = "Tailscale からデバイスをインポート中…";
 "tailscale_import_done" = "%@ 台の新しいデバイスをインポートしました";
 "tailscale_import_failed" = "Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。";
+"tailscale_replace_credential" = "認証情報を置き換える";
+"tailscale_clear_credential" = "認証情報を消去";
+"tailscale_credential_cleared" = "Tailscale 認証情報を消去しました";
+"tailscale_import_scope_failed" = "Tailscale インポート失敗：devices:core:read がありません。認証情報は保持しました。スコープを直して再試行してください。";
+"tailscale_credential_save_failed" = "認証情報を安全に保存できませんでした";

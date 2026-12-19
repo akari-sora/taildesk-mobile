@@ -90,7 +90,7 @@
 "device_switch" = "Basculer";
 "device_probing" = "Vérification…";
 "device_offline" = "Hors ligne";
-"device_needs_pairing" = "En ligne · jeton d'appairage requis";
+"device_needs_pairing" = "En ligne ? · non confirmé, jeton d'appairage peut-être requis";
 "device_online_latency" = "En ligne · %@ ms";
 "device_viewing_latency" = "Connecté · %@ ms";
 "device_forget_message" = "Oublier cet appareil ? Son jeton enregistré sera aussi supprimé.";
@@ -98,6 +98,7 @@
 "device_name_hint" = "Nom de l'appareil (ex. mac8)";
 "device_suffix_hint" = "Suffixe du tailnet (ex. tail1234.ts.net)";
 "device_add_message" = "Rechercher cet appareil sur votre tailnet. Aucun jeton n'est envoyé pendant la recherche.";
+"device_tailscale_off_warning" = "Tailscale ne semble pas connecté. Le nom de l'appareil pourrait fuiter vers le DNS public. Connectez d'abord Tailscale.";
 "device_add_invalid" = "Saisissez un nom d'appareil et un suffixe .ts.net";
 "device_not_found" = "Appareil introuvable ou TailRemote ne tourne pas";
 "tailscale_import" = "Importer depuis Tailscale";
@@ -108,3 +109,8 @@
 "tailscale_importing" = "Importation des appareils depuis Tailscale…";
 "tailscale_import_done" = "%@ nouvel(s) appareil(s) importé(s)";
 "tailscale_import_failed" = "Échec de l'import Tailscale. Vérifiez que le credential a devices:core:read.";
+"tailscale_replace_credential" = "Remplacer l'identifiant";
+"tailscale_clear_credential" = "Effacer l'identifiant";
+"tailscale_credential_cleared" = "Identifiant Tailscale effacé";
+"tailscale_import_scope_failed" = "Échec de l'import Tailscale : devices:core:read manquant. Identifiant conservé ; corrigez la portée et réessayez.";
+"tailscale_credential_save_failed" = "Impossible d'enregistrer l'identifiant en sécurité";

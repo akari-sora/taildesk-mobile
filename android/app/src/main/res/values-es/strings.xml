@@ -130,7 +130,7 @@
     <string name="device_switch">Cambiar</string>
     <string name="device_probing">Comprobando…</string>
     <string name="device_offline">Sin conexión</string>
-    <string name="device_needs_pairing">En línea · necesita token de emparejamiento</string>
+    <string name="device_needs_pairing">¿En línea? · sin confirmar, puede necesitar token de emparejamiento</string>
     <string name="device_online_latency">En línea · %1$d ms</string>
     <string name="device_viewing_latency">Conectado · %1$d ms</string>
     <string name="device_forget_message">¿Olvidar este dispositivo? Su token guardado también se eliminará.</string>
@@ -149,4 +149,9 @@
     <string name="tailscale_importing">Importando dispositivos desde Tailscale…</string>
     <string name="tailscale_import_done">Se importaron %1$d dispositivo(s) nuevo(s)</string>
     <string name="tailscale_import_failed">La importación de Tailscale falló. Comprueba que la credencial tenga devices:core:read.</string>
+    <string name="tailscale_replace_credential">Reemplazar credencial</string>
+    <string name="tailscale_clear_credential">Borrar credencial</string>
+    <string name="tailscale_credential_cleared">Credencial de Tailscale borrada</string>
+    <string name="tailscale_import_scope_failed">Importación de Tailscale fallida: falta devices:core:read. La credencial se conservó; corrige el alcance e inténtalo de nuevo.</string>
+    <string name="tailscale_credential_save_failed">No se pudo guardar la credencial de forma segura</string>
 </resources>
