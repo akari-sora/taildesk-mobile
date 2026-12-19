@@ -796,7 +796,7 @@ struct StickyModifiers: Equatable {
 /// Apple Pencil 的純邏輯（跟 Android StylusLogic 對齊）。
 /// 筆走絕對定位：筆尖指哪裡游標就到哪裡，落筆按住左鍵、抬筆放開，
 /// 不走手指的觸控板增益與輕點判讀。主機協定沒有 pressure／tilt／barrel
-/// 欄位（見 docs/stylus-and-display.md），壓感只在本機正規化保留，不送出。
+/// 欄位（見 docs/stylus-and-display.md），壓感根本不讀——讀了沒地方送就是死碼。
 enum StylusDecisions {
     /// View 座標換成畫面比例（0 到 1），超出畫面矩形夾到邊緣；矩形無效回 nil
     static func norm(point: CGPoint, in pictureRect: CGRect) -> CGPoint? {
@@ -808,9 +808,19 @@ enum StylusDecisions {
         )
     }
 
-    /// UITouch.force 以 maximumPossibleForce 正規化到 0 到 1；無效值回 0
-    static func normalizedForce(_ force: CGFloat, maximum: CGFloat) -> CGFloat {
-        guard force.isFinite, maximum.isFinite, maximum > 0 else { return 0 }
-        return min(1.0, max(0.0, force / maximum))
+    /// 點是不是落在畫面矩形內（黑邊不算）。落筆／懸停在黑邊一律忽略，不夾到邊緣誤點
+    static func isInside(point: CGPoint, in pictureRect: CGRect) -> Bool {
+        pictureRect.width > 0 && pictureRect.height > 0
+            && point.x.isFinite && point.y.isFinite
+            && point.x >= pictureRect.minX && point.x <= pictureRect.maxX
+            && point.y >= pictureRect.minY && point.y <= pictureRect.maxY
+    }
+
+    /// 懸停要不要移游標：筆已落下不移；手指手勢進行中也不移（手指拖曳時筆不搶游標）；
+    /// recognizer 只在 began／changed 移，ended／cancelled 不補移一次
+    static func hoverShouldMove(
+        pencilDown: Bool, fingerGestureActive: Bool, recognizerActive: Bool
+    ) -> Bool {
+        !pencilDown && !fingerGestureActive && recognizerActive
     }
 }

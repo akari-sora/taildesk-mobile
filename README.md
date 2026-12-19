@@ -237,8 +237,13 @@ A pen does not use the finger trackpad gestures. The cursor sits under the
 pen tip (absolute positioning), pen-down holds the mouse button, pen-up
 releases it, and pen hover moves the cursor without a button. On Android
 the stylus side button and the eraser end act as the right button
-(secondary side button: middle). Finger and palm touches are ignored
-while the pen is down.
+(secondary side button: middle; read at pen-down only, and whether every
+device reports it in the down event is not verified on hardware). Apple
+Pencil is always the left button — squeeze/barrel roll are not wired, so
+there is no Pencil right-click. Finger and palm touches are ignored
+while the pen is down and until they all lift. Pen-down in the letterbox
+area is ignored rather than clamped to the edge, and absolute pen
+positioning does not edge-follow the zoomed view.
 
 Pressure, tilt and barrel roll are **not** sent: the current TailRemote
 host protocol has no field for them and drops oversized input frames, so

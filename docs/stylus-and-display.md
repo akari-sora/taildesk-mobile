@@ -32,16 +32,23 @@ mousemove"). Both platforms now use it for pen hover.
 - **Android (S Pen / stylus)**: tool-type detection, absolute positioning
   (pen tip = cursor, no trackpad gain), pen-down holds a button,
   pen-up releases, historical samples forwarded point by point,
-  `ACTION_HOVER_MOVE` moves the cursor without a button, stylus primary
+  `ACTION_HOVER_ENTER`/`ACTION_HOVER_MOVE` move the cursor without a button, stylus primary
   side button and eraser end map to right button, secondary to middle,
   finger/palm events ignored while the pen is down.
 - **iOS (Apple Pencil)**: `UITouch.type == .pencil` absolute positioning,
-  coalesced samples forwarded, `UIHoverGestureRecognizer` restricted to
+  coalesced samples forwarded point by point, `UIHoverGestureRecognizer` restricted to
   pencil for hover, finger events ignored while the pencil is down.
-- Pressure/force is normalized locally (`StylusLogic.normalizePressure`,
-  `StylusDecisions.normalizedForce`) and **not sent**, ready for the day
-  upstream opens a field. Tilt/azimuth/barrel roll are not read at all;
-  adding reads without a wire format would be dead code.
+- Pressure/force, tilt, azimuth and barrel roll are **not read at all**:
+  there is no wire format to send them in, so reading (or normalizing)
+  them would be dead code. They get wired the day upstream opens a field.
+- State-machine hardening (review fixes): pen takeover invalidates any
+  finger gesture (releasing a finger drag, cancelling long-press) and
+  finger/palm touches are swallowed until they all lift; every
+  clear-state path (session switch, background, reset) releases the pen
+  button first; hover never steals the cursor during a finger gesture;
+  pen-down in the letterbox is ignored instead of clamped to the edge;
+  absolute positioning does not edge-follow the zoomed view (following
+  would move the content under the pen tip and make strokes jitter).
 
 ## 120 Hz / HDR / external display feasibility (not implemented)
 

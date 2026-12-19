@@ -740,10 +740,27 @@ final class SessionDecisionsTests: XCTestCase {
         )
     }
 
-    func testStylusForceNormalization() {
-        XCTAssertEqual(StylusDecisions.normalizedForce(2, maximum: 4), 0.5)
-        XCTAssertEqual(StylusDecisions.normalizedForce(9, maximum: 4), 1)
-        XCTAssertEqual(StylusDecisions.normalizedForce(-1, maximum: 4), 0)
-        XCTAssertEqual(StylusDecisions.normalizedForce(1, maximum: 0), 0)
+    func testStylusInsidePictureExcludesLetterbox() {
+        let rect = CGRect(x: 100, y: 50, width: 800, height: 400)
+        XCTAssertTrue(StylusDecisions.isInside(point: CGPoint(x: 100, y: 50), in: rect))
+        XCTAssertTrue(StylusDecisions.isInside(point: CGPoint(x: 900, y: 450), in: rect))
+        XCTAssertFalse(StylusDecisions.isInside(point: CGPoint(x: 99, y: 250), in: rect))
+        XCTAssertFalse(StylusDecisions.isInside(point: CGPoint(x: 500, y: 451), in: rect))
+        XCTAssertFalse(StylusDecisions.isInside(point: CGPoint(x: 500, y: 250), in: .zero))
+        XCTAssertFalse(
+            StylusDecisions.isInside(point: CGPoint(x: CGFloat.nan, y: 250), in: rect)
+        )
+    }
+
+    func testStylusHoverDoesNotStealCursor() {
+        XCTAssertTrue(StylusDecisions.hoverShouldMove(
+            pencilDown: false, fingerGestureActive: false, recognizerActive: true))
+        XCTAssertFalse(StylusDecisions.hoverShouldMove(
+            pencilDown: true, fingerGestureActive: false, recognizerActive: true))
+        XCTAssertFalse(StylusDecisions.hoverShouldMove(
+            pencilDown: false, fingerGestureActive: true, recognizerActive: true))
+        // recognizer ended／cancelled 不補移
+        XCTAssertFalse(StylusDecisions.hoverShouldMove(
+            pencilDown: false, fingerGestureActive: false, recognizerActive: false))
     }
 }

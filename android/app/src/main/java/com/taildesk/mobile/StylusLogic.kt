@@ -8,8 +8,8 @@ package com.taildesk.mobile
  * 加速增益把筆跡拉歪。手指手勢維持原樣，兩條路互不干擾。
  *
  * 主機協定沒有 pressure／tilt 欄位（binary frame 長度固定、未知 opcode 直接丟棄，
- * 見 docs/stylus-and-display.md），所以壓感目前只在本機正規化保留，不送出；
- * 等上游 host 開欄位再接。筆的側鍵與橡皮擦端走既有的滑鼠按鍵，host 吃得到。
+ * 見 docs/stylus-and-display.md），所以壓感根本不讀——讀了沒地方送就是死碼。
+ * 筆的側鍵與橡皮擦端走既有的滑鼠按鍵，host 吃得到。
  */
 object StylusLogic {
     // MotionEvent.getToolType 的值。這裡用字面值是為了不 import android.*，
@@ -50,10 +50,36 @@ object StylusLogic {
         )
     }
 
+    /** 點是不是落在畫面矩形內（黑邊不算）。落筆／懸停在黑邊一律忽略，不夾到邊緣誤點 */
+    fun isInsidePicture(
+        x: Float, y: Float,
+        pictureLeft: Float, pictureTop: Float,
+        pictureWidth: Float, pictureHeight: Float
+    ): Boolean =
+        pictureWidth > 0f && pictureHeight > 0f && x.isFinite() && y.isFinite() &&
+            x >= pictureLeft && x <= pictureLeft + pictureWidth &&
+            y >= pictureTop && y <= pictureTop + pictureHeight
+
     /**
-     * 壓感正規化到 0 到 1。Android 的 pressure 以「一般按壓」為 1.0，
-     * 用力可以超過 1；主機還沒有欄位收，先夾好保留給之後的協定擴充與本機回饋。
+     * 懸停要不要移游標：筆已落下（拖曳中）不移；手指手勢進行中也不移，
+     * 不然手指按住左鍵拖曳時筆一靠近，游標被筆搶走、拖的東西跟著飛。
      */
-    fun normalizePressure(pressure: Float): Float =
-        if (pressure.isFinite()) pressure.coerceIn(0f, 1f) else 0f
+    fun hoverShouldMove(stylusDown: Boolean, fingerGestureActive: Boolean): Boolean =
+        !stylusDown && !fingerGestureActive
+
+    // MotionEvent actionMasked 的值，同樣用字面值避免 import android.*
+    const val ACTION_UP = 1
+    const val ACTION_CANCEL = 3
+    const val ACTION_POINTER_UP = 6
+
+    /**
+     * 這個抬起事件要不要放開筆按住的鍵：整串觸控結束（UP／CANCEL）無條件放開並清狀態，
+     * 就算 pointerId 對不上（狀態已污染時也不能永遠卡著）；POINTER_UP 只認筆自己那指。
+     */
+    fun shouldReleaseOnUp(actionMasked: Int, upPointerId: Int, stylusPointerId: Int): Boolean =
+        when (actionMasked) {
+            ACTION_UP, ACTION_CANCEL -> true
+            ACTION_POINTER_UP -> upPointerId == stylusPointerId
+            else -> false
+        }
 }

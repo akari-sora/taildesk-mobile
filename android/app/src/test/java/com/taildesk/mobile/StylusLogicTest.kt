@@ -64,10 +64,32 @@ class StylusLogicTest {
     }
 
     @Test
-    fun pressureNormalization() {
-        assertEquals(0f, StylusLogic.normalizePressure(-0.5f), 0f)
-        assertEquals(0.5f, StylusLogic.normalizePressure(0.5f), 0f)
-        assertEquals(1f, StylusLogic.normalizePressure(1.8f), 0f)
-        assertEquals(0f, StylusLogic.normalizePressure(Float.NaN), 0f)
+    fun insidePictureExcludesLetterbox() {
+        // 畫面矩形 left=100 top=50 w=800 h=400
+        assertTrue(StylusLogic.isInsidePicture(100f, 50f, 100f, 50f, 800f, 400f))
+        assertTrue(StylusLogic.isInsidePicture(900f, 450f, 100f, 50f, 800f, 400f))
+        assertFalse(StylusLogic.isInsidePicture(99f, 250f, 100f, 50f, 800f, 400f))
+        assertFalse(StylusLogic.isInsidePicture(500f, 451f, 100f, 50f, 800f, 400f))
+        assertFalse(StylusLogic.isInsidePicture(500f, 250f, 0f, 0f, 0f, 400f))
+        assertFalse(StylusLogic.isInsidePicture(Float.NaN, 250f, 100f, 50f, 800f, 400f))
+    }
+
+    @Test
+    fun hoverDoesNotStealCursorDuringFingerGestureOrPenDown() {
+        assertTrue(StylusLogic.hoverShouldMove(stylusDown = false, fingerGestureActive = false))
+        assertFalse(StylusLogic.hoverShouldMove(stylusDown = true, fingerGestureActive = false))
+        assertFalse(StylusLogic.hoverShouldMove(stylusDown = false, fingerGestureActive = true))
+        assertFalse(StylusLogic.hoverShouldMove(stylusDown = true, fingerGestureActive = true))
+    }
+
+    @Test
+    fun releaseOnUpAlwaysClearsAtStreamEnd() {
+        // 整串結束無條件放開，就算 pointerId 對不上也不能卡鍵
+        assertTrue(StylusLogic.shouldReleaseOnUp(StylusLogic.ACTION_UP, 99, 7))
+        assertTrue(StylusLogic.shouldReleaseOnUp(StylusLogic.ACTION_CANCEL, 99, 7))
+        // POINTER_UP 只認筆自己那指，手指抬起不放筆的鍵
+        assertTrue(StylusLogic.shouldReleaseOnUp(StylusLogic.ACTION_POINTER_UP, 7, 7))
+        assertFalse(StylusLogic.shouldReleaseOnUp(StylusLogic.ACTION_POINTER_UP, 3, 7))
+        assertFalse(StylusLogic.shouldReleaseOnUp(2, 7, 7))
     }
 }

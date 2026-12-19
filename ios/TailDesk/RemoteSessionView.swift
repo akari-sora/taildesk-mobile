@@ -115,6 +115,14 @@ final class RemoteTouchCanvasView: UIView {
 
     /// Apple Pencil 這一筆的 touch；非 nil 代表筆已落下，手指事件全部忽略（防手掌誤觸）
     private var pencilTouch: UITouch?
+    /// Pencil 按住的左鍵還沒放。所有清狀態路徑都要先看這個旗標送 up，不能只清 pencilTouch
+    private var pencilButtonDown = false
+    /// 落在黑邊而被忽略的那支筆：吞到抬起為止，不進手指手勢
+    private var ignoredPencilTouch: UITouch?
+    /// 手指還按在螢幕上（懸停判要不要搶游標用）
+    private var fingerTouchActive = false
+    /// 筆接手時還有手指按著：手指事件吞到全部抬起，不接續被作廢的舊手勢
+    private var swallowFingersUntilAllLifted = false
 
     // 設定的快取：手指移動時不去讀 UserDefaults
     private var pointerSpeed: CGFloat = 1.0
@@ -207,22 +215,42 @@ final class RemoteTouchCanvasView: UIView {
     }
 
     @objc private func handleHover(_ recognizer: UIHoverGestureRecognizer) {
-        guard pencilTouch == nil, activeSink != nil else { return }
-        moveCursorTo(point: recognizer.location(in: self))
+        let recognizerActive = recognizer.state == .began || recognizer.state == .changed
+        guard activeSink != nil,
+              StylusDecisions.hoverShouldMove(
+                  pencilDown: pencilTouch != nil,
+                  fingerGestureActive: fingerTouchActive || isDragging,
+                  recognizerActive: recognizerActive
+              ) else { return }
+        moveCursorTo(point: recognizer.location(in: self), clampOutside: false)
     }
 
-    /// 絕對定位：View 座標直接換成畫面比例，游標跳到筆尖底下並送出
-    private func moveCursorTo(point: CGPoint) {
-        guard let sink = activeSink,
-              let norm = StylusDecisions.norm(point: point, in: pictureRect) else { return }
-        cursorNorm = norm
-        let followed = zoomPan.following(cursor: cursorNorm, baseRect: basePictureRect)
-        if followed != zoomPan {
-            zoomPan = followed
-            applyZoomLayout()
+    /// 絕對定位：View 座標直接換成畫面比例，游標跳到筆尖底下並送出。回傳有沒有真的移。
+    /// 不做邊緣跟隨：跟隨平移後筆尖底下內容換了，下一個取樣重算會跳、筆跡在 zoom 邊緣抖。
+    /// clampOutside 為 false 時黑邊上的點忽略（落筆／懸停不誤點邊緣）；拖曳中為 true 夾邊緣。
+    /// updateLayer 為 false 給 coalesced 中間取樣用：只送移動，不更新圖層。
+    @discardableResult
+    private func moveCursorTo(
+        point: CGPoint, clampOutside: Bool = true, updateLayer: Bool = true
+    ) -> Bool {
+        guard let sink = activeSink else { return false }
+        if !clampOutside && !StylusDecisions.isInside(point: point, in: pictureRect) {
+            return false
         }
+        guard let norm = StylusDecisions.norm(point: point, in: pictureRect) else { return false }
+        cursorNorm = norm
         sink.pointerMove(xNorm: Float(cursorNorm.x), yNorm: Float(cursorNorm.y))
-        updateCursorLayer()
+        if updateLayer { updateCursorLayer() }
+        return true
+    }
+
+    /// 放開 Pencil 按住的左鍵並清旗標。沒按住就什麼都不做
+    private func releasePencilButton() {
+        guard pencilButtonDown else { return }
+        pencilButtonDown = false
+        activeSink?.mouseButton(down: false, button: 0,
+                                xNorm: Float(cursorNorm.x), yNorm: Float(cursorNorm.y))
+        setDragRing(visible: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -332,6 +360,7 @@ final class RemoteTouchCanvasView: UIView {
     /// 放開拖曳中的左鍵，清掉計時器和雙指／三指／雙擊狀態，這次手勢不再算點擊。
     /// 縮放和游標位置留著，重連時畫面不會跳一下（跟 Android 換工作階段一樣）。
     func cancelActiveGesture() {
+        releasePencilButton()
         if isDragging {
             isDragging = false
             activeSink?.mouseButton(down: false, button: 0, xNorm: Float(cursorNorm.x), yNorm: Float(cursorNorm.y))
@@ -343,8 +372,12 @@ final class RemoteTouchCanvasView: UIView {
         hideScrollBadge()
     }
 
-    /// 清掉一次手勢的全部暫存狀態（不碰游標位置和縮放）
+    /// 清掉一次手勢的全部暫存狀態（不碰游標位置和縮放）。
+    /// Pencil 的鍵在這裡先放掉，任何清狀態路徑都不會把按住的左鍵留在 host 上。
     private func clearGestureState() {
+        releasePencilButton()
+        // 手指拖曳的左鍵也先放：筆接手走這裡作廢手指手勢，不能只清旗標把鍵留在 host
+        releaseDragIfNeeded()
         gestureGeneration &+= 1
         longPressWork?.cancel()
         longPressWork = nil
@@ -357,6 +390,9 @@ final class RemoteTouchCanvasView: UIView {
         twoFingerMode = .undecided
         threeFingerTapPossible = false
         pencilTouch = nil
+        ignoredPencilTouch = nil
+        fingerTouchActive = false
+        swallowFingersUntilAllLifted = false
     }
 
     /// 在游標的位置放一次點擊的波紋（效能量測的腳本用）
@@ -604,20 +640,35 @@ final class RemoteTouchCanvasView: UIView {
     // MARK: 觸控
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // Pencil 落筆：絕對定位＋按住左鍵，不進手指手勢判讀
+        // Pencil 落筆：絕對定位＋按住左鍵，不進手指手勢判讀。Pencil 永遠左鍵，
+        // squeeze／barrel roll 沒接（host 也沒欄位），沒有右鍵
         if let pencil = touches.first(where: { $0.type == .pencil }) {
             guard let sink = activeSink else { return }
-            longPressWork?.cancel()
-            longPressWork = nil
-            releaseDragIfNeeded()
+            // 筆接手完整作廢手指手勢：放拖曳鍵、取消長按、清雙指／三指／雙擊狀態；
+            // 還有手指按著的話吞到全部抬起，筆抬起後手指不接續舊手勢
+            let fingersWereDown = fingerTouchActive
+                || touchesDown(event, fallback: touches).contains { $0.type != .pencil }
+            clearGestureState()
+            swallowFingersUntilAllLifted = fingersWereDown
+            if !moveCursorTo(point: pencil.location(in: self), clampOutside: false) {
+                // 黑邊或畫面還沒量好：不送 down、不進筆狀態，這支筆吞到抬起
+                ignoredPencilTouch = pencil
+                return
+            }
             pencilTouch = pencil
-            moveCursorTo(point: pencil.location(in: self))
+            pencilButtonDown = true
             sink.mouseButton(down: true, button: 0,
                              xNorm: Float(cursorNorm.x), yNorm: Float(cursorNorm.y))
             setDragRing(visible: true)
             return
         }
-        if pencilTouch != nil { return }
+        if pencilTouch != nil || ignoredPencilTouch != nil {
+            // 筆落下期間壓上來的手指（手掌）：筆抬起後也吞到全部抬起，不接續任何手勢
+            swallowFingersUntilAllLifted = true
+            return
+        }
+        if swallowFingersUntilAllLifted { return }
+        fingerTouchActive = true
         guard activeSink != nil else {
             // 沒有工作階段時開始的手勢，放開時不能算成點擊
             clearGestureState()
@@ -725,13 +776,19 @@ final class RemoteTouchCanvasView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         if let pencil = pencilTouch {
-            // coalesced + predicted 取樣逐點送，筆跡不走折線；force/altitude 主機還沒欄位收
+            // coalesced 取樣逐點送，筆跡不走折線（predicted 沒呼叫，不預測）；
+            // coalesced 回的是歷史快照物件，不能用 touches.contains 過濾，會把中間點全殺掉。
+            // force/altitude 主機還沒欄位收，不讀
             let samples = event?.coalescedTouches(for: pencil) ?? [pencil]
-            for sample in samples where touches.contains(sample) || sample === pencil {
-                moveCursorTo(point: sample.location(in: self))
+            for (offset, sample) in samples.enumerated() {
+                moveCursorTo(
+                    point: sample.location(in: self),
+                    updateLayer: offset == samples.count - 1
+                )
             }
             return
         }
+        if ignoredPencilTouch != nil || swallowFingersUntilAllLifted { return }
         guard let sink = activeSink, let primary = touches.first else { return }
         let down = touchesDown(event, fallback: touches)
         if down.count == 1 {
@@ -819,25 +876,41 @@ final class RemoteTouchCanvasView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if liftPencilIfNeeded(touches) { return }
-        if pencilTouch != nil { return }
-        liftTouches(touches, with: event, cancelled: false)
+        endTouches(touches, with: event, cancelled: false)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if liftPencilIfNeeded(touches) { return }
-        if pencilTouch != nil { return }
-        liftTouches(touches, with: event, cancelled: true)
+        endTouches(touches, with: event, cancelled: true)
+    }
+
+    private func endTouches(_ touches: Set<UITouch>, with event: UIEvent?, cancelled: Bool) {
+        if let ignored = ignoredPencilTouch, touches.contains(ignored) {
+            ignoredPencilTouch = nil
+        }
+        let liftedPencil = liftPencilIfNeeded(touches)
+        if pencilTouch != nil || ignoredPencilTouch != nil { return }
+        if swallowFingersUntilAllLifted {
+            // 被作廢的手指還按著就繼續吞；全部抬起才解除，之後的新觸控照常
+            let remaining = touchesDown(event, fallback: []).filter { !touches.contains($0) }
+            if remaining.isEmpty {
+                swallowFingersUntilAllLifted = false
+                fingerTouchActive = false
+            }
+            return
+        }
+        if liftedPencil { return }
+        liftTouches(touches, with: event, cancelled: cancelled)
+        if touchesDown(event, fallback: []).filter({ !touches.contains($0) }).isEmpty {
+            fingerTouchActive = false
+        }
     }
 
     /// Pencil 抬筆／取消：最後位置送到，放開左鍵。回傳 true 代表這批事件是筆的
     private func liftPencilIfNeeded(_ touches: Set<UITouch>) -> Bool {
         guard let pencil = pencilTouch, touches.contains(pencil) else { return false }
         moveCursorTo(point: pencil.location(in: self))
-        activeSink?.mouseButton(down: false, button: 0,
-                                xNorm: Float(cursorNorm.x), yNorm: Float(cursorNorm.y))
+        releasePencilButton()
         pencilTouch = nil
-        setDragRing(visible: false)
         return true
     }
 
