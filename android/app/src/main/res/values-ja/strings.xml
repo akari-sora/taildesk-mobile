@@ -130,6 +130,10 @@
     <string name="device_switch">切り替え</string>
     <string name="device_probing">確認中…</string>
     <string name="device_offline">オフライン</string>
+    <string name="device_wake">起動</string>
+    <string name="device_wake_sent">%1$s 経由で起動パケットを送信しました</string>
+    <string name="device_wake_no_relay">起動パケットを送れるオンラインのデバイスがありません。まず保存済みデバイスのどれかをオンラインにしてください。</string>
+    <string name="device_wake_failed">起動パケットを送信できませんでした</string>
     <string name="device_needs_pairing">オンライン · ペアリング用トークンが必要</string>
     <string name="device_online_latency">オンライン · %1$d ms</string>
     <string name="device_viewing_latency">接続中 · %1$d ms</string>

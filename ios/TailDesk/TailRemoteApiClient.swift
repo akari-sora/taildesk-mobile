@@ -26,6 +26,10 @@ struct HostStatus {
     var hostName: String = ""
     /// 主機自己的 Serve 網址，裝置發現用它學 tailnet suffix
     var statusUrl: String = ""
+    /// 主機自己的 LAN 介面（Tailnet 路徑才有），WoL 記 MAC 用
+    var lan: [Discovery.LanInterface] = []
+    /// 同 LAN 的離線可喚醒裝置（Tailnet 路徑才有）
+    var wakeablePeers: [Discovery.WakeablePeer] = []
 }
 
 final class TailRemoteApiClient {
@@ -123,7 +127,9 @@ final class TailRemoteApiClient {
             hostVersion: version,
             permissionsReady: recording && accessibility,
             hostName: ((json["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
-            statusUrl: ((json["url"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            statusUrl: ((json["url"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+            lan: Self.parseLan(json["lan"]),
+            wakeablePeers: Self.parseWakeablePeers(json["wakeablePeers"])
         )
     }
 
@@ -148,13 +154,49 @@ final class TailRemoteApiClient {
                 deviceName: ((json["name"] as? String) ?? "")
                     .trimmingCharacters(in: .whitespaces),
                 deviceType: ((json["deviceType"] as? String) ?? "")
-                    .trimmingCharacters(in: .whitespaces)
+                    .trimmingCharacters(in: .whitespaces),
+                lan: Self.parseLan(json["lan"])
             )
         } catch let error as TailRemoteHttpError where error.status == 401 || error.status == 403 {
             return Discovery.ProbeResult(online: true, needsPairing: true)
         } catch {
             return Discovery.ProbeResult(online: false)
         }
+    }
+
+    private static func parseLan(_ value: Any?) -> [Discovery.LanInterface] {
+        ((value as? [[String: Any]]) ?? []).map { row in
+            Discovery.LanInterface(
+                mac: ((row["mac"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                ip: ((row["ip"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                broadcast: ((row["broadcast"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces),
+                subnet: ((row["subnet"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            )
+        }
+    }
+
+    private static func parseWakeablePeers(_ value: Any?) -> [Discovery.WakeablePeer] {
+        ((value as? [[String: Any]]) ?? []).map { row in
+            Discovery.WakeablePeer(
+                name: ((row["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                mac: ((row["mac"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                broadcast: ((row["broadcast"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces)
+            )
+        }
+    }
+
+    /// Wake-on-LAN：請這台（在線的）host 送 magic packet。
+    /// 上游 `POST /api/wake {mac, broadcast?}` 回 `{ok, mac, via, relayed}`；
+    /// Direct 路徑回 403。回 via 名稱。
+    func wake(mac: String, broadcast: String?) async throws -> String {
+        var body: [String: Any] = ["mac": mac]
+        if let broadcast, !broadcast.isEmpty { body["broadcast"] = broadcast }
+        let req = try makeRequest(path: "/api/wake", method: "POST", jsonBody: body)
+        let data = try await send(req)
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return ((json?["via"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
     }
 
     func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int) async throws -> (sessionId: String, answerSdp: String) {

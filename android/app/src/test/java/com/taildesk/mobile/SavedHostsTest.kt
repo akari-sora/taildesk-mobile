@@ -110,4 +110,24 @@ class SavedHostsTest {
         assertEquals(emptyList<SavedHost>(), SavedHosts.deserialize(null))
         assertEquals(emptyList<SavedHost>(), SavedHosts.deserialize(""))
     }
+
+    @Test
+    fun wolInfoRoundTripsAndOldLinesStillParse() {
+        val hosts = listOf(
+            SavedHost(
+                "mac8", "https://mac8.tail1.ts.net:7443", "1",
+                mac = "AA:BB:CC:DD:EE:01", broadcast = "192.168.1.255"
+            )
+        )
+        assertEquals(hosts, SavedHosts.deserialize(SavedHosts.serialize(hosts)))
+        val old = SavedHosts.deserialize("mac8\thttps://mac8.tail1.ts.net:7443\t1")
+        assertNull(old[0].mac)
+        val two = hosts + SavedHost("mac9", "https://mac9.tail1.ts.net:7443")
+        val updated = SavedHosts.withWolInfo(
+            two, "https://mac9.tail1.ts.net:7443", "aa-bb-cc-dd-ee-02", "10.0.0.255"
+        )
+        assertEquals(listOf("mac8", "mac9"), updated.map { it.name })
+        assertEquals("AA:BB:CC:DD:EE:02", updated[1].mac)
+        assertEquals(two, SavedHosts.withWolInfo(two, two[1].address, "bad", null))
+    }
 }

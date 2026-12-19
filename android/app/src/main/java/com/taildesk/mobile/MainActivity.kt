@@ -438,8 +438,13 @@ class MainActivity : Activity() {
                     hostName: String,
                     displays: List<HostDisplay>,
                     currentDisplayId: String,
-                    statusUrl: String
-                ) = showHostInfo(platform, hostVersion, hostName, displays, currentDisplayId, statusUrl)
+                    statusUrl: String,
+                    lan: List<Discovery.LanInterface>,
+                    wakeablePeers: List<Discovery.WakeablePeer>
+                ) = showHostInfo(
+                    platform, hostVersion, hostName, displays, currentDisplayId,
+                    statusUrl, lan, wakeablePeers
+                )
             },
             settings.textInputMode,
             preferredDisplayFor(sessionHost),
@@ -624,7 +629,9 @@ class MainActivity : Activity() {
         hostName: String,
         displays: List<HostDisplay>,
         displayId: String,
-        statusUrl: String = ""
+        statusUrl: String = "",
+        lan: List<Discovery.LanInterface> = emptyList(),
+        wakeablePeers: List<Discovery.WakeablePeer> = emptyList()
     ) {
         hostPlatform = platform
         knownDisplays = displays
@@ -653,6 +660,21 @@ class MainActivity : Activity() {
             // 認證過了才存 token（只進 Keystore 加密儲存）；suffix 學起來供加裝置用
             if (sessionToken.isNotEmpty()) {
                 secureStore.put(SecureStore.hostTokenKey(sessionHost), sessionToken)
+            }
+            // WoL：記住這台的 MAC/broadcast，並把同 LAN 離線裝置的 MAC
+            // 併進同名已存裝置，之後離線時能一鍵喚醒
+            Discovery.wakeTarget(lan)?.let { (mac, broadcast) ->
+                settings.savedHosts = SavedHosts.withWolInfo(
+                    settings.savedHosts, sessionHost, mac, broadcast
+                )
+            }
+            for (peer in wakeablePeers) {
+                val match = settings.savedHosts.firstOrNull {
+                    it.name.equals(peer.name, ignoreCase = true)
+                } ?: continue
+                settings.savedHosts = SavedHosts.withWolInfo(
+                    settings.savedHosts, match.address, peer.mac, peer.broadcast
+                )
             }
             Discovery.tailnetSuffixFromStatusUrl(statusUrl)?.let { settings.tailnetSuffix = it }
                 ?: Discovery.tailnetSuffixFromStatusUrl(sessionHost)?.let { settings.tailnetSuffix = it }
@@ -937,7 +959,7 @@ class MainActivity : Activity() {
      * `/api/device`（不帶 token）更新在線／延遲／已連線狀態。
      * 點一台直接連（token 從 SecureStore 取），長按忘記。
      */
-    private fun refreshSavedHosts() {
+    private fun refreshSavedHosts(probe: Boolean = true) {
         val hosts = settings.savedHosts
         savedHostsEmpty.visibility = if (hosts.isEmpty()) View.VISIBLE else View.GONE
         savedHostsList.removeAllViews()
@@ -988,6 +1010,24 @@ class MainActivity : Activity() {
             connect.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             connect.isAllCaps = false
             connect.setOnClickListener { connectToSavedHost(host) }
+            // 離線且學過 MAC 才給喚醒按鈕；透過任一在線 host 送 magic packet
+            val result = probeResults[host.address]
+            if (result != null && !result.online && host.mac != null) {
+                val wake = Button(this)
+                wake.setText(R.string.device_wake)
+                wake.contentDescription = "${getString(R.string.device_wake)} ${host.name}"
+                wake.setBackgroundResource(R.drawable.bg_button_quiet)
+                wake.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                wake.isAllCaps = false
+                wake.setOnClickListener { wakeHost(host) }
+                row.addView(
+                    wake,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        dp(TOUCH_TARGET_DP)
+                    )
+                )
+            }
             row.addView(
                 connect,
                 LinearLayout.LayoutParams(
@@ -1003,7 +1043,7 @@ class MainActivity : Activity() {
             params.topMargin = dp(8)
             savedHostsList.addView(row, params)
         }
-        probeSavedHosts(hosts)
+        if (probe) probeSavedHosts(hosts)
     }
 
     private fun probeStatusText(result: Discovery.ProbeResult?): String = when {
@@ -1021,6 +1061,7 @@ class MainActivity : Activity() {
         if (hosts.isEmpty() || demoSession) return
         wakeTailscaleIfNeeded()
         val generation = ++discoveryGeneration
+        var pending = hosts.size
         for (host in hosts) {
             Thread {
                 val result = runCatching {
@@ -1032,6 +1073,12 @@ class MainActivity : Activity() {
                     }
                     probeResults[host.address] = result
                     probeStatusViews[host.address]?.text = probeStatusText(result)
+                    // 探測順便學 WoL 資訊：離線後才有 MAC 可喚醒
+                    Discovery.wakeTarget(result.lan)?.let { (mac, broadcast) ->
+                        settings.savedHosts = SavedHosts.withWolInfo(
+                            settings.savedHosts, host.address, mac, broadcast
+                        )
+                    }
                     // 主機自己報的名字比猜的好；使用者取過的名字不蓋掉的判斷太複雜，
                     // 這裡只在名稱等於位址猜測值時更新
                     if (result.online && result.deviceName.isNotEmpty() &&
@@ -1043,6 +1090,9 @@ class MainActivity : Activity() {
                             host.copy(name = result.deviceName)
                         )
                     }
+                    pending -= 1
+                    // 全部探完重建一次，讓喚醒按鈕依結果出現（不再探測，避免迴圈）
+                    if (pending == 0) refreshSavedHosts(probe = false)
                 }
             }.start()
         }
@@ -1060,6 +1110,35 @@ class MainActivity : Activity() {
                 .setPackage("com.tailscale.ipn")
             sendBroadcast(intent)
         }
+    }
+
+    /** 喚醒離線裝置：找一台在線已存 host 幫忙送 magic packet */
+    private fun wakeHost(host: SavedHost) {
+        val mac = host.mac ?: return
+        val relay = Discovery.pickRelayHost(settings.savedHosts, probeResults, host.address)
+        if (relay == null) {
+            Toast.makeText(this, R.string.device_wake_no_relay, Toast.LENGTH_LONG).show()
+            return
+        }
+        Thread {
+            val via = runCatching {
+                TailRemoteApiClient(relay.address).wake(mac, host.broadcast)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (via == null) {
+                    Toast.makeText(this, R.string.device_wake_failed, Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.device_wake_sent, via.ifBlank { relay.name }),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    // 給它開機時間，稍後重新探測更新狀態
+                    savedHostsList.postDelayed({ refreshSavedHosts() }, 6_000)
+                }
+            }
+        }.start()
     }
 
     /** 點裝置直接連：位址填好，token 從安全儲存取（沒有就清空，Serve 模式不需要） */

@@ -130,6 +130,10 @@
     <string name="device_switch">Cambiar</string>
     <string name="device_probing">Comprobando…</string>
     <string name="device_offline">Sin conexión</string>
+    <string name="device_wake">Despertar</string>
+    <string name="device_wake_sent">Paquete de activación enviado mediante %1$s</string>
+    <string name="device_wake_no_relay">Ningún dispositivo en línea puede enviar el paquete de activación. Pon primero en línea un dispositivo guardado.</string>
+    <string name="device_wake_failed">No se pudo enviar el paquete de activación</string>
     <string name="device_needs_pairing">En línea · necesita token de emparejamiento</string>
     <string name="device_online_latency">En línea · %1$d ms</string>
     <string name="device_viewing_latency">Conectado · %1$d ms</string>

@@ -61,4 +61,44 @@ class DiscoveryTest {
         assertEquals("mac9", merged[1].name)
         assertTrue(Discovery.isTailRemoteDevice("tailremote"))
     }
+
+    @Test
+    fun normalizeMacAcceptsColonAndDash() {
+        assertEquals("AA:BB:CC:DD:EE:01", Discovery.normalizeMac("aa:bb:cc:dd:ee:01"))
+        assertEquals("AA:BB:CC:DD:EE:01", Discovery.normalizeMac("AA-BB-CC-DD-EE-01"))
+        assertNull(Discovery.normalizeMac("00:00:00:00:00:00"))
+        assertNull(Discovery.normalizeMac("FF:FF:FF:FF:FF:FF"))
+        assertNull(Discovery.normalizeMac("aa:bb:cc"))
+    }
+
+    @Test
+    fun wakeTargetPicksFirstValidLan() {
+        val lan = listOf(
+            Discovery.LanInterface(mac = "bad", broadcast = "192.168.1.255"),
+            Discovery.LanInterface(mac = "aa:bb:cc:dd:ee:01", broadcast = "127.0.0.1"),
+            Discovery.LanInterface(mac = "aa:bb:cc:dd:ee:02", broadcast = "10.0.0.255")
+        )
+        assertEquals("AA:BB:CC:DD:EE:02" to "10.0.0.255", Discovery.wakeTarget(lan))
+        assertTrue(Discovery.isValidBroadcast("255.255.255.255"))
+        assertEquals(false, Discovery.isValidBroadcast("0.0.0.0"))
+    }
+
+    @Test
+    fun pickRelayHostSkipsTargetOfflineAndDirect() {
+        val hosts = listOf(
+            SavedHost("mac8", "https://mac8.tail1.ts.net:7443"),
+            SavedHost("lan", "http://192.168.1.9:7443"),
+            SavedHost("mac9", "https://mac9.tail1.ts.net:7443")
+        )
+        val results = mapOf(
+            "https://mac8.tail1.ts.net:7443" to Discovery.ProbeResult(online = false),
+            "http://192.168.1.9:7443" to Discovery.ProbeResult(online = true, needsPairing = true),
+            "https://mac9.tail1.ts.net:7443" to Discovery.ProbeResult(online = true)
+        )
+        assertEquals(
+            "mac9",
+            Discovery.pickRelayHost(hosts, results, "https://mac8.tail1.ts.net:7443")?.name
+        )
+        assertNull(Discovery.pickRelayHost(hosts.take(2), results, hosts[0].address))
+    }
 }

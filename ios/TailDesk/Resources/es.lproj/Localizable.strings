@@ -90,6 +90,10 @@
 "device_switch" = "Cambiar";
 "device_probing" = "Comprobando…";
 "device_offline" = "Sin conexión";
+"device_wake" = "Despertar";
+"device_wake_sent" = "Paquete de activación enviado mediante %@";
+"device_wake_no_relay" = "Ningún dispositivo en línea puede enviar el paquete de activación. Pon primero en línea un dispositivo guardado.";
+"device_wake_failed" = "No se pudo enviar el paquete de activación";
 "device_needs_pairing" = "En línea · necesita token de emparejamiento";
 "device_online_latency" = "En línea · %@ ms";
 "device_viewing_latency" = "Conectado · %@ ms";

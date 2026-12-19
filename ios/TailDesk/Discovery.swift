@@ -14,6 +14,77 @@ enum Discovery {
         var deviceType: String = ""
         /// 401/403：主機在，但這條路徑要 token（Direct/LAN），需要配對
         var needsPairing: Bool = false
+        /// Tailnet 路徑才有：主機的 LAN 介面，WoL 靠它記 MAC
+        var lan: [LanInterface] = []
+    }
+
+    /// `/api/device`／`/api/status` 的 `lan[]` 一列
+    struct LanInterface: Equatable {
+        var mac: String = ""
+        var ip: String = ""
+        var broadcast: String = ""
+        var subnet: String = ""
+    }
+
+    /// `/api/status` 的 `wakeablePeers[]` 一列：同 LAN 的離線裝置
+    struct WakeablePeer: Equatable {
+        var name: String = ""
+        var mac: String = ""
+        var broadcast: String = ""
+    }
+
+    /// MAC 正規化成 AA:BB:…；接受 : 或 - 分隔，全 0／全 FF 回 nil
+    static func normalizeMac(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        let sep: Character = text.contains(":") ? ":" : "-"
+        let parts = text.split(separator: sep, omittingEmptySubsequences: false)
+        guard parts.count == 6 else { return nil }
+        var bytes: [UInt8] = []
+        for part in parts {
+            guard part.count == 2, let value = UInt8(part, radix: 16) else { return nil }
+            bytes.append(value)
+        }
+        if bytes.allSatisfy({ $0 == 0 }) || bytes.allSatisfy({ $0 == 0xFF }) { return nil }
+        return bytes.map { String(format: "%02X", $0) }.joined(separator: ":")
+    }
+
+    /// broadcast 合法 IPv4 且不是 0.0.0.0／127.x（比照上游）
+    static func isValidBroadcast(_ ip: String) -> Bool {
+        let parts = ip.trimmingCharacters(in: .whitespaces)
+            .split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        var octets: [Int] = []
+        for part in parts {
+            guard let value = Int(part), (0...255).contains(value),
+                  String(value) == String(part) else { return false }
+            octets.append(value)
+        }
+        return !octets.allSatisfy { $0 == 0 } && octets[0] != 127
+    }
+
+    /// 從 LAN 清單挑喚醒目標：第一個 MAC 與 broadcast 都合法的
+    static func wakeTarget(lan: [LanInterface]) -> (mac: String, broadcast: String)? {
+        for iface in lan {
+            guard let mac = normalizeMac(iface.mac),
+                  isValidBroadcast(iface.broadcast) else { continue }
+            return (mac, iface.broadcast.trimmingCharacters(in: .whitespaces))
+        }
+        return nil
+    }
+
+    /// 挑一台在線已存 host 幫忙送 magic packet：不能是目標自己、要在線、
+    /// 不能是 Direct 路徑（上游 /api/wake 對 Direct 回 403）、要是 https。
+    static func pickRelayHost(
+        devices: [SavedDevice],
+        results: [String: ProbeResult],
+        targetAddress: String
+    ) -> SavedDevice? {
+        devices.first { device in
+            guard let result = results[device.address] else { return false }
+            return device.address != targetAddress
+                && device.address.hasPrefix("https://")
+                && result.online && !result.needsPairing
+        }
     }
 
     static func isTailRemoteDevice(service: String) -> Bool {
@@ -106,6 +177,10 @@ enum Discovery {
 struct SavedDevice: Codable, Equatable {
     var name: String
     var address: String
+    /// Wake-on-LAN 用的 MAC（正規化後）；舊資料沒有這個欄位，decode 容忍缺失
+    var mac: String?
+    /// WoL broadcast 位址
+    var broadcast: String?
 }
 
 enum SavedDevices {
@@ -167,10 +242,27 @@ enum SavedDevices {
             name: name.trimmingCharacters(in: .whitespaces).isEmpty
                 ? (existing?.name ?? defaultName(for: clean))
                 : name.trimmingCharacters(in: .whitespaces),
-            address: clean
+            address: clean,
+            mac: existing?.mac,
+            broadcast: existing?.broadcast
         )
         all = [merged] + all.filter { $0.address != clean }
         return all
+    }
+
+    /// 更新某台的 WoL 資訊，不改變清單順序（探測時用）
+    static func updateWolInfo(address: String, mac: String?, broadcast: String?) {
+        guard let cleanMac = mac.flatMap(Discovery.normalizeMac) else { return }
+        let cleanBroadcast = broadcast.flatMap {
+            Discovery.isValidBroadcast($0) ? $0.trimmingCharacters(in: .whitespaces) : nil
+        }
+        all = all.map { device in
+            guard device.address == stripToken(address) else { return device }
+            var updated = device
+            updated.mac = cleanMac
+            updated.broadcast = cleanBroadcast ?? device.broadcast
+            return updated
+        }
     }
 
     static func remove(address: String) {

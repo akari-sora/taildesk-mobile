@@ -61,7 +61,9 @@ class SessionController(
             hostName: String,
             displays: List<HostDisplay>,
             currentDisplayId: String,
-            statusUrl: String = ""
+            statusUrl: String = "",
+            lan: List<Discovery.LanInterface> = emptyList(),
+            wakeablePeers: List<Discovery.WakeablePeer> = emptyList()
         )
     }
 
@@ -397,7 +399,9 @@ class SessionController(
                 status.hostName,
                 status.displays,
                 display?.id ?: "",
-                status.statusUrl
+                status.statusUrl,
+                status.lan,
+                status.wakeablePeers
             )
         }
         if (!status.permissionsReady) throw Abort(SessionLogic.Failure.HostNotReady)

@@ -130,6 +130,10 @@
     <string name="device_switch">전환</string>
     <string name="device_probing">확인 중…</string>
     <string name="device_offline">오프라인</string>
+    <string name="device_wake">깨우기</string>
+    <string name="device_wake_sent">%1$s을(를) 통해 깨우기 패킷을 보냈습니다</string>
+    <string name="device_wake_no_relay">깨우기 패킷을 보낼 수 있는 온라인 기기가 없습니다. 저장된 기기 중 하나를 먼저 온라인으로 만드세요.</string>
+    <string name="device_wake_failed">깨우기 패킷을 보내지 못했습니다</string>
     <string name="device_needs_pairing">온라인 · 페어링 토큰 필요</string>
     <string name="device_online_latency">온라인 · %1$d ms</string>
     <string name="device_viewing_latency">연결됨 · %1$d ms</string>

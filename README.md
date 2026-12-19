@@ -5,6 +5,7 @@ English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) ·
 A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) v2.1.0 hosts. The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
 The license is AGPL-3.0 (version 3 only, `AGPL-3.0-only`); the full text is in [LICENSE](LICENSE). For where the protocol comes from and other notes, see [NOTICE.md](NOTICE.md).
 
+
 ## Showcase
 
 ![TailDesk: the remote Mac desktop in the iPhone simulator in landscape, the remote Windows desktop in the Android emulator, and the Mac host's own screen](docs/showcase/hero.png)
@@ -225,6 +226,16 @@ each peer; a phone sandbox cannot read that list, so this app gets
   creating the credential needs tailnet admin access. Tailscale offers
   no sign-in authorization flow for third-party apps, so this step
   cannot be done with one tap inside the app.
+
+- **Wake-on-LAN**: while a device is online, the app remembers its MAC
+  and LAN broadcast address (from the `lan` list in `/api/device` /
+  `/api/status`, plus `wakeablePeers` for offline devices on the same
+  LAN). An offline saved device then shows a Wake button; tapping it asks
+  any online saved host to send the magic packet via `POST /api/wake`
+  (the upstream host only accepts this over the tailnet, not Direct
+  mode). If no saved device is online, the app says so instead of
+  failing silently. The MAC is not a secret and is stored with the device
+  list; tokens still only live in Keystore / Keychain.
 
 Not verified: this discovery flow has not run on a physical phone
 against real hosts, and the OAuth import has not been tried with a real

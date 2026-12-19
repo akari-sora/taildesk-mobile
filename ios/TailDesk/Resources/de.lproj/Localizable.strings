@@ -90,6 +90,10 @@
 "device_switch" = "Wechseln";
 "device_probing" = "Wird geprüft…";
 "device_offline" = "Offline";
+"device_wake" = "Aufwecken";
+"device_wake_sent" = "Aufweckpaket über %@ gesendet";
+"device_wake_no_relay" = "Kein Online-Gerät kann das Aufweckpaket senden. Bringen Sie zuerst ein gespeichertes Gerät online.";
+"device_wake_failed" = "Aufweckpaket konnte nicht gesendet werden";
 "device_needs_pairing" = "Online · Kopplungstoken nötig";
 "device_online_latency" = "Online · %@ ms";
 "device_viewing_latency" = "Verbunden · %@ ms";

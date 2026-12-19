@@ -90,6 +90,10 @@
 "device_switch" = "Switch";
 "device_probing" = "Checking…";
 "device_offline" = "Offline";
+"device_wake" = "Wake";
+"device_wake_sent" = "Wake packet sent via %@";
+"device_wake_no_relay" = "No online device can send the wake packet. Bring any saved device online first.";
+"device_wake_failed" = "Could not send the wake packet";
 "device_needs_pairing" = "Online · needs pairing token";
 "device_online_latency" = "Online · %@ ms";
 "device_viewing_latency" = "Connected · %@ ms";

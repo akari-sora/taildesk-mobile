@@ -130,6 +130,10 @@
     <string name="device_switch">Basculer</string>
     <string name="device_probing">Vérification…</string>
     <string name="device_offline">Hors ligne</string>
+    <string name="device_wake">Réveiller</string>
+    <string name="device_wake_sent">Paquet de réveil envoyé via %1$s</string>
+    <string name="device_wake_no_relay">Aucun appareil en ligne ne peut envoyer le paquet de réveil. Mettez d’abord un appareil enregistré en ligne.</string>
+    <string name="device_wake_failed">Impossible d’envoyer le paquet de réveil</string>
     <string name="device_needs_pairing">En ligne · jeton d\'appairage requis</string>
     <string name="device_online_latency">En ligne · %1$d ms</string>
     <string name="device_viewing_latency">Connecté · %1$d ms</string>

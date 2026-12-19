@@ -18,8 +18,78 @@ object Discovery {
         val deviceName: String = "",
         val deviceType: String = "",
         /** 401：主機在，但這條路徑要 token（Direct/LAN），需要配對 */
-        val needsPairing: Boolean = false
+        val needsPairing: Boolean = false,
+        /** Tailnet 路徑才有：主機的 LAN 介面，WoL 靠它記 MAC */
+        val lan: List<LanInterface> = emptyList()
     )
+
+    /** `/api/device`／`/api/status` 的 `lan[]` 一列 */
+    data class LanInterface(
+        val mac: String = "",
+        val ip: String = "",
+        val broadcast: String = "",
+        val subnet: String = ""
+    )
+
+    /** `/api/status` 的 `wakeablePeers[]` 一列：同 LAN 的離線裝置 */
+    data class WakeablePeer(
+        val name: String = "",
+        val mac: String = "",
+        val broadcast: String = ""
+    )
+
+    /** MAC 正規化成 AA:BB:…；接受 : 或 - 分隔，全 0／全 FF 回 null */
+    fun normalizeMac(raw: String): String? {
+        val text = raw.trim()
+        val sep = if (text.contains(':')) ':' else '-'
+        val parts = text.split(sep)
+        if (parts.size != 6) return null
+        val bytes = IntArray(6)
+        for (i in parts.indices) {
+            if (parts[i].length != 2) return null
+            bytes[i] = parts[i].toIntOrNull(16) ?: return null
+        }
+        if (bytes.all { it == 0 } || bytes.all { it == 0xFF }) return null
+        return bytes.joinToString(":") { "%02X".format(it) }
+    }
+
+    /** broadcast 合法 IPv4 且不是 0.0.0.0／127.x（比照上游） */
+    fun isValidBroadcast(ip: String): Boolean {
+        val parts = ip.trim().split('.')
+        if (parts.size != 4) return false
+        val octets = IntArray(4)
+        for (i in parts.indices) {
+            val v = parts[i].toIntOrNull() ?: return false
+            if (v !in 0..255 || parts[i] != v.toString()) return false
+            octets[i] = v
+        }
+        return !(octets.all { it == 0 }) && octets[0] != 127
+    }
+
+    /** 從 LAN 清單挑喚醒目標：第一個 MAC 與 broadcast 都合法的，回 (MAC, broadcast) */
+    fun wakeTarget(lan: List<LanInterface>): Pair<String, String>? {
+        for (iface in lan) {
+            val mac = normalizeMac(iface.mac) ?: continue
+            if (isValidBroadcast(iface.broadcast)) return mac to iface.broadcast.trim()
+        }
+        return null
+    }
+
+    /**
+     * 挑一台在線已存 host 幫忙送 magic packet：不能是目標自己、要在線、
+     * 不能是 Direct 路徑（上游 /api/wake 對 Direct 回 403）、要是 https。
+     * 沒有回 null，UI 明確提示先讓任一台裝置在線。
+     */
+    fun pickRelayHost(
+        hosts: List<SavedHost>,
+        results: Map<String, ProbeResult>,
+        targetAddress: String
+    ): SavedHost? = hosts.firstOrNull { host ->
+        val result = results[host.address]
+        host.address != targetAddress &&
+            host.address.startsWith("https://") &&
+            result?.online == true && !result.needsPairing
+    }
 
     fun isTailRemoteDevice(service: String): Boolean = service == "tailremote"
 
