@@ -230,6 +230,8 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(Discovery.wakeSentVia(ok: true, via: "mac9"), "mac9")
         XCTAssertNil(Discovery.wakeSentVia(ok: false, via: "mac9"))
         XCTAssertNil(Discovery.wakeSentVia(ok: nil, via: "mac9"))
+    }
+
     func testClientIdRule() {
         for _ in 0..<20 {
             let id = ClientId.generate()

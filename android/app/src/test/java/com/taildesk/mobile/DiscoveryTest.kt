@@ -220,6 +220,9 @@ class DiscoveryTest {
         assertEquals("mac9", Discovery.wakeSentVia(true, "mac9"))
         assertNull(Discovery.wakeSentVia(false, "mac9"))
         assertNull(Discovery.wakeSentVia(null, "mac9"))
+    }
+
+    @Test
     fun mergeImportedSkipsUnconfirmedAndRespectsCap() {
         // 未探測確認的不存，不會灌滿清單
         val imported = (1..20).map {
