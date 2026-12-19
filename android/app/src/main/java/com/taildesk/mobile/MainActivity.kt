@@ -633,7 +633,7 @@ class MainActivity : Activity() {
         refreshTextModeButton()
         // Ctrl+Alt+Del 只有 Windows 主機有意義
         sasButton.visibility = if (platform.equals("windows", ignoreCase = true)) View.VISIBLE else View.GONE
-        if (!warnedHostVersion && !SessionLogic.isVerifiedHostVersion(hostVersion)) {
+        if (!warnedHostVersion && !SessionLogic.isKnownHostVersion(hostVersion)) {
             warnedHostVersion = true
             Toast.makeText(this, getString(R.string.notice_unverified_host, hostVersion), Toast.LENGTH_LONG).show()
         }

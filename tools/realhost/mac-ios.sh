@@ -12,7 +12,7 @@
 set -uo pipefail
 
 PHASE="${1:-host}"
-VERSION="${TAILREMOTE_VERSION:-v2.1.0}"
+VERSION="${TAILREMOTE_VERSION:-v2.3.0}"
 REPO="${TAILREMOTE_REPO:-LewisOrton/tailremote}"
 BUNDLE_HOST="com.reddawn.tailremote"
 BUNDLE_APP="com.example.taildesk"

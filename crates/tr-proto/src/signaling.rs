@@ -2,7 +2,27 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// 真 host 實測過的版本（CI real-host 對 v2.1.0 連過線）。
 pub const VERIFIED_HOST_VERSION: &str = "2.1.0";
+/// Protocol 已逐項查核到此版（上游 CHANGELOG + web/session.js offer 欄位），
+/// 但尚未對真 host 實測；不要把這當成已驗證。
+pub const PROTOCOL_CHECKED_HOST_VERSION: &str = "2.3.1";
+/// CI real-host 下載的主機版本：v2.3.1 只有 macOS hotfix，
+/// Windows/Linux 停在 v2.3.0，所以三平台 pin v2.3.0。
+pub const CI_HOST_VERSION: &str = "2.3.0";
+/// 不跳「未驗證主機」提醒的版本：實測過的 + protocol 查核過的。
+pub const KNOWN_HOST_VERSIONS: [&str; 4] = ["2.1.0", "2.2.0", "2.3.0", "2.3.1"];
+
+pub fn is_known_host_version(version: &str) -> bool {
+    let v = version.trim().trim_start_matches(['v', 'V']);
+    v.is_empty() || KNOWN_HOST_VERSIONS.contains(&v)
+}
+
+/// 上游 web/api.js 的 CLIENT_ID_RE：^[A-Za-z0-9_-]{8,64}$
+pub fn is_valid_client_id(id: &str) -> bool {
+    (8..=64).contains(&id.len())
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
 pub const VALID_FPS: [u32; 4] = [30, 60, 90, 120];
 pub const VALID_HEVC_LEVELS: [u8; 10] = [90, 93, 120, 123, 150, 153, 156, 180, 183, 186];
 
@@ -192,6 +212,14 @@ pub struct OfferRequest {
     pub max_width: Option<u32>,
     #[serde(rename = "maxHeight", skip_serializing_if = "Option::is_none")]
     pub max_height: Option<u32>,
+    /// v2.3.0 起：穩定裝置 ID，同裝置多視窗共存、不同裝置接管（上游 #81）。
+    /// 舊主機忽略未知欄位，向下相容。
+    #[serde(rename = "clientId", skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    /// v2.3.0 起 opt-in HDR10（需 Main10 HEVC 解碼）。mobile 解碼管線
+    /// 目前是 8-bit，不送 true；欄位留著給之後接。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hdr: Option<bool>,
 }
 
 impl OfferRequest {
@@ -205,6 +233,7 @@ impl OfferRequest {
         force_h264: bool,
         hevc_level: Option<u8>,
         viewport_px: Option<(u32, u32)>,
+        client_id: Option<String>,
     ) -> Self {
         let safe_fps = if VALID_FPS.contains(&fps) { fps } else { 60 };
         let safe_bitrate = max_bitrate_mbps.clamp(1, 50);
@@ -238,6 +267,8 @@ impl OfferRequest {
             hevc_level: valid_level,
             max_width,
             max_height,
+            client_id: client_id.filter(|id| is_valid_client_id(id)),
+            hdr: None,
         }
     }
 }
@@ -358,5 +389,38 @@ mod tests {
         assert_eq!(cooldown(3, false), 4_000);
         assert_eq!(cooldown(20, false), 30_000);
         assert_eq!(cooldown(0, true), 2_000);
+    }
+    #[test]
+    fn known_host_versions_cover_checked_releases() {
+        for v in ["2.1.0", "v2.2.0", " 2.3.0 ", "2.3.1", ""] {
+            assert!(is_known_host_version(v), "{v}");
+        }
+        assert!(!is_known_host_version("2.4.0"));
+        assert!(!is_known_host_version("2.3"));
+    }
+
+    #[test]
+    fn client_id_matches_upstream_rule() {
+        assert!(is_valid_client_id("taildesk-desktop-smoke"));
+        assert!(is_valid_client_id("0123456789abcdef0123456789abcdef"));
+        assert!(!is_valid_client_id("short"));
+        assert!(!is_valid_client_id("has space in it ok"));
+        assert!(!is_valid_client_id(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn offer_carries_client_id_and_omits_hdr() {
+        let offer = OfferRequest::new_validated(
+            "sdp".into(), "1".into(), 60, false, false, 25, false, None, None,
+            Some("0123456789abcdef0123456789abcdef".into()),
+        );
+        let json = serde_json::to_value(&offer).unwrap();
+        assert_eq!(json["clientId"], "0123456789abcdef0123456789abcdef");
+        assert!(json.get("hdr").is_none());
+        let bad = OfferRequest::new_validated(
+            "sdp".into(), "1".into(), 60, false, false, 25, false, None, None,
+            Some("bad id!".into()),
+        );
+        assert!(serde_json::to_value(&bad).unwrap().get("clientId").is_none());
     }
 }

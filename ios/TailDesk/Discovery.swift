@@ -202,6 +202,7 @@ enum SecureStore {
         "host_token:" + SavedDevices.stripToken(address)
     }
 
+    static let clientId = "client_id"
     static let tailscaleClientId = "tailscale_oauth_client_id"
     static let tailscaleClientSecret = "tailscale_oauth_client_secret"
 
@@ -244,5 +245,33 @@ enum SecureStore {
             kSecAttrAccount as String: key,
         ]
         SecItemDelete(query as CFDictionary)
+    }
+}
+
+/// 穩定裝置 ID（offer 的 `clientId`，上游 v2.3.0 起）：
+/// 同一台手機每次連線都帶同一個 ID，主機靠它分辨裝置——
+/// 同裝置多視窗共存、不同裝置連入時接管（上游 #81）。
+/// 只存 Keychain，不進 UserDefaults、不寫 log。舊主機忽略未知欄位。
+enum ClientId {
+    /// 上游 web/api.js 的 CLIENT_ID_RE：^[A-Za-z0-9_-]{8,64}$
+    static func isValid(_ id: String) -> Bool {
+        guard (8...64).contains(id.count) else { return false }
+        return id.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "-" || $0 == "_"
+        }
+    }
+
+    /// UUID 去掉連字號：32 個 hex 字元，符合上游規則
+    static func generate() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    static func getOrCreate() -> String {
+        if let stored = SecureStore.get(SecureStore.clientId), isValid(stored) {
+            return stored
+        }
+        let fresh = generate()
+        SecureStore.put(fresh, for: SecureStore.clientId)
+        return fresh
     }
 }

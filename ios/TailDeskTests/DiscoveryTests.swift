@@ -59,4 +59,15 @@ final class DiscoveryTests: XCTestCase {
             "http://192.168.1.10:7444/?x=1"
         )
     }
+    func testClientIdRule() {
+        for _ in 0..<20 {
+            let id = ClientId.generate()
+            XCTAssertEqual(id.count, 32)
+            XCTAssertTrue(ClientId.isValid(id))
+        }
+        XCTAssertTrue(ClientId.isValid("taildesk-desktop-smoke"))
+        XCTAssertFalse(ClientId.isValid("short"))
+        XCTAssertFalse(ClientId.isValid("has space in it"))
+        XCTAssertFalse(ClientId.isValid(String(repeating: "a", count: 65)))
+    }
 }

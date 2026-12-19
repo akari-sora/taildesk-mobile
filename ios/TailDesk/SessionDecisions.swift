@@ -301,8 +301,14 @@ struct SessionPolicy {
     /// 還沒解出任何畫面時，連續解碼失敗幾次就放棄。自己取的值，沒有在裝置上量過
     static let maxDecodeFailuresWithoutPicture = 3
 
-    /// 跟這份程式核對過的主機版本（規格第 1 節）
+    /// 真 host 實測過的主機版本
     static let verifiedHostVersion = "2.1.0"
+
+    /// Protocol 已逐項查核到的版本，尚未對真 host 實測，不要當成已驗證
+    static let protocolCheckedHostVersion = "2.3.1"
+
+    /// 不跳提醒的版本：實測過的 + protocol 查核過的
+    static let knownHostVersions: Set<String> = ["2.1.0", "2.2.0", "2.3.0", "2.3.1"]
 
     /// 規格 5.2 的 fps 只能是 30、60、90、120；這裡固定要 60
     static let offerFps = 60
@@ -439,7 +445,8 @@ struct SessionPolicy {
 
     static func hostVersionNotice(_ version: String) -> UserNotice? {
         let trimmed = version.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty || trimmed == verifiedHostVersion || trimmed == "v" + verifiedHostVersion {
+        let bare = trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? String(trimmed.dropFirst()) : trimmed
+        if trimmed.isEmpty || knownHostVersions.contains(bare) {
             return nil
         }
         return .untestedHostVersion(trimmed)

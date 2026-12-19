@@ -347,13 +347,19 @@ class SessionLogic(
     }
 
     companion object {
-        /** 規格核對過的主機版本（`/api/status` 的 `update.current`）。協定沒有版本欄位，只能拿這個提醒 */
+        /** 真 host 實測過的主機版本（`/api/status` 的 `update.current`） */
         const val VERIFIED_HOST_VERSION = "2.1.0"
 
-        /** 空字串（主機沒報版本）不算沒核對過，不提醒 */
-        fun isVerifiedHostVersion(version: String): Boolean {
+        /** Protocol 已逐項查核到的版本，尚未對真 host 實測，不要當成已驗證 */
+        const val PROTOCOL_CHECKED_HOST_VERSION = "2.3.1"
+
+        /** 不跳提醒的版本：實測過的 + protocol 查核過的（2.2.0 / 2.3.0 / 2.3.1） */
+        val KNOWN_HOST_VERSIONS = setOf("2.1.0", "2.2.0", "2.3.0", "2.3.1")
+
+        /** 空字串（主機沒報版本）不提醒 */
+        fun isKnownHostVersion(version: String): Boolean {
             val v = version.trim().removePrefix("v").removePrefix("V")
-            return v.isEmpty() || v == VERIFIED_HOST_VERSION
+            return v.isEmpty() || v in KNOWN_HOST_VERSIONS
         }
 
         /** 重連途中，這種失敗值不值得再試一次 */

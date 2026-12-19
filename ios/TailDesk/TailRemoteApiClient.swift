@@ -157,7 +157,7 @@ final class TailRemoteApiClient {
         }
     }
 
-    func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int) async throws -> (sessionId: String, answerSdp: String) {
+    func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int, clientId: String = "") async throws -> (sessionId: String, answerSdp: String) {
         var body: [String: Any] = [
             "sdp": sdp,
             "displayID": displayId,
@@ -168,6 +168,10 @@ final class TailRemoteApiClient {
             "maxWidth": (maxW / 2) * 2,
             "maxHeight": (maxH / 2) * 2
         ]
+        // v2.3.0 起的穩定裝置 ID；舊主機忽略未知欄位
+        if ClientId.isValid(clientId) {
+            body["clientId"] = clientId
+        }
         if hevcLevel > 0 {
             body["preferredCodec"] = "H265"
             body["hevcLevel"] = Int(hevcLevel)

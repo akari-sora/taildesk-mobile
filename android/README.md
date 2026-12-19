@@ -133,4 +133,4 @@ The "Keyboard" button opens a text input row: tap "Send" to send the typed text 
 - The pointer is drawn only as a dot and does not change with the host's cursor shape.
 - Bitrate and picture quality are fixed; there is no data-saving setting.
 - Following `scripts/build-all.sh`, only arm64-v8a is built (the cloud build adds x86_64 for the emulator). Whether `libtr_ffi.so` meets the 16 KB page-size alignment requirement has not been checked.
-- When the host version is not 2.1.0, it only gives a notice once and does not block the connection.
+- When the host version is outside the known set (2.1.0 verified live; 2.2.0-2.3.1 protocol-checked), it only gives a notice once and does not block the connection.

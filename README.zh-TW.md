@@ -2,7 +2,7 @@
 
 [English](README.md) · 繁體中文 · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-TailRemote v2.1.0 主機的手機用戶端。核心用 Rust 寫，Android（Kotlin）和 iOS（Swift）各有一層薄殼。
+TailRemote 主機的手機用戶端（protocol 查核到 v2.3.1；真主機連線紀錄是 v2.1.0，CI 現在 pin v2.3.0）。核心用 Rust 寫，Android（Kotlin）和 iOS（Swift）各有一層薄殼。
 授權是 AGPL-3.0（只有第 3 版，`AGPL-3.0-only`），全文在 [LICENSE](LICENSE)；協定來源和注意事項見 [NOTICE.md](NOTICE.md)。
 
 ## 展示

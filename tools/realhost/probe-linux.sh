@@ -3,7 +3,7 @@
 # 主機套件是 Arch 系的，所以放進 archlinux 容器裡裝；只看結果，不改這台機器。
 set -uo pipefail
 
-VERSION="${1:-v2.1.0}"
+VERSION="${1:-v2.3.0}"
 REPO="${2:-LewisOrton/tailremote}"
 work="${RUNNER_TEMP:-/tmp}/realhost"
 dl="$work/dl"

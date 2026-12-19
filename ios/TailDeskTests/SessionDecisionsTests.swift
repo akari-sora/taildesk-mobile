@@ -328,6 +328,9 @@ final class SessionDecisionsTests: XCTestCase {
         XCTAssertNil(SessionPolicy.hostVersionNotice(SessionPolicy.verifiedHostVersion))
         XCTAssertNil(SessionPolicy.hostVersionNotice("v" + SessionPolicy.verifiedHostVersion))
         XCTAssertNil(SessionPolicy.hostVersionNotice(""))
+        XCTAssertNil(SessionPolicy.hostVersionNotice("2.2.0"))
+        XCTAssertNil(SessionPolicy.hostVersionNotice("v2.3.0"))
+        XCTAssertNil(SessionPolicy.hostVersionNotice("2.3.1"))
         XCTAssertEqual(SessionPolicy.hostVersionNotice(" 9.9.9 "), .untestedHostVersion("9.9.9"))
     }
 

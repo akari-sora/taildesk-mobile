@@ -618,12 +618,13 @@ class SessionLogicTest {
     }
 
     @Test
-    fun verifiedHostVersion() {
-        assertTrue(SessionLogic.isVerifiedHostVersion("2.1.0"))
-        assertTrue(SessionLogic.isVerifiedHostVersion("v2.1.0"))
-        assertTrue(SessionLogic.isVerifiedHostVersion(" 2.1.0 "))
-        assertTrue(SessionLogic.isVerifiedHostVersion(""))
-        assertFalse(SessionLogic.isVerifiedHostVersion("2.2.0"))
-        assertFalse(SessionLogic.isVerifiedHostVersion("2.1"))
+    fun knownHostVersion() {
+        assertTrue(SessionLogic.isKnownHostVersion("2.1.0"))
+        assertTrue(SessionLogic.isKnownHostVersion("v2.2.0"))
+        assertTrue(SessionLogic.isKnownHostVersion(" 2.3.0 "))
+        assertTrue(SessionLogic.isKnownHostVersion("2.3.1"))
+        assertTrue(SessionLogic.isKnownHostVersion(""))
+        assertFalse(SessionLogic.isKnownHostVersion("2.4.0"))
+        assertFalse(SessionLogic.isKnownHostVersion("2.3"))
     }
 }
