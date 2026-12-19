@@ -97,7 +97,7 @@
     <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
     <string name="choose_display">選擇螢幕</string>
     <string name="save_host">儲存主機</string>
-    <string name="saved_hosts">已儲存的主機</string>
+    <string name="saved_hosts">我的裝置</string>
     <string name="saved_hosts_empty">還沒有儲存的主機。連過的主機會記在這裡（不含 token）。</string>
     <string name="saved_host_delete">刪除</string>
     <string name="host_saved">主機已儲存</string>
@@ -124,4 +124,29 @@
     <string name="clipboard_typing_truncated">正在打剪貼簿的前 %1$d 個字元（另有 %2$d 個沒送）</string>
     <string name="clipboard_untyped_only">剪貼簿文字沒辦法以按鍵打出（%1$d 個字元）</string>
     <string name="notice_display_missing">你選的螢幕已經不在了，改用主螢幕。</string>
+
+    <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
+    <string name="device_connect">連線</string>
+    <string name="device_switch">切換</string>
+    <string name="device_probing">探測中…</string>
+    <string name="device_offline">離線</string>
+    <string name="device_needs_pairing">在線 · 需要配對權杖</string>
+    <string name="device_online_latency">在線 · %1$d ms</string>
+    <string name="device_viewing_latency">已連線 · %1$d ms</string>
+    <string name="device_forget_message">忘記這台裝置？存好的權杖也會一起刪掉。</string>
+    <string name="device_add">加裝置</string>
+    <string name="device_name_hint">裝置名稱（例如 mac8）</string>
+    <string name="device_suffix_hint">Tailnet suffix（例如 tail1234.ts.net）</string>
+    <string name="device_add_message">在你的 tailnet 上探測這台裝置。探測時不送權杖。</string>
+    <string name="device_tailscale_off_warning">看起來 Tailscale 還沒連上，裝置名稱可能漏到公開 DNS。先連上 Tailscale 再加裝置。</string>
+    <string name="device_add_invalid">請輸入裝置名稱和 .ts.net suffix</string>
+    <string name="device_not_found">找不到裝置，或它沒有在跑 TailRemote</string>
+    <string name="tailscale_import">從 Tailscale 匯入</string>
+    <string name="tailscale_import_message">在 Tailscale 管理後台（Settings → Trust credentials）建一個只給 devices:core:read 的 OAuth client，再把 ID 和 secret 貼進來。Secret 只加密存在這台裝置上，隨時可以去後台撤銷。建 credential 需要 tailnet 管理員權限。</string>
+    <string name="tailscale_client_id_hint">OAuth client ID</string>
+    <string name="tailscale_client_secret_hint">OAuth client secret</string>
+    <string name="tailscale_import_invalid">請貼上 client ID 和 secret</string>
+    <string name="tailscale_importing">正在從 Tailscale 匯入裝置…</string>
+    <string name="tailscale_import_done">匯入了 %1$d 台新裝置</string>
+    <string name="tailscale_import_failed">Tailscale 匯入失敗。請確認 credential 有 devices:core:read。</string>
 </resources>

@@ -45,7 +45,9 @@ class TailRemoteApiClient(rawUrl: String) {
         val displays: List<HostDisplay>,
         val supportsHevc: Boolean,
         val hostVersion: String,
-        val permissionsReady: Boolean
+        val permissionsReady: Boolean,
+        /** 主機自己的 Serve 網址，裝置發現用它學 tailnet suffix；沒有是空字串 */
+        val statusUrl: String = ""
     ) {
         /** 沒選過螢幕時的預設：主螢幕，沒有標主螢幕就第一台 */
         val primaryDisplayId: String
@@ -126,8 +128,46 @@ class TailRemoteApiClient(rawUrl: String) {
             displays = Displays.parse(rawDisplays),
             supportsHevc = hevc,
             hostVersion = ver,
-            permissionsReady = rec && acc
+            permissionsReady = rec && acc,
+            statusUrl = json.optString("url", "").trim()
         )
+    }
+
+    /**
+     * 裝置發現探測：`GET /api/device`，不帶 token、不認證。
+     * Tailnet 路徑靠來源 peer 身分放行；Direct 路徑回 401，
+     * 那表示主機在但需要配對。量的是這次請求的往返時間。
+     * 連不到或不是 TailRemote 就回 offline，不丟例外給清單 UI。
+     */
+    fun probeDevice(): Discovery.ProbeResult {
+        val started = System.nanoTime()
+        val conn = openWithOrigin("/api/device", "GET")
+        conn.connectTimeout = 3_000
+        conn.readTimeout = 3_000
+        return try {
+            when (val code = conn.responseCode) {
+                200 -> {
+                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    if (!Discovery.isTailRemoteDevice(json.optString("service"))) {
+                        Discovery.ProbeResult(online = false)
+                    } else {
+                        Discovery.ProbeResult(
+                            online = true,
+                            latencyMs = (System.nanoTime() - started) / 1_000_000,
+                            viewing = json.optBoolean("viewing", false),
+                            deviceName = json.optString("name").trim(),
+                            deviceType = json.optString("deviceType").trim()
+                        )
+                    }
+                }
+                401, 403 -> Discovery.ProbeResult(online = true, needsPairing = true)
+                else -> Discovery.ProbeResult(online = false)
+            }
+        } catch (e: Exception) {
+            Discovery.ProbeResult(online = false)
+        } finally {
+            conn.disconnect()
+        }
     }
 
     fun sendOffer(

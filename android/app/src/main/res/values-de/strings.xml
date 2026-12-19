@@ -97,7 +97,7 @@
     <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
     <string name="choose_display">Display wählen</string>
     <string name="save_host">Host speichern</string>
-    <string name="saved_hosts">Gespeicherte Hosts</string>
+    <string name="saved_hosts">Meine Geräte</string>
     <string name="saved_hosts_empty">Noch keine gespeicherten Hosts. Verbundene Hosts werden hier gemerkt (ohne Token).</string>
     <string name="saved_host_delete">Löschen</string>
     <string name="host_saved">Host gespeichert</string>
@@ -124,4 +124,29 @@
     <string name="clipboard_typing_truncated">Die ersten %1$d Zeichen der Zwischenablage werden getippt (%2$d weitere wurden nicht gesendet)</string>
     <string name="clipboard_untyped_only">Der Text der Zwischenablage kann nicht als Tastenanschläge gesendet werden (%1$d Zeichen)</string>
     <string name="notice_display_missing">Das gewählte Display ist nicht mehr verfügbar. Das primäre Display wird verwendet.</string>
+
+    <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
+    <string name="device_connect">Verbinden</string>
+    <string name="device_switch">Wechseln</string>
+    <string name="device_probing">Wird geprüft…</string>
+    <string name="device_offline">Offline</string>
+    <string name="device_needs_pairing">Online · Kopplungstoken nötig</string>
+    <string name="device_online_latency">Online · %1$d ms</string>
+    <string name="device_viewing_latency">Verbunden · %1$d ms</string>
+    <string name="device_forget_message">Dieses Gerät vergessen? Das gespeicherte Token wird auch gelöscht.</string>
+    <string name="device_add">Gerät hinzufügen</string>
+    <string name="device_name_hint">Gerätename (z. B. mac8)</string>
+    <string name="device_suffix_hint">Tailnet-Suffix (z. B. tail1234.ts.net)</string>
+    <string name="device_add_message">Dieses Gerät in Ihrem Tailnet suchen. Beim Suchen wird kein Token gesendet.</string>
+    <string name="device_tailscale_off_warning">Tailscale scheint nicht verbunden zu sein. Der Gerätename könnte an öffentliches DNS gelangen. Verbinden Sie zuerst Tailscale.</string>
+    <string name="device_add_invalid">Gerätename und .ts.net-Suffix eingeben</string>
+    <string name="device_not_found">Gerät nicht gefunden oder TailRemote läuft nicht</string>
+    <string name="tailscale_import">Aus Tailscale importieren</string>
+    <string name="tailscale_import_message">Erstellen Sie in der Tailscale-Admin-Konsole (Settings → Trust credentials) einen OAuth-Client nur mit devices:core:read und fügen Sie ID und Secret ein. Das Secret wird verschlüsselt auf diesem Gerät gespeichert und kann jederzeit widerrufen werden. Zum Erstellen ist Tailnet-Adminzugriff nötig.</string>
+    <string name="tailscale_client_id_hint">OAuth-Client-ID</string>
+    <string name="tailscale_client_secret_hint">OAuth-Client-Secret</string>
+    <string name="tailscale_import_invalid">Client-ID und Secret einfügen</string>
+    <string name="tailscale_importing">Geräte werden aus Tailscale importiert…</string>
+    <string name="tailscale_import_done">%1$d neue(s) Gerät(e) importiert</string>
+    <string name="tailscale_import_failed">Tailscale-Import fehlgeschlagen. Prüfen Sie, ob die Credential devices:core:read hat.</string>
 </resources>

@@ -270,6 +270,9 @@ final class SessionController: RemoteInputSink {
     private(set) var state: State = .idle
     /// `/api/status` 的 platform；還不知道時是 "unknown"
     private(set) var hostPlatform = "unknown"
+    /// 最近一次 /api/status 的主機名稱和 Serve 網址（裝置發現存清單、學 suffix 用）
+    private(set) var hostName = ""
+    private(set) var hostStatusUrl = ""
     var isWindowsHost: Bool { SessionPolicy.isWindowsHost(platform: hostPlatform) }
 
     private weak var canvas: RemoteTouchCanvasView?
@@ -500,10 +503,10 @@ final class SessionController: RemoteInputSink {
         }
         guard gen == generation else { return }
 
-        if hostPlatform != status.platform {
-            hostPlatform = status.platform
-            delegate?.sessionControllerDidUpdateHost(self)
-        }
+        hostPlatform = status.platform
+        hostName = status.hostName
+        hostStatusUrl = status.statusUrl
+        delegate?.sessionControllerDidUpdateHost(self)
         if !versionNoticePosted, let notice = SessionPolicy.hostVersionNotice(status.hostVersion) {
             versionNoticePosted = true
             post(notice)

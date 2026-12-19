@@ -55,6 +55,7 @@ targets:
     sources:
       - path: TailDeskTests
       - path: TailDesk/SessionDecisions.swift
+      - path: TailDesk/Discovery.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.taildesk.tests

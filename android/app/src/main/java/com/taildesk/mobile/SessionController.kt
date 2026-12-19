@@ -60,7 +60,8 @@ class SessionController(
             hostVersion: String,
             hostName: String,
             displays: List<HostDisplay>,
-            currentDisplayId: String
+            currentDisplayId: String,
+            statusUrl: String = ""
         )
     }
 
@@ -395,7 +396,8 @@ class SessionController(
                 status.hostVersion,
                 status.hostName,
                 status.displays,
-                display?.id ?: ""
+                display?.id ?: "",
+                status.statusUrl
             )
         }
         if (!status.permissionsReady) throw Abort(SessionLogic.Failure.HostNotReady)

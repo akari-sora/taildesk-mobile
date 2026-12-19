@@ -97,7 +97,7 @@
     <!-- 多螢幕、記住主機、剪貼簿打字、串流模式 -->
     <string name="choose_display">Elegir pantalla</string>
     <string name="save_host">Guardar host</string>
-    <string name="saved_hosts">Hosts guardados</string>
+    <string name="saved_hosts">Mis dispositivos</string>
     <string name="saved_hosts_empty">Aún no hay hosts guardados. Los hosts a los que te conectes se recuerdan aquí (sin el token).</string>
     <string name="saved_host_delete">Eliminar</string>
     <string name="host_saved">Host guardado</string>
@@ -124,4 +124,29 @@
     <string name="clipboard_typing_truncated">Escribiendo los primeros %1$d caracteres del portapapeles (%2$d más no se enviaron)</string>
     <string name="clipboard_untyped_only">El texto del portapapeles no se puede escribir tecla a tecla (%1$d caracteres)</string>
     <string name="notice_display_missing">La pantalla elegida ya no está disponible. Se usará la pantalla principal.</string>
+
+    <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
+    <string name="device_connect">Conectar</string>
+    <string name="device_switch">Cambiar</string>
+    <string name="device_probing">Comprobando…</string>
+    <string name="device_offline">Sin conexión</string>
+    <string name="device_needs_pairing">En línea · necesita token de emparejamiento</string>
+    <string name="device_online_latency">En línea · %1$d ms</string>
+    <string name="device_viewing_latency">Conectado · %1$d ms</string>
+    <string name="device_forget_message">¿Olvidar este dispositivo? Su token guardado también se eliminará.</string>
+    <string name="device_add">Añadir dispositivo</string>
+    <string name="device_name_hint">Nombre del dispositivo (ej. mac8)</string>
+    <string name="device_suffix_hint">Sufijo del tailnet (ej. tail1234.ts.net)</string>
+    <string name="device_add_message">Buscar este dispositivo en tu tailnet. No se envía ningún token al buscar.</string>
+    <string name="device_tailscale_off_warning">Tailscale no parece conectado. El nombre del dispositivo podría filtrarse al DNS público. Conecta primero Tailscale.</string>
+    <string name="device_add_invalid">Introduce un nombre de dispositivo y un sufijo .ts.net</string>
+    <string name="device_not_found">Dispositivo no encontrado o TailRemote no está en ejecución</string>
+    <string name="tailscale_import">Importar desde Tailscale</string>
+    <string name="tailscale_import_message">Crea un cliente OAuth en la consola de administración de Tailscale (Settings → Trust credentials) solo con el alcance devices:core:read y pega su ID y secreto. El secreto se guarda cifrado en este dispositivo y puede revocarse en cualquier momento. Crearlo requiere acceso de administrador del tailnet.</string>
+    <string name="tailscale_client_id_hint">ID del cliente OAuth</string>
+    <string name="tailscale_client_secret_hint">Secreto del cliente OAuth</string>
+    <string name="tailscale_import_invalid">Pega el ID y el secreto del cliente</string>
+    <string name="tailscale_importing">Importando dispositivos desde Tailscale…</string>
+    <string name="tailscale_import_done">Se importaron %1$d dispositivo(s) nuevo(s)</string>
+    <string name="tailscale_import_failed">La importación de Tailscale falló. Comprueba que la credencial tenga devices:core:read.</string>
 </resources>

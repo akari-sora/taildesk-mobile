@@ -80,3 +80,31 @@
 "fail_start_failed" = "세션을 시작할 수 없습니다(%@)";
 "fail_timeout" = "호스트의 응답이 없습니다. Direct 모드에서는 이 앱에 로컬 네트워크 사용이 허용되어 있는지 확인하세요";
 "fail_lost_before_picture" = "화면이 표시되기 전에 연결이 끊어졌습니다";
+
+/* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
+"saved_hosts" = "내 기기";
+"saved_hosts_empty" = "아직 기기가 없습니다. 연결한 기기가 여기에 표시되고 자동으로 확인됩니다.";
+"saved_host_delete" = "삭제";
+"cancel" = "취소";
+"device_connect" = "연결";
+"device_switch" = "전환";
+"device_probing" = "확인 중…";
+"device_offline" = "오프라인";
+"device_needs_pairing" = "온라인 · 페어링 토큰 필요";
+"device_online_latency" = "온라인 · %@ ms";
+"device_viewing_latency" = "연결됨 · %@ ms";
+"device_forget_message" = "이 기기를 잊을까요? 저장된 토큰도 삭제됩니다.";
+"device_add" = "기기 추가";
+"device_name_hint" = "기기 이름 (예: mac8)";
+"device_suffix_hint" = "Tailnet 접미사 (예: tail1234.ts.net)";
+"device_add_message" = "tailnet에서 이 기기를 탐색합니다. 탐색 중 토큰은 보내지 않습니다.";
+"device_add_invalid" = "기기 이름과 .ts.net 접미사를 입력하세요";
+"device_not_found" = "기기를 찾을 수 없거나 TailRemote가 실행 중이 아닙니다";
+"tailscale_import" = "Tailscale에서 가져오기";
+"tailscale_import_message" = "Tailscale 관리 콘솔(Settings → Trust credentials)에서 devices:core:read만 부여한 OAuth 클라이언트를 만들고 ID와 secret을 붙여넣으세요. Secret은 이 기기의 Keychain에 저장되며 언제든 폐기할 수 있습니다. 만들려면 tailnet 관리자 권한이 필요합니다.";
+"tailscale_client_id_hint" = "OAuth 클라이언트 ID";
+"tailscale_client_secret_hint" = "OAuth 클라이언트 secret";
+"tailscale_import_invalid" = "클라이언트 ID와 secret을 모두 붙여넣으세요";
+"tailscale_importing" = "Tailscale에서 기기를 가져오는 중…";
+"tailscale_import_done" = "새 기기 %@대를 가져왔습니다";
+"tailscale_import_failed" = "Tailscale 가져오기에 실패했습니다. credential에 devices:core:read가 있는지 확인하세요.";
