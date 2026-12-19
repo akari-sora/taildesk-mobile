@@ -353,14 +353,26 @@ class SessionLogic(
         /** Protocol 已逐項查核到的版本，尚未對真 host 實測，不要當成已驗證 */
         const val PROTOCOL_CHECKED_HOST_VERSION = "2.3.1"
 
-        /** 不跳提醒的版本：實測過的 + protocol 查核過的（2.2.0 / 2.3.0 / 2.3.1） */
+        /** 已知的版本：實測過的 + protocol 查核過的（2.2.0 / 2.3.0 / 2.3.1） */
         val KNOWN_HOST_VERSIONS = setOf("2.1.0", "2.2.0", "2.3.0", "2.3.1")
 
-        /** 空字串（主機沒報版本）不提醒 */
-        fun isKnownHostVersion(version: String): Boolean {
-            val v = version.trim().removePrefix("v").removePrefix("V")
-            return v.isEmpty() || v in KNOWN_HOST_VERSIONS
+        /** 主機版本提醒分級：查核過但未實測跳輕提醒，未知版本跳重提醒 */
+        enum class HostVersionNotice { PROTOCOL_CHECKED, UNVERIFIED }
+
+        /** 空字串（主機沒報版本）與實測過的版本不提醒 */
+        fun hostVersionNotice(version: String): HostVersionNotice? {
+            val v = version.trim().let {
+                if (it.startsWith("v") || it.startsWith("V")) it.drop(1) else it
+            }
+            return when {
+                v.isEmpty() || v == VERIFIED_HOST_VERSION -> null
+                v in KNOWN_HOST_VERSIONS -> HostVersionNotice.PROTOCOL_CHECKED
+                else -> HostVersionNotice.UNVERIFIED
+            }
         }
+
+        fun isKnownHostVersion(version: String): Boolean =
+            hostVersionNotice(version) != HostVersionNotice.UNVERIFIED
 
         /** 重連途中，這種失敗值不值得再試一次 */
         fun isRetryable(failure: Failure): Boolean = when (failure) {

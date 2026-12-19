@@ -74,6 +74,7 @@
 "notice_sas_failed" = "Der Host hat Ctrl+Alt+Del nicht gesendet";
 "notice_fallback_h264" = "HEVC-Dekodierung fehlgeschlagen. Neue Verbindung mit H.264.";
 "notice_unverified_host" = "Host-Version %@ wurde nicht geprüft und ist möglicherweise nicht vollständig kompatibel";
+"notice_protocol_checked_host" = "Host-Version %@: Protokoll geprüft, noch nicht auf echtem Host getestet";
 "fail_unreachable" = "Der Host ist nicht erreichbar";
 "fail_bad_response" = "Die Antwort des Hosts konnte nicht gelesen werden";
 "fail_http_status" = "Der Host hat mit HTTP %@ geantwortet";

@@ -10,11 +10,16 @@ pub const PROTOCOL_CHECKED_HOST_VERSION: &str = "2.3.1";
 /// CI real-host 下載的主機版本：v2.3.1 只有 macOS hotfix，
 /// Windows/Linux 停在 v2.3.0，所以三平台 pin v2.3.0。
 pub const CI_HOST_VERSION: &str = "2.3.0";
-/// 不跳「未驗證主機」提醒的版本：實測過的 + protocol 查核過的。
+/// 已知的版本：實測過的 + protocol 查核過的（後者在 App 跳較輕提醒）。
 pub const KNOWN_HOST_VERSIONS: [&str; 4] = ["2.1.0", "2.2.0", "2.3.0", "2.3.1"];
 
 pub fn is_known_host_version(version: &str) -> bool {
-    let v = version.trim().trim_start_matches(['v', 'V']);
+    // 只剝一個 v/V 前綴，跟 Kotlin/Swift 一致（vv2.3.0 不是已知版本）
+    let trimmed = version.trim();
+    let v = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
     v.is_empty() || KNOWN_HOST_VERSIONS.contains(&v)
 }
 
@@ -217,7 +222,8 @@ pub struct OfferRequest {
     #[serde(rename = "clientId", skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
     /// v2.3.0 起 opt-in HDR10（需 Main10 HEVC 解碼）。mobile 解碼管線
-    /// 目前是 8-bit，不送 true；欄位留著給之後接。
+    /// 目前是 8-bit，永遠不送（None 被 skip）；欄位保留是為了之後接
+    /// Main10 解碼時不必改 offer 結構，屆時才加 setter。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hdr: Option<bool>,
 }
@@ -397,6 +403,9 @@ mod tests {
         }
         assert!(!is_known_host_version("2.4.0"));
         assert!(!is_known_host_version("2.3"));
+        assert!(is_known_host_version("V2.3.0"));
+        assert!(!is_known_host_version("vv2.3.0"));
+        assert!(!is_known_host_version("vV2.3.0"));
     }
 
     #[test]

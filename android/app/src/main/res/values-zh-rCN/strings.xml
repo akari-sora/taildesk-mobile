@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">主机未发送 Ctrl+Alt+Del</string>
     <string name="notice_not_sent">当前未连接，未发送</string>
     <string name="notice_unverified_host">主机版本 %1$s 未经核对，可能存在不兼容的地方</string>
+    <string name="notice_protocol_checked_host">主机版本 %1$s：protocol 已核对，尚未实测</string>
 
     <!-- 設定 -->
     <string name="back">返回</string>

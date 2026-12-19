@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">ホストが Ctrl+Alt+Del を送信しませんでした</string>
     <string name="notice_not_sent">接続していないため、送信されませんでした</string>
     <string name="notice_unverified_host">ホストのバージョン %1$s は確認されていないため、互換性の問題があるかもしれません</string>
+    <string name="notice_protocol_checked_host">ホストのバージョン %1$s：プロトコル確認済み、実機未テスト</string>
 
     <!-- 設定 -->
     <string name="back">戻る</string>

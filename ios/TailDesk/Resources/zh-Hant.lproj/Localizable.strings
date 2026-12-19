@@ -74,6 +74,7 @@
 "notice_sas_failed" = "主機沒有送出 Ctrl+Alt+Del";
 "notice_fallback_h264" = "這台裝置解不出 HEVC，改用 H.264 重新連線";
 "notice_unverified_host" = "主機版本 %@ 沒有測試過，可能不相容";
+"notice_protocol_checked_host" = "主機版本 %@：protocol 已查核，尚未實測";
 "fail_unreachable" = "連不到主機";
 "fail_bad_response" = "主機的回應讀不懂";
 "fail_http_status" = "主機回應 HTTP %@";

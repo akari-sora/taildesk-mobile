@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">主機沒有送出 Ctrl+Alt+Del</string>
     <string name="notice_not_sent">現在沒有連線，沒有送出</string>
     <string name="notice_unverified_host">主機版本 %1$s 沒有核對過，可能有不相容的地方</string>
+    <string name="notice_protocol_checked_host">主機版本 %1$s：protocol 已查核，尚未實測</string>
 
     <!-- 設定 -->
     <string name="back">返回</string>

@@ -360,7 +360,14 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         false,
         hevc_lvl,
         Some((1920, 1080)),
-        Some("taildesk-desktop-smoke".to_string()),
+        Some(format!(
+            "taildesk-desktop-smoke-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() % 1_000_000_000)
+                .unwrap_or(0)
+        )),
     );
 
     // 4. POST /api/offer

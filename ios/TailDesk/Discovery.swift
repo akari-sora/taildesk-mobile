@@ -266,12 +266,36 @@ enum ClientId {
         UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     }
 
+    /// Process 內快取：Keychain 寫入失敗時，本次執行期間仍用同一個 ID，
+    /// 不會每次 offer 換一個被主機當新裝置接管。
+    private static var cached: String?
+    private static let lock = NSLock()
+
     static func getOrCreate() -> String {
-        if let stored = SecureStore.get(SecureStore.clientId), isValid(stored) {
-            return stored
+        getOrCreate(
+            get: { SecureStore.get(SecureStore.clientId) },
+            put: { SecureStore.put($0, for: SecureStore.clientId) }
+        )
+    }
+
+    static func getOrCreate(get: () -> String?, put: (String) -> Void) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached { return cached }
+        let id: String
+        if let stored = get(), isValid(stored) {
+            id = stored
+        } else {
+            id = generate()
+            put(id)
         }
-        let fresh = generate()
-        SecureStore.put(fresh, for: SecureStore.clientId)
-        return fresh
+        cached = id
+        return id
+    }
+
+    static func resetCacheForTest() {
+        lock.lock()
+        defer { lock.unlock() }
+        cached = nil
     }
 }

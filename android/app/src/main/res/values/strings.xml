@@ -73,6 +73,7 @@
     <string name="notice_sas_failed">The host didn\'t send Ctrl+Alt+Del</string>
     <string name="notice_not_sent">Not connected, so nothing was sent</string>
     <string name="notice_unverified_host">Host version %1$s hasn\'t been verified and may not be fully compatible</string>
+    <string name="notice_protocol_checked_host">Host version %1$s: protocol checked, not yet tested on a real host</string>
 
     <!-- 設定 -->
     <string name="back">Back</string>

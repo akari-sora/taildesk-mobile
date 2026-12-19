@@ -2,9 +2,8 @@
 
 English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) hosts (protocol checked up to v2.3.1; live-host sessions recorded against v2.1.0, CI now pins v2.3.0). The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
+A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) hosts (protocol checked up to v2.3.1; live-host sessions recorded against v2.1.0). The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
 The license is AGPL-3.0 (version 3 only, `AGPL-3.0-only`); the full text is in [LICENSE](LICENSE). For where the protocol comes from and other notes, see [NOTICE.md](NOTICE.md).
-
 
 ## Showcase
 
@@ -218,7 +217,10 @@ the changelog and the web viewer's offer code (`web/session.js`,
   change. H.264 Main-level probing and dual-stack ICE fixes are
   viewer/host-side.
 - **v2.3.1**: macOS-only Tailscale Serve 403 hotfix; Windows/Linux stay on
-  v2.3.0, which is why CI pins v2.3.0 for the real-host workflow.
+  v2.3.0, which is why the real-host scripts default to v2.3.0. The
+  workflow pin itself still needs the repo owner to update it (the
+  integration that pushed this cannot write workflow files), so CI
+  still runs v2.1.0 until then.
 
 Honest status: protocol compatibility is checked up to v2.3.1, but the
 recorded live-host sessions are still against v2.1.0. Until the

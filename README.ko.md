@@ -2,7 +2,7 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · 한국어 · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-TailRemote v2.1.0 호스트용 모바일 클라이언트입니다. 코어는 Rust로 작성했으며, Android(Kotlin)와 iOS(Swift)는 각각 그 위에 얇은 셸을 얹었습니다.
+TailRemote 호스트용 모바일 클라이언트입니다(프로토콜은 v2.3.1까지 확인, 실제 호스트 세션 기록은 v2.1.0). 코어는 Rust로 작성했으며, Android(Kotlin)와 iOS(Swift)는 각각 그 위에 얇은 셸을 얹었습니다.
 라이선스는 AGPL-3.0(버전 3 전용, `AGPL-3.0-only`)이며, 전문은 [LICENSE](LICENSE)에 있습니다. 프로토콜의 출처와 그 밖의 참고 사항은 [NOTICE.md](NOTICE.md)를 참조하십시오.
 
 ## 쇼케이스
