@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">Der Host hat Ctrl+Alt+Del nicht gesendet</string>
     <string name="notice_not_sent">Nicht verbunden, nichts gesendet</string>
     <string name="notice_unverified_host">Host-Version %1$s wurde nicht geprüft und ist möglicherweise nicht vollständig kompatibel</string>
+    <string name="notice_protocol_checked_host">Host-Version %1$s: Protokoll geprüft, noch nicht auf echtem Host getestet</string>
 
     <!-- 設定 -->
     <string name="back">Zurück</string>
@@ -134,7 +135,7 @@
     <string name="device_wake_sent">Aufweckpaket über %1$s gesendet; es weckt das Gerät nur, wenn %1$s im selben LAN ist</string>
     <string name="device_wake_no_relay">Kein Online-Gerät kann das Aufweckpaket senden. Bringen Sie zuerst ein gespeichertes Gerät online.</string>
     <string name="device_wake_failed">Aufweckpaket konnte nicht gesendet werden</string>
-    <string name="device_needs_pairing">Online · Kopplungstoken nötig</string>
+    <string name="device_needs_pairing">Online? · nicht bestätigt, Kopplungstoken evtl. nötig</string>
     <string name="device_online_latency">Online · %1$d ms</string>
     <string name="device_viewing_latency">Verbunden · %1$d ms</string>
     <string name="device_forget_message">Dieses Gerät vergessen? Das gespeicherte Token wird auch gelöscht.</string>
@@ -155,4 +156,9 @@
     <string name="tailscale_import_failed">Tailscale-Import fehlgeschlagen. Prüfen Sie, ob die Credential devices:core:read hat.</string>
     <string name="device_wake_forbidden">Das Online-Gerät kann über diese Verbindung keine Aufweckpakete senden. Verbinden Sie sich über Tailscale und versuchen Sie es erneut.</string>
     <string name="device_wake_bad_mac">Die gespeicherte MAC-Adresse ist ungültig, es wurde kein Aufweckpaket gesendet.</string>
+    <string name="tailscale_replace_credential">Zugangsdaten ersetzen</string>
+    <string name="tailscale_clear_credential">Zugangsdaten löschen</string>
+    <string name="tailscale_credential_cleared">Tailscale-Zugangsdaten gelöscht</string>
+    <string name="tailscale_import_scope_failed">Tailscale-Import fehlgeschlagen: devices:core:read fehlt. Zugangsdaten behalten; Scope korrigieren und erneut versuchen.</string>
+    <string name="tailscale_credential_save_failed">Zugangsdaten konnten nicht sicher gespeichert werden</string>
 </resources>

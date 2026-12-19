@@ -59,10 +59,10 @@ class AppSettings(context: Context) {
         get() {
             val host = prefs.getString(KEY_PREFERRED_DISPLAY_HOST, null)?.takeIf { it.isNotEmpty() }
             val display = prefs.getString(KEY_PREFERRED_DISPLAY_ID, null)?.takeIf { it.isNotEmpty() }
-            return if (host != null && display != null) host to display else null
+            return if (host != null && display != null) SavedHosts.identity(host) to display else null
         }
         set(value) = prefs.edit()
-            .putString(KEY_PREFERRED_DISPLAY_HOST, value?.first?.let { SavedHosts.stripToken(it) })
+            .putString(KEY_PREFERRED_DISPLAY_HOST, value?.first?.let { SavedHosts.identity(it) })
             .putString(KEY_PREFERRED_DISPLAY_ID, value?.second)
             .apply()
 

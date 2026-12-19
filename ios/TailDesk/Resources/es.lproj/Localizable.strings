@@ -74,6 +74,7 @@
 "notice_sas_failed" = "El host no envió Ctrl+Alt+Del";
 "notice_fallback_h264" = "Falló la decodificación HEVC. Reconectando con H.264.";
 "notice_unverified_host" = "La versión %@ del host no está verificada y puede no ser totalmente compatible";
+"notice_protocol_checked_host" = "Versión %@ del host: protocolo comprobado, aún no probado en un host real";
 "fail_unreachable" = "No se puede conectar con el host";
 "fail_bad_response" = "No se pudo leer la respuesta del host";
 "fail_http_status" = "El host respondió HTTP %@";
@@ -94,7 +95,7 @@
 "device_wake_sent" = "Paquete de activación enviado mediante %1$@; solo activa el dispositivo si %1$@ está en la misma LAN";
 "device_wake_no_relay" = "Ningún dispositivo en línea puede enviar el paquete de activación. Pon primero en línea un dispositivo guardado.";
 "device_wake_failed" = "No se pudo enviar el paquete de activación";
-"device_needs_pairing" = "En línea · necesita token de emparejamiento";
+"device_needs_pairing" = "¿En línea? · sin confirmar, puede necesitar token de emparejamiento";
 "device_online_latency" = "En línea · %@ ms";
 "device_viewing_latency" = "Conectado · %@ ms";
 "device_forget_message" = "¿Olvidar este dispositivo? Su token guardado también se eliminará.";
@@ -102,6 +103,7 @@
 "device_name_hint" = "Nombre del dispositivo (ej. mac8)";
 "device_suffix_hint" = "Sufijo del tailnet (ej. tail1234.ts.net)";
 "device_add_message" = "Buscar este dispositivo en tu tailnet. No se envía ningún token al buscar.";
+"device_tailscale_off_warning" = "Tailscale no parece conectado. El nombre del dispositivo podría filtrarse al DNS público. Conecta primero Tailscale.";
 "device_add_invalid" = "Introduce un nombre de dispositivo y un sufijo .ts.net";
 "device_not_found" = "Dispositivo no encontrado o TailRemote no está en ejecución";
 "tailscale_import" = "Importar desde Tailscale";
@@ -114,3 +116,8 @@
 "tailscale_import_failed" = "La importación de Tailscale falló. Comprueba que la credencial tenga devices:core:read.";
 "device_wake_forbidden" = "El dispositivo en línea no puede enviar paquetes de activación por esta conexión. Conéctate mediante Tailscale e inténtalo de nuevo.";
 "device_wake_bad_mac" = "La dirección MAC guardada no es válida, no se envió ningún paquete.";
+"tailscale_replace_credential" = "Reemplazar credencial";
+"tailscale_clear_credential" = "Borrar credencial";
+"tailscale_credential_cleared" = "Credencial de Tailscale borrada";
+"tailscale_import_scope_failed" = "Importación de Tailscale fallida: falta devices:core:read. La credencial se conservó; corrige el alcance e inténtalo de nuevo.";
+"tailscale_credential_save_failed" = "No se pudo guardar la credencial de forma segura";

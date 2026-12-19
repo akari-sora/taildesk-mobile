@@ -74,6 +74,7 @@
 "notice_sas_failed" = "The host didn't send Ctrl+Alt+Del";
 "notice_fallback_h264" = "HEVC decoding failed. Reconnecting with H.264.";
 "notice_unverified_host" = "Host version %@ hasn't been verified and may not be fully compatible";
+"notice_protocol_checked_host" = "Host version %@: protocol checked, not yet tested on a real host";
 "fail_unreachable" = "Can't reach the host";
 "fail_bad_response" = "Couldn't read the host's response";
 "fail_http_status" = "The host answered HTTP %@";
@@ -94,7 +95,7 @@
 "device_wake_sent" = "Wake packet sent via %1$@; it only wakes the device if %1$@ is on the same LAN";
 "device_wake_no_relay" = "No online device can send the wake packet. Bring any saved device online first.";
 "device_wake_failed" = "Could not send the wake packet";
-"device_needs_pairing" = "Online · needs pairing token";
+"device_needs_pairing" = "Online? · couldn't confirm, may need pairing token";
 "device_online_latency" = "Online · %@ ms";
 "device_viewing_latency" = "Connected · %@ ms";
 "device_forget_message" = "Forget this device? Its saved token is deleted too.";
@@ -102,6 +103,7 @@
 "device_name_hint" = "Device name (e.g. mac8)";
 "device_suffix_hint" = "Tailnet suffix (e.g. tail1234.ts.net)";
 "device_add_message" = "Probe this device on your tailnet. No token is sent while probing.";
+"device_tailscale_off_warning" = "Tailscale does not look connected. The device name may leak to public DNS. Connect Tailscale first, then add the device.";
 "device_add_invalid" = "Enter a device name and a .ts.net suffix";
 "device_not_found" = "Device not found or not running TailRemote";
 "tailscale_import" = "Import from Tailscale";
@@ -114,3 +116,8 @@
 "tailscale_import_failed" = "Tailscale import failed. Check the credential has devices:core:read.";
 "device_wake_forbidden" = "The online device cannot send wake packets over this connection. Connect via Tailscale and try again.";
 "device_wake_bad_mac" = "The saved MAC address is invalid, so no wake packet was sent.";
+"tailscale_replace_credential" = "Replace credential";
+"tailscale_clear_credential" = "Clear credential";
+"tailscale_credential_cleared" = "Tailscale credential cleared";
+"tailscale_import_scope_failed" = "Tailscale import failed: the credential lacks devices:core:read. It was kept; fix the scope and try again.";
+"tailscale_credential_save_failed" = "Couldn't save the credential securely on this device";

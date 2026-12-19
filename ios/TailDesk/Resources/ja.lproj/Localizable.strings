@@ -74,6 +74,7 @@
 "notice_sas_failed" = "ホストが Ctrl+Alt+Del を送信しませんでした";
 "notice_fallback_h264" = "HEVC のデコードに失敗したため、H.264 で再接続します";
 "notice_unverified_host" = "ホストのバージョン %@ は確認されていないため、互換性の問題があるかもしれません";
+"notice_protocol_checked_host" = "ホストのバージョン %@：プロトコル確認済み、実機未テスト";
 "fail_unreachable" = "ホストに接続できません";
 "fail_bad_response" = "ホストの応答を読み取れませんでした";
 "fail_http_status" = "ホストが HTTP %@ を返しました";
@@ -94,7 +95,7 @@
 "device_wake_sent" = "%1$@ 経由で起動パケットを送信しました。%1$@ が同じ LAN にある場合のみ起動します";
 "device_wake_no_relay" = "起動パケットを送れるオンラインのデバイスがありません。まず保存済みデバイスのどれかをオンラインにしてください。";
 "device_wake_failed" = "起動パケットを送信できませんでした";
-"device_needs_pairing" = "オンライン · ペアリング用トークンが必要";
+"device_needs_pairing" = "オンライン？ · 未確認、ペアリング用トークンが必要な場合があります";
 "device_online_latency" = "オンライン · %@ ms";
 "device_viewing_latency" = "接続中 · %@ ms";
 "device_forget_message" = "このデバイスを忘れますか？保存したトークンも削除されます。";
@@ -102,6 +103,7 @@
 "device_name_hint" = "デバイス名（例：mac8）";
 "device_suffix_hint" = "Tailnet サフィックス（例：tail1234.ts.net）";
 "device_add_message" = "tailnet 上でこのデバイスを探します。探査時にトークンは送りません。";
+"device_tailscale_off_warning" = "Tailscale が接続されていないようです。デバイス名が公開 DNS に漏れる可能性があります。先に Tailscale を接続してください。";
 "device_add_invalid" = "デバイス名と .ts.net サフィックスを入力してください";
 "device_not_found" = "デバイスが見つからないか、TailRemote が動いていません";
 "tailscale_import" = "Tailscale からインポート";
@@ -114,3 +116,8 @@
 "tailscale_import_failed" = "Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。";
 "device_wake_forbidden" = "オンラインのデバイスはこの接続では起動パケットを送れません。Tailscale 経由で接続して再試行してください。";
 "device_wake_bad_mac" = "保存された MAC アドレスが無効なため、起動パケットは送信されませんでした。";
+"tailscale_replace_credential" = "認証情報を置き換える";
+"tailscale_clear_credential" = "認証情報を消去";
+"tailscale_credential_cleared" = "Tailscale 認証情報を消去しました";
+"tailscale_import_scope_failed" = "Tailscale インポート失敗：devices:core:read がありません。認証情報は保持しました。スコープを直して再試行してください。";
+"tailscale_credential_save_failed" = "認証情報を安全に保存できませんでした";

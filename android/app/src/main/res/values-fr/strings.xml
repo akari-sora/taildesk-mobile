@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">L\'hôte n\'a pas envoyé Ctrl+Alt+Del</string>
     <string name="notice_not_sent">Non connecté, rien n\'a été envoyé</string>
     <string name="notice_unverified_host">La version %1$s de l\'hôte n\'a pas été vérifiée et peut ne pas être entièrement compatible</string>
+    <string name="notice_protocol_checked_host">Version %1$s de l\'hôte : protocole vérifié, pas encore testé sur un hôte réel</string>
 
     <!-- 設定 -->
     <string name="back">Retour</string>
@@ -134,7 +135,7 @@
     <string name="device_wake_sent">Paquet de réveil envoyé via %1$s ; il ne réveille l’appareil que si %1$s est sur le même LAN</string>
     <string name="device_wake_no_relay">Aucun appareil en ligne ne peut envoyer le paquet de réveil. Mettez d’abord un appareil enregistré en ligne.</string>
     <string name="device_wake_failed">Impossible d’envoyer le paquet de réveil</string>
-    <string name="device_needs_pairing">En ligne · jeton d\'appairage requis</string>
+    <string name="device_needs_pairing">En ligne ? · non confirmé, jeton d\'appairage peut-être requis</string>
     <string name="device_online_latency">En ligne · %1$d ms</string>
     <string name="device_viewing_latency">Connecté · %1$d ms</string>
     <string name="device_forget_message">Oublier cet appareil ? Son jeton enregistré sera aussi supprimé.</string>
@@ -155,4 +156,9 @@
     <string name="tailscale_import_failed">Échec de l\'import Tailscale. Vérifiez que le credential a devices:core:read.</string>
     <string name="device_wake_forbidden">L’appareil en ligne ne peut pas envoyer de paquet de réveil via cette connexion. Connectez-vous via Tailscale et réessayez.</string>
     <string name="device_wake_bad_mac">L’adresse MAC enregistrée est invalide, aucun paquet n’a été envoyé.</string>
+    <string name="tailscale_replace_credential">Remplacer l\'identifiant</string>
+    <string name="tailscale_clear_credential">Effacer l\'identifiant</string>
+    <string name="tailscale_credential_cleared">Identifiant Tailscale effacé</string>
+    <string name="tailscale_import_scope_failed">Échec de l\'import Tailscale : devices:core:read manquant. Identifiant conservé ; corrigez la portée et réessayez.</string>
+    <string name="tailscale_credential_save_failed">Impossible d\'enregistrer l\'identifiant en sécurité</string>
 </resources>

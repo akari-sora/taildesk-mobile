@@ -2,7 +2,7 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · 简体中文 · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-TailRemote v2.1.0 主机的手机客户端。核心用 Rust 编写，Android（Kotlin）和 iOS（Swift）各有一层薄壳。
+TailRemote 主机的手机客户端（protocol 核对到 v2.3.1；真主机连接记录是 v2.1.0）。核心用 Rust 编写，Android（Kotlin）和 iOS（Swift）各有一层薄壳。
 许可证是 AGPL-3.0（仅第 3 版，`AGPL-3.0-only`），全文在 [LICENSE](LICENSE)；协议来源和其他注意事项见 [NOTICE.md](NOTICE.md)。
 
 ## 展示

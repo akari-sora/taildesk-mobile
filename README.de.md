@@ -2,7 +2,7 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · Deutsch · [Español](README.es.md) · [Français](README.fr.md)
 
-Ein mobiler Client für Hosts mit TailRemote v2.1.0. Der Kern ist in Rust geschrieben; Android (Kotlin) und iOS (Swift) haben jeweils eine dünne Hülle darüber.
+Ein mobiler Client für TailRemote-Hosts (Protokoll bis v2.3.1 geprüft; Live-Host-Sitzungen gegen v2.1.0 aufgezeichnet). Der Kern ist in Rust geschrieben; Android (Kotlin) und iOS (Swift) haben jeweils eine dünne Hülle darüber.
 Die Lizenz ist AGPL-3.0 (nur Version 3, `AGPL-3.0-only`); der vollständige Text steht in [LICENSE](LICENSE). Woher das Protokoll stammt und weitere Hinweise stehen in [NOTICE.md](NOTICE.md).
 
 ## Vorschau

@@ -99,6 +99,16 @@ class RemoteSessionView @JvmOverloads constructor(
     private var cursorX = 0.5f
     private var cursorY = 0.5f
 
+    /** 手寫筆這一筆按住的滑鼠鍵；-1 代表筆沒落下。筆走絕對定位，不進手勢狀態機 */
+    private var stylusButton = -1
+    private var stylusPointerId = -1
+
+    /** 落在黑邊／畫面還沒量好而被忽略的那支筆：它的事件吞到抬起為止，不進手指手勢 */
+    private var ignoredStylusPointerId = -1
+
+    /** 筆接手／落下期間還有手指按著：手指事件吞到全部抬起，筆抬起後手掌放開不誤觸點擊 */
+    private var swallowFingersUntilAllLifted = false
+
     /** 手勢狀態機。長按計時器由這裡排，時間到把事件丟回去 */
     private val gesture = GestureLogic(
         touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
@@ -284,8 +294,28 @@ class RemoteSessionView @JvmOverloads constructor(
      * 手指還按著的話這串觸控剩下的事件全部略過，直到全部抬起。
      */
     fun releaseHeldInput() {
+        // 筆的鍵先放給目前綁定的工作階段，再作廢手指手勢；兩邊都不放會卡鍵到新連線
+        releaseStylusButton()
+        ignoredStylusPointerId = -1
+        swallowFingersUntilAllLifted = false
         execute(gesture.invalidateGesture())
         invalidate()
+    }
+
+    /** 放開筆按住的鍵（送給目前工作階段）並清筆狀態。沒落筆就什麼都不做 */
+    private fun releaseStylusButton() {
+        if (stylusButton < 0) return
+        session?.use { NativeBridge.mouseButton(it, false, stylusButton, cursorX, cursorY) }
+        stylusButton = -1
+        stylusPointerId = -1
+    }
+
+    /** 只清筆狀態不送放開：工作階段已經沒了，送也送不到，狀態不能留著污染下一串觸控 */
+    private fun clearStylusState() {
+        stylusButton = -1
+        stylusPointerId = -1
+        ignoredStylusPointerId = -1
+        swallowFingersUntilAllLifted = false
     }
 
     /** 現在是不是放大中。返回鍵先重置縮放再離開工作階段用 */
@@ -681,9 +711,142 @@ class RemoteSessionView @JvmOverloads constructor(
         DebugLog.d { "click button=$button at=$cursorX,$cursorY sent=$sent" }
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        // 沒有工作階段時不接觸控；示範模式例外，游標和回饋照常在本機動
+    /**
+     * 手寫筆懸停（S Pen 還沒碰到螢幕）：游標直接跟著筆尖走，不按鍵。
+     * 主機的 mouse move 本來就支援無按鍵移動，這條路不用新協定。
+     */
+    override fun onHoverEvent(event: MotionEvent): Boolean {
         if (session == null && !demoMode) return false
+        if (!StylusLogic.isStylus(event.getToolType(0))) return super.onHoverEvent(event)
+        // 手指拖曳中懸停不搶游標；ENTER 和 MOVE 都移，進場第一點就跟上
+        if (StylusLogic.hoverShouldMove(stylusButton >= 0, gesture.isGestureActive) &&
+            (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE ||
+                event.actionMasked == MotionEvent.ACTION_HOVER_ENTER)
+        ) {
+            moveCursorTo(event.x, event.y, clampOutside = false)
+        }
+        return true
+    }
+
+    /**
+     * 絕對定位：View 座標直接換成畫面比例，游標跳到筆尖底下並送出。回傳有沒有真的移。
+     * 絕對定位不做邊緣跟隨：跟隨平移畫面後筆尖底下的內容就換了，下一個取樣點
+     * 用新矩形重算會跳一截、筆跡在 zoom 邊緣抖。放大時筆能寫的範圍就是可視區。
+     * [clampOutside] 為 false 時黑邊上的點直接忽略（落筆／懸停不誤點邊緣）；
+     * 筆已落下拖曳中為 true，拖到黑邊夾在邊緣繼續送。
+     * [redraw] 為 false 給歷史取樣點用：只送移動，不重畫。
+     */
+    private fun moveCursorTo(
+        viewX: Float, viewY: Float,
+        clampOutside: Boolean = true,
+        redraw: Boolean = true
+    ): Boolean {
+        if (!clampOutside && !StylusLogic.isInsidePicture(
+                viewX, viewY,
+                picture.left.toFloat(), picture.top.toFloat(),
+                picture.width().toFloat(), picture.height().toFloat()
+            )
+        ) return false
+        val norm = StylusLogic.normInPicture(
+            viewX, viewY,
+            picture.left.toFloat(), picture.top.toFloat(),
+            picture.width().toFloat(), picture.height().toFloat()
+        ) ?: return false
+        cursorX = norm.first
+        cursorY = norm.second
+        session?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
+        if (redraw) postInvalidateOnAnimation()
+        return true
+    }
+
+    /**
+     * 手寫筆事件：落筆＝游標到筆尖並按住鍵（側鍵／橡皮擦換鍵，見 [StylusLogic]），
+     * 移動＝拖曳，抬筆＝放開。筆落下期間手指事件全部忽略（手掌壓到螢幕不會亂點）。
+     * 回傳 true 代表這串事件由筆處理完，不進手指手勢狀態機。
+     */
+    private fun handleStylusEvent(event: MotionEvent): Boolean {
+        val action = event.actionMasked
+        // 被忽略的那支筆（落在黑邊）：事件吞到它抬起為止，不進手指手勢
+        if (ignoredStylusPointerId >= 0) {
+            val upId = when (action) {
+                MotionEvent.ACTION_POINTER_UP -> event.getPointerId(event.actionIndex)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> ignoredStylusPointerId
+                else -> -1
+            }
+            if (upId == ignoredStylusPointerId) ignoredStylusPointerId = -1
+            // 筆還沒抬起時手指事件也吞：手掌壓著不該在筆旁邊亂點
+            if (stylusButton < 0) return true
+        }
+        if (stylusButton < 0) {
+            // 筆還沒落下：只有筆的 Down 才接手，手指事件照常走手勢
+            if (action != MotionEvent.ACTION_DOWN &&
+                action != MotionEvent.ACTION_POINTER_DOWN
+            ) return false
+            val index = if (action == MotionEvent.ACTION_POINTER_DOWN) event.actionIndex else 0
+            if (!StylusLogic.isStylus(event.getToolType(index))) return false
+            // 筆接手前先作廢手指手勢：放拖曳鍵、取消長按計時器；手指還按著的話
+            // 這串觸控剩下的手指事件被世代作廢吞掉，直到全部抬起，不會在筆抬起後接續舊手勢
+            execute(gesture.invalidateGesture())
+            if (event.pointerCount > 1) swallowFingersUntilAllLifted = true
+            if (!moveCursorTo(event.getX(index), event.getY(index), clampOutside = false)) {
+                // 黑邊或畫面還沒量好：不送 down、不進筆狀態，這支筆吞到抬起
+                ignoredStylusPointerId = event.getPointerId(index)
+                return true
+            }
+            stylusPointerId = event.getPointerId(index)
+            // 側鍵在落筆當下判讀、整筆不換鍵；寫到一半按側鍵（ACTION_BUTTON_PRESS）不處理，
+            // 部分裝置 DOWN 的 buttonState 帶不帶得到側鍵未實機驗證
+            stylusButton = StylusLogic.buttonFor(event.getToolType(index), event.buttonState)
+            session?.use { NativeBridge.mouseButton(it, true, stylusButton, cursorX, cursorY) }
+            return true
+        }
+        // 筆已落下：只認筆的那個 pointer，其餘（手掌、手指）一律吞掉
+        if (action == MotionEvent.ACTION_POINTER_DOWN) swallowFingersUntilAllLifted = true
+        val index = event.findPointerIndex(stylusPointerId)
+        when (action) {
+            MotionEvent.ACTION_MOVE -> {
+                if (index >= 0) {
+                    // 歷史取樣點只送移動（不重畫），最後一點才重畫；240Hz 筆一幀十幾個點不疊副作用
+                    for (h in 0 until event.historySize) {
+                        moveCursorTo(
+                            event.getHistoricalX(index, h),
+                            event.getHistoricalY(index, h),
+                            redraw = false
+                        )
+                    }
+                    moveCursorTo(event.getX(index), event.getY(index))
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP,
+            MotionEvent.ACTION_CANCEL -> {
+                val upPointerId = if (action == MotionEvent.ACTION_POINTER_UP) {
+                    event.getPointerId(event.actionIndex)
+                } else {
+                    stylusPointerId
+                }
+                if (StylusLogic.shouldReleaseOnUp(action, upPointerId, stylusPointerId)) {
+                    if (index >= 0) moveCursorTo(event.getX(index), event.getY(index))
+                    releaseStylusButton()
+                }
+            }
+        }
+        return true
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // 沒有工作階段時不接觸控；示範模式例外，游標和回饋照常在本機動。
+        // 先清筆狀態：session 解綁後抬筆事件到不了這裡，狀態留著會永遠卡住
+        if (session == null && !demoMode) {
+            clearStylusState()
+            return false
+        }
+        if (handleStylusEvent(event)) return true
+        if (swallowFingersUntilAllLifted) {
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL
+            ) swallowFingersUntilAllLifted = false
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 debugMoves = 0

@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">ホストが Ctrl+Alt+Del を送信しませんでした</string>
     <string name="notice_not_sent">接続していないため、送信されませんでした</string>
     <string name="notice_unverified_host">ホストのバージョン %1$s は確認されていないため、互換性の問題があるかもしれません</string>
+    <string name="notice_protocol_checked_host">ホストのバージョン %1$s：プロトコル確認済み、実機未テスト</string>
 
     <!-- 設定 -->
     <string name="back">戻る</string>
@@ -134,7 +135,7 @@
     <string name="device_wake_sent">%1$s 経由で起動パケットを送信しました。%1$s が同じ LAN にある場合のみ起動します</string>
     <string name="device_wake_no_relay">起動パケットを送れるオンラインのデバイスがありません。まず保存済みデバイスのどれかをオンラインにしてください。</string>
     <string name="device_wake_failed">起動パケットを送信できませんでした</string>
-    <string name="device_needs_pairing">オンライン · ペアリング用トークンが必要</string>
+    <string name="device_needs_pairing">オンライン？ · 未確認、ペアリング用トークンが必要な場合があります</string>
     <string name="device_online_latency">オンライン · %1$d ms</string>
     <string name="device_viewing_latency">接続中 · %1$d ms</string>
     <string name="device_forget_message">このデバイスを忘れますか？保存したトークンも削除されます。</string>
@@ -155,4 +156,9 @@
     <string name="tailscale_import_failed">Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。</string>
     <string name="device_wake_forbidden">オンラインのデバイスはこの接続では起動パケットを送れません。Tailscale 経由で接続して再試行してください。</string>
     <string name="device_wake_bad_mac">保存された MAC アドレスが無効なため、起動パケットは送信されませんでした。</string>
+    <string name="tailscale_replace_credential">認証情報を置き換える</string>
+    <string name="tailscale_clear_credential">認証情報を消去</string>
+    <string name="tailscale_credential_cleared">Tailscale 認証情報を消去しました</string>
+    <string name="tailscale_import_scope_failed">Tailscale インポート失敗：devices:core:read がありません。認証情報は保持しました。スコープを直して再試行してください。</string>
+    <string name="tailscale_credential_save_failed">認証情報を安全に保存できませんでした</string>
 </resources>

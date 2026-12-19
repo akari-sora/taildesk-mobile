@@ -81,6 +81,9 @@ class SessionController(
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "taildesk-session") }
     private val api = TailRemoteApiClient(endpoint.url)
 
+    /** 穩定裝置 ID，第一次連線時產生並存安全儲存，之後每次 offer 都帶同一個 */
+    private val clientId: String by lazy { ClientId.getOrCreate(SecureStore(appContext)) }
+
     /** 使用者另外填的 token；沒填就用網址裡的（由 [TailRemoteApiClient] 自己取）。只留在記憶體裡，不寫紀錄 */
     private val token: String? = token?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -449,7 +452,8 @@ class SessionController(
             streamMode,
             hevcLevel,
             maxWidth,
-            maxHeight
+            maxHeight,
+            clientId
         )
         session.remoteId = remoteId
         checkNotCancelled()

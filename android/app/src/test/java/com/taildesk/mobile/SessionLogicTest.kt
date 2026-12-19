@@ -618,12 +618,28 @@ class SessionLogicTest {
     }
 
     @Test
-    fun verifiedHostVersion() {
-        assertTrue(SessionLogic.isVerifiedHostVersion("2.1.0"))
-        assertTrue(SessionLogic.isVerifiedHostVersion("v2.1.0"))
-        assertTrue(SessionLogic.isVerifiedHostVersion(" 2.1.0 "))
-        assertTrue(SessionLogic.isVerifiedHostVersion(""))
-        assertFalse(SessionLogic.isVerifiedHostVersion("2.2.0"))
-        assertFalse(SessionLogic.isVerifiedHostVersion("2.1"))
+    fun knownHostVersion() {
+        assertTrue(SessionLogic.isKnownHostVersion("2.1.0"))
+        assertTrue(SessionLogic.isKnownHostVersion("v2.2.0"))
+        assertTrue(SessionLogic.isKnownHostVersion(" 2.3.0 "))
+        assertTrue(SessionLogic.isKnownHostVersion("2.3.1"))
+        assertTrue(SessionLogic.isKnownHostVersion(""))
+        assertFalse(SessionLogic.isKnownHostVersion("2.4.0"))
+        assertFalse(SessionLogic.isKnownHostVersion("2.3"))
+        assertFalse(SessionLogic.isKnownHostVersion("vv2.3.0"))
+    }
+
+    @Test
+    fun hostVersionNoticeLevels() {
+        val checked = SessionLogic.Companion.HostVersionNotice.PROTOCOL_CHECKED
+        val unverified = SessionLogic.Companion.HostVersionNotice.UNVERIFIED
+        assertEquals(null, SessionLogic.hostVersionNotice("2.1.0"))
+        assertEquals(null, SessionLogic.hostVersionNotice("v2.1.0"))
+        assertEquals(null, SessionLogic.hostVersionNotice(""))
+        assertEquals(checked, SessionLogic.hostVersionNotice("2.2.0"))
+        assertEquals(checked, SessionLogic.hostVersionNotice("v2.3.0"))
+        assertEquals(checked, SessionLogic.hostVersionNotice(" 2.3.1 "))
+        assertEquals(unverified, SessionLogic.hostVersionNotice("2.4.0"))
+        assertEquals(unverified, SessionLogic.hostVersionNotice("vv2.3.0"))
     }
 }

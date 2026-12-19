@@ -74,6 +74,7 @@
 "notice_sas_failed" = "主机未发送 Ctrl+Alt+Del";
 "notice_fallback_h264" = "HEVC 解码失败，改用 H.264 重新连接";
 "notice_unverified_host" = "主机版本 %@ 未经核对，可能存在不兼容的地方";
+"notice_protocol_checked_host" = "主机版本 %@：protocol 已核对，尚未实测";
 "fail_unreachable" = "无法连接到主机";
 "fail_bad_response" = "无法读取主机的响应";
 "fail_http_status" = "主机返回 HTTP %@";
@@ -94,7 +95,7 @@
 "device_wake_sent" = "已通过 %1$@ 发送唤醒包；只有 %1$@ 与目标在同一局域网时才能唤醒";
 "device_wake_no_relay" = "没有在线设备能发送唤醒包，先让任一台已存设备在线。";
 "device_wake_failed" = "唤醒包发送失败";
-"device_needs_pairing" = "在线 · 需要配对令牌";
+"device_needs_pairing" = "在线？· 无法确认，可能需要配对令牌";
 "device_online_latency" = "在线 · %@ ms";
 "device_viewing_latency" = "已连接 · %@ ms";
 "device_forget_message" = "忘记这台设备？保存的令牌也会一并删除。";
@@ -102,6 +103,7 @@
 "device_name_hint" = "设备名称（例如 mac8）";
 "device_suffix_hint" = "Tailnet 后缀（例如 tail1234.ts.net）";
 "device_add_message" = "在你的 tailnet 上探测这台设备。探测时不发送令牌。";
+"device_tailscale_off_warning" = "看起来 Tailscale 还没连上，设备名称可能泄露到公共 DNS。先连上 Tailscale 再添加设备。";
 "device_add_invalid" = "请输入设备名称和 .ts.net 后缀";
 "device_not_found" = "找不到设备，或它没有运行 TailRemote";
 "tailscale_import" = "从 Tailscale 导入";
@@ -114,3 +116,8 @@
 "tailscale_import_failed" = "Tailscale 导入失败。请确认 credential 有 devices:core:read。";
 "device_wake_forbidden" = "在线设备无法通过这条连接发送唤醒包，请改用 Tailscale 连接后再试。";
 "device_wake_bad_mac" = "保存的 MAC 地址无效，未发送唤醒包。";
+"tailscale_replace_credential" = "更换凭据";
+"tailscale_clear_credential" = "清除凭据";
+"tailscale_credential_cleared" = "已清除 Tailscale 凭据";
+"tailscale_import_scope_failed" = "Tailscale 导入失败：缺少 devices:core:read。凭据已保留，请修正 scope 后重试。";
+"tailscale_credential_save_failed" = "无法安全保存凭据";

@@ -2,7 +2,7 @@
 
 English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) v2.1.0 hosts. The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
+A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) hosts (protocol checked up to v2.3.1; live-host sessions recorded against v2.1.0). The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
 The license is AGPL-3.0 (version 3 only, `AGPL-3.0-only`); the full text is in [LICENSE](LICENSE). For where the protocol comes from and other notes, see [NOTICE.md](NOTICE.md).
 
 
@@ -200,6 +200,34 @@ Not checked:
 - Detecting a dropped connection and reconnecting: only the pure functions that make the decision were tested; it was not tested against a real network interruption.
 - Sending text as keystrokes (key mode, and by default against a Linux host): the mapping table is a US keyboard layout written by this project itself and has not been verified against a host, and typing into a macOS lock-screen password field with it has not been tried on a physical device.
 
+## Host version compatibility
+
+Upstream changes from v2.1.0 to v2.3.1 were checked item by item against
+the changelog and the web viewer's offer code (`web/session.js`,
+`web/api.js`):
+
+- **v2.2.0**: phone-matched virtual displays, display switcher, IME/media
+  key mapping. No signaling break; existing display listing and input
+  events keep working.
+- **v2.3.0**: per-device multi-window coexistence and takeover (#81) via a
+  stable `clientId` in the offer — this app now generates one per device,
+  stores it in Keystore/Keychain, and sends it on every offer. Opt-in
+  HDR10 (`hdr: true`, needs Main10 HEVC decode) is **not** requested: the
+  decode pipeline here is 8-bit, so streams stay SDR. Wide-gamut P3,
+  stereo Opus, and Swap Ctrl/Cmd are host/viewer-side and need no client
+  change. H.264 Main-level probing and dual-stack ICE fixes are
+  viewer/host-side.
+- **v2.3.1**: macOS-only Tailscale Serve 403 hotfix; Windows/Linux stay on
+  v2.3.0, which is why the real-host scripts default to v2.3.0. The
+  workflow pin itself still needs the repo owner to update it (the
+  integration that pushed this cannot write workflow files), so CI
+  still runs v2.1.0 until then.
+
+Honest status: protocol compatibility is checked up to v2.3.1, but the
+recorded live-host sessions are still against v2.1.0. Until the
+real-host CI runs green on v2.3.0, treat newer hosts as
+protocol-checked, not verified.
+
 ## My devices (device discovery)
 
 The desktop TailRemote panel reads the local Tailscale peer list and probes
@@ -220,8 +248,11 @@ each peer; a phone sandbox cannot read that list, so this app gets
   probed and added. Probing sends no token.
 - **Tailscale API read-only import (optional)**: create an OAuth client
   in the admin console with only the `devices:core:read` scope and paste
-  its ID/secret into the app; the desktop devices in the whole tailnet
-  then appear on open, including new ones. The secret stays in secure
+  its ID/secret into the app; on open the app re-imports automatically
+  and the desktop devices in the whole tailnet that answer a probe as
+  TailRemote hosts appear, including new ones. The credential is only
+  saved after it verifies, and can be replaced or cleared in the app.
+  The secret stays in secure
   storage on the device and can be revoked in the console at any time;
   creating the credential needs tailnet admin access. Tailscale offers
   no sign-in authorization flow for third-party apps, so this step
@@ -247,6 +278,28 @@ each peer; a phone sandbox cannot read that list, so this app gets
 Not verified: this discovery flow has not run on a physical phone
 against real hosts, and the OAuth import has not been tried with a real
 credential; the rules themselves have unit tests in Rust, Kotlin and Swift.
+
+## Stylus (S Pen / Apple Pencil)
+
+A pen does not use the finger trackpad gestures. The cursor sits under the
+pen tip (absolute positioning), pen-down holds the mouse button, pen-up
+releases it, and pen hover moves the cursor without a button. On Android
+the stylus side button and the eraser end act as the right button
+(secondary side button: middle; read at pen-down only, and whether every
+device reports it in the down event is not verified on hardware). Apple
+Pencil is always the left button — squeeze/barrel roll are not wired, so
+there is no Pencil right-click. Finger and palm touches are ignored
+while the pen is down and until they all lift. Pen-down in the letterbox
+area is ignored rather than clamped to the edge, and absolute pen
+positioning does not edge-follow the zoomed view.
+
+Pressure, tilt and barrel roll are **not** sent: the current TailRemote
+host protocol has no field for them and drops oversized input frames, so
+there is nothing to forward to yet. Details and the 120 Hz / HDR /
+external-display feasibility notes are in
+[docs/stylus-and-display.md](docs/stylus-and-display.md). Not verified on
+physical pen hardware; the mapping rules have unit tests in Kotlin and
+Swift.
 
 ## Text input modes and the key rows
 

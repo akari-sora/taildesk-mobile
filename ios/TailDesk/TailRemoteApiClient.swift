@@ -60,7 +60,7 @@ final class TailRemoteApiClient {
         self.originHeader = origin
         self.baseUrl = origin
         self.isTailscaleServe = (scheme == "https")
-        self.extractedToken = comps.queryItems?.first(where: { $0.name.caseInsensitiveCompare("token") == .orderedSame })?.value
+        self.extractedToken = Discovery.extractToken(rawUrl)
 
         // Cookie 只放在這個 session 的記憶體裡，不落地。它的值等同權杖（規格 4.2）
         let cfg = URLSessionConfiguration.ephemeral
@@ -219,7 +219,7 @@ final class TailRemoteApiClient {
         return via
     }
 
-    func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int) async throws -> (sessionId: String, answerSdp: String) {
+    func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int, clientId: String = "") async throws -> (sessionId: String, answerSdp: String) {
         var body: [String: Any] = [
             "sdp": sdp,
             "displayID": displayId,
@@ -230,6 +230,10 @@ final class TailRemoteApiClient {
             "maxWidth": (maxW / 2) * 2,
             "maxHeight": (maxH / 2) * 2
         ]
+        // v2.3.0 起的穩定裝置 ID；舊主機忽略未知欄位
+        if ClientId.isValid(clientId) {
+            body["clientId"] = clientId
+        }
         if hevcLevel > 0 {
             body["preferredCodec"] = "H265"
             body["hevcLevel"] = Int(hevcLevel)

@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">主機沒有送出 Ctrl+Alt+Del</string>
     <string name="notice_not_sent">現在沒有連線，沒有送出</string>
     <string name="notice_unverified_host">主機版本 %1$s 沒有核對過，可能有不相容的地方</string>
+    <string name="notice_protocol_checked_host">主機版本 %1$s：protocol 已查核，尚未實測</string>
 
     <!-- 設定 -->
     <string name="back">返回</string>
@@ -134,7 +135,7 @@
     <string name="device_wake_sent">已透過 %1$s 送出喚醒封包；只有 %1$s 與目標在同一個 LAN 時才叫得醒</string>
     <string name="device_wake_no_relay">沒有在線裝置能送喚醒封包，先讓任一台已存裝置在線。</string>
     <string name="device_wake_failed">喚醒封包送不出去</string>
-    <string name="device_needs_pairing">在線 · 需要配對權杖</string>
+    <string name="device_needs_pairing">在線？· 無法確認，可能需要配對權杖</string>
     <string name="device_online_latency">在線 · %1$d ms</string>
     <string name="device_viewing_latency">已連線 · %1$d ms</string>
     <string name="device_forget_message">忘記這台裝置？存好的權杖也會一起刪掉。</string>
@@ -155,4 +156,9 @@
     <string name="tailscale_import_failed">Tailscale 匯入失敗。請確認 credential 有 devices:core:read。</string>
     <string name="device_wake_forbidden">在線裝置無法透過這條連線送喚醒封包，請改用 Tailscale 連線後再試。</string>
     <string name="device_wake_bad_mac">存的 MAC 位址無效，沒有送出喚醒封包。</string>
+    <string name="tailscale_replace_credential">更換憑證</string>
+    <string name="tailscale_clear_credential">清除憑證</string>
+    <string name="tailscale_credential_cleared">已清除 Tailscale 憑證</string>
+    <string name="tailscale_import_scope_failed">Tailscale 匯入失敗：缺少 devices:core:read。憑證已保留，請修正 scope 後重試。</string>
+    <string name="tailscale_credential_save_failed">無法安全儲存憑證</string>
 </resources>

@@ -152,8 +152,12 @@ class GestureLogic(
     var generation = 0
         private set
 
-    /** 手指還按著（Down 之後、Up／Cancel 之前） */
-    private var gestureActive = false
+    /** 手指還按著（Down 之後、Up／Cancel 之前）。筆懸停判要不要搶游標用 */
+    var isGestureActive = false
+        private set
+    private var gestureActive: Boolean
+        get() = isGestureActive
+        set(value) { isGestureActive = value }
 
     /** 世代被作廢時手指還按著：這串觸控剩下的事件全部略過，直到抬起或新的 Down */
     private var staleGesture = false

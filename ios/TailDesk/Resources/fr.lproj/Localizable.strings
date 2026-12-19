@@ -74,6 +74,7 @@
 "notice_sas_failed" = "L'hôte n'a pas envoyé Ctrl+Alt+Del";
 "notice_fallback_h264" = "Échec du décodage HEVC. Reconnexion en H.264.";
 "notice_unverified_host" = "La version %@ de l'hôte n'a pas été vérifiée et peut ne pas être entièrement compatible";
+"notice_protocol_checked_host" = "Version %@ de l'hôte : protocole vérifié, pas encore testé sur un hôte réel";
 "fail_unreachable" = "Impossible de joindre l'hôte";
 "fail_bad_response" = "Impossible de lire la réponse de l'hôte";
 "fail_http_status" = "L'hôte a répondu HTTP %@";
@@ -94,7 +95,7 @@
 "device_wake_sent" = "Paquet de réveil envoyé via %1$@ ; il ne réveille l’appareil que si %1$@ est sur le même LAN";
 "device_wake_no_relay" = "Aucun appareil en ligne ne peut envoyer le paquet de réveil. Mettez d’abord un appareil enregistré en ligne.";
 "device_wake_failed" = "Impossible d’envoyer le paquet de réveil";
-"device_needs_pairing" = "En ligne · jeton d'appairage requis";
+"device_needs_pairing" = "En ligne ? · non confirmé, jeton d'appairage peut-être requis";
 "device_online_latency" = "En ligne · %@ ms";
 "device_viewing_latency" = "Connecté · %@ ms";
 "device_forget_message" = "Oublier cet appareil ? Son jeton enregistré sera aussi supprimé.";
@@ -102,6 +103,7 @@
 "device_name_hint" = "Nom de l'appareil (ex. mac8)";
 "device_suffix_hint" = "Suffixe du tailnet (ex. tail1234.ts.net)";
 "device_add_message" = "Rechercher cet appareil sur votre tailnet. Aucun jeton n'est envoyé pendant la recherche.";
+"device_tailscale_off_warning" = "Tailscale ne semble pas connecté. Le nom de l'appareil pourrait fuiter vers le DNS public. Connectez d'abord Tailscale.";
 "device_add_invalid" = "Saisissez un nom d'appareil et un suffixe .ts.net";
 "device_not_found" = "Appareil introuvable ou TailRemote ne tourne pas";
 "tailscale_import" = "Importer depuis Tailscale";
@@ -114,3 +116,8 @@
 "tailscale_import_failed" = "Échec de l'import Tailscale. Vérifiez que le credential a devices:core:read.";
 "device_wake_forbidden" = "L’appareil en ligne ne peut pas envoyer de paquet de réveil via cette connexion. Connectez-vous via Tailscale et réessayez.";
 "device_wake_bad_mac" = "L’adresse MAC enregistrée est invalide, aucun paquet n’a été envoyé.";
+"tailscale_replace_credential" = "Remplacer l'identifiant";
+"tailscale_clear_credential" = "Effacer l'identifiant";
+"tailscale_credential_cleared" = "Identifiant Tailscale effacé";
+"tailscale_import_scope_failed" = "Échec de l'import Tailscale : devices:core:read manquant. Identifiant conservé ; corrigez la portée et réessayez.";
+"tailscale_credential_save_failed" = "Impossible d'enregistrer l'identifiant en sécurité";

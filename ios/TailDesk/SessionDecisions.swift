@@ -162,6 +162,7 @@ enum UserNotice: Equatable {
     case sasFailed
     case hevcFallback
     case untestedHostVersion(String)
+    case protocolCheckedHostVersion(String)
 
     /// 這則訊息在字串表裡的鍵和參數。畫面上的文字是 `text`（在 App 的 `L10n.swift`）。
     var message: LocalizedMessage {
@@ -209,6 +210,8 @@ enum UserNotice: Equatable {
             return LocalizedMessage("notice_fallback_h264")
         case .untestedHostVersion(let version):
             return LocalizedMessage("notice_unverified_host", version)
+        case .protocolCheckedHostVersion(let version):
+            return LocalizedMessage("notice_protocol_checked_host", version)
         }
     }
 }
@@ -301,8 +304,14 @@ struct SessionPolicy {
     /// 還沒解出任何畫面時，連續解碼失敗幾次就放棄。自己取的值，沒有在裝置上量過
     static let maxDecodeFailuresWithoutPicture = 3
 
-    /// 跟這份程式核對過的主機版本（規格第 1 節）
+    /// 真 host 實測過的主機版本
     static let verifiedHostVersion = "2.1.0"
+
+    /// Protocol 已逐項查核到的版本，尚未對真 host 實測，不要當成已驗證
+    static let protocolCheckedHostVersion = "2.3.1"
+
+    /// 已知的版本：實測過的 + protocol 查核過的（後者跳較輕的一次性提醒）
+    static let knownHostVersions: Set<String> = ["2.1.0", "2.2.0", "2.3.0", "2.3.1"]
 
     /// 規格 5.2 的 fps 只能是 30、60、90、120；這裡固定要 60
     static let offerFps = 60
@@ -439,8 +448,12 @@ struct SessionPolicy {
 
     static func hostVersionNotice(_ version: String) -> UserNotice? {
         let trimmed = version.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty || trimmed == verifiedHostVersion || trimmed == "v" + verifiedHostVersion {
+        let bare = trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? String(trimmed.dropFirst()) : trimmed
+        if trimmed.isEmpty || bare == verifiedHostVersion {
             return nil
+        }
+        if knownHostVersions.contains(bare) {
+            return .protocolCheckedHostVersion(trimmed)
         }
         return .untestedHostVersion(trimmed)
     }
@@ -790,5 +803,37 @@ struct StickyModifiers: Equatable {
     /// 工作階段已經不在了（核心關閉時會自己放開所有按鍵）：只清掉本機的狀態，不產生事件
     mutating func forget() {
         held.removeAll()
+    }
+}
+
+/// Apple Pencil 的純邏輯（跟 Android StylusLogic 對齊）。
+/// 筆走絕對定位：筆尖指哪裡游標就到哪裡，落筆按住左鍵、抬筆放開，
+/// 不走手指的觸控板增益與輕點判讀。主機協定沒有 pressure／tilt／barrel
+/// 欄位（見 docs/stylus-and-display.md），壓感根本不讀——讀了沒地方送就是死碼。
+enum StylusDecisions {
+    /// View 座標換成畫面比例（0 到 1），超出畫面矩形夾到邊緣；矩形無效回 nil
+    static func norm(point: CGPoint, in pictureRect: CGRect) -> CGPoint? {
+        guard pictureRect.width > 0, pictureRect.height > 0,
+              point.x.isFinite, point.y.isFinite else { return nil }
+        return CGPoint(
+            x: min(1.0, max(0.0, (point.x - pictureRect.minX) / pictureRect.width)),
+            y: min(1.0, max(0.0, (point.y - pictureRect.minY) / pictureRect.height))
+        )
+    }
+
+    /// 點是不是落在畫面矩形內（黑邊不算）。落筆／懸停在黑邊一律忽略，不夾到邊緣誤點
+    static func isInside(point: CGPoint, in pictureRect: CGRect) -> Bool {
+        pictureRect.width > 0 && pictureRect.height > 0
+            && point.x.isFinite && point.y.isFinite
+            && point.x >= pictureRect.minX && point.x <= pictureRect.maxX
+            && point.y >= pictureRect.minY && point.y <= pictureRect.maxY
+    }
+
+    /// 懸停要不要移游標：筆已落下不移；手指手勢進行中也不移（手指拖曳時筆不搶游標）；
+    /// recognizer 只在 began／changed 移，ended／cancelled 不補移一次
+    static func hoverShouldMove(
+        pencilDown: Bool, fingerGestureActive: Bool, recognizerActive: Bool
+    ) -> Bool {
+        !pencilDown && !fingerGestureActive && recognizerActive
     }
 }

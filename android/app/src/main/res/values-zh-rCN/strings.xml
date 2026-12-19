@@ -70,6 +70,7 @@
     <string name="notice_sas_failed">主机未发送 Ctrl+Alt+Del</string>
     <string name="notice_not_sent">当前未连接，未发送</string>
     <string name="notice_unverified_host">主机版本 %1$s 未经核对，可能存在不兼容的地方</string>
+    <string name="notice_protocol_checked_host">主机版本 %1$s：protocol 已核对，尚未实测</string>
 
     <!-- 設定 -->
     <string name="back">返回</string>
@@ -134,7 +135,7 @@
     <string name="device_wake_sent">已通过 %1$s 发送唤醒包；只有 %1$s 与目标在同一局域网时才能唤醒</string>
     <string name="device_wake_no_relay">没有在线设备能发送唤醒包，先让任一台已存设备在线。</string>
     <string name="device_wake_failed">唤醒包发送失败</string>
-    <string name="device_needs_pairing">在线 · 需要配对令牌</string>
+    <string name="device_needs_pairing">在线？· 无法确认，可能需要配对令牌</string>
     <string name="device_online_latency">在线 · %1$d ms</string>
     <string name="device_viewing_latency">已连接 · %1$d ms</string>
     <string name="device_forget_message">忘记这台设备？保存的令牌也会一并删除。</string>
@@ -155,4 +156,9 @@
     <string name="tailscale_import_failed">Tailscale 导入失败。请确认 credential 有 devices:core:read。</string>
     <string name="device_wake_forbidden">在线设备无法通过这条连接发送唤醒包，请改用 Tailscale 连接后再试。</string>
     <string name="device_wake_bad_mac">保存的 MAC 地址无效，未发送唤醒包。</string>
+    <string name="tailscale_replace_credential">更换凭据</string>
+    <string name="tailscale_clear_credential">清除凭据</string>
+    <string name="tailscale_credential_cleared">已清除 Tailscale 凭据</string>
+    <string name="tailscale_import_scope_failed">Tailscale 导入失败：缺少 devices:core:read。凭据已保留，请修正 scope 后重试。</string>
+    <string name="tailscale_credential_save_failed">无法安全保存凭据</string>
 </resources>

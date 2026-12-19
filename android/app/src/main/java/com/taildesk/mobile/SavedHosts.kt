@@ -50,10 +50,14 @@ object SavedHosts {
      * 同一個位址已經在清單裡就更新它、不重複：名稱有給新的才換，
      * 螢幕 id 有給新的才換，沒給就留舊的。
      */
+    /** 裝置身分：正規化 origin；解析不了就退回拿掉 token 的原字串 */
+    fun identity(address: String): String =
+        Discovery.normalizeOrigin(address) ?: stripToken(address)
+
     fun upsert(hosts: List<SavedHost>, host: SavedHost): List<SavedHost> {
-        val address = stripToken(host.address)
+        val address = identity(host.address)
         if (address.isEmpty()) return hosts
-        val existing = hosts.firstOrNull { it.address == address }
+        val existing = hosts.firstOrNull { identity(it.address) == address }
         val merged = SavedHost(
             name = host.name.trim().ifBlank { existing?.name ?: defaultName(address) },
             address = address,
@@ -64,14 +68,15 @@ object SavedHosts {
                 ?: existing?.broadcast,
             subnet = host.subnet?.let { Discovery.normalizeSubnet(it) } ?: existing?.subnet
         )
-        return (listOf(merged) + hosts.filter { it.address != address }).take(MAX_HOSTS)
+        return (listOf(merged) + hosts.filter { identity(it.address) != address })
+            .take(MAX_HOSTS)
     }
 
     fun remove(hosts: List<SavedHost>, address: String): List<SavedHost> =
-        hosts.filter { it.address != stripToken(address) }
+        hosts.filter { identity(it.address) != identity(address) }
 
     fun find(hosts: List<SavedHost>, address: String): SavedHost? =
-        hosts.firstOrNull { it.address == stripToken(address) }
+        hosts.firstOrNull { identity(it.address) == identity(address) }
 
     /** 更新某台的 WoL 資訊，不改變清單順序（探測時用，不要把裝置往前跳） */
     fun withWolInfo(
@@ -122,7 +127,7 @@ object SavedHosts {
             if (line.isEmpty()) continue
             val fields = line.split('\t').map { unescape(it) }
             if (fields.size < 2) continue
-            val address = stripToken(fields[1])
+            val address = identity(fields[1])
             if (address.isEmpty() || out.any { it.address == address }) continue
             out += SavedHost(
                 name = fields[0].trim().ifBlank { defaultName(address) },

@@ -6,6 +6,28 @@ import Foundation
 /// 這是可選功能，預設關閉，沒有憑證就不會呼叫。
 enum TailscaleApiClient {
 
+    /// Ephemeral session：不落地 cookie/cache，也不跟 redirect
+    /// （跟 Android 一致；redirect 會把 Authorization/secret 帶去別處）。
+    private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieAcceptPolicy = .never
+        config.httpShouldSetCookies = false
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config, delegate: NoRedirectDelegate(), delegateQueue: nil)
+    }()
+
     struct ApiError: Error {
         let status: Int
     }
@@ -18,7 +40,7 @@ enum TailscaleApiClient {
         var req = URLRequest(url: url)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.timeoutInterval = 10
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw ApiError(status: 0) }
         guard http.statusCode == 200 else { throw ApiError(status: http.statusCode) }
         return parseDevices(data)
@@ -48,7 +70,7 @@ enum TailscaleApiClient {
             }
             .joined(separator: "&")
             .data(using: .utf8)
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw ApiError(status: 0) }
         guard http.statusCode == 200 else { throw ApiError(status: http.statusCode) }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]

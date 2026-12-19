@@ -73,6 +73,7 @@
     <string name="notice_sas_failed">The host didn\'t send Ctrl+Alt+Del</string>
     <string name="notice_not_sent">Not connected, so nothing was sent</string>
     <string name="notice_unverified_host">Host version %1$s hasn\'t been verified and may not be fully compatible</string>
+    <string name="notice_protocol_checked_host">Host version %1$s: protocol checked, not yet tested on a real host</string>
 
     <!-- 設定 -->
     <string name="back">Back</string>
@@ -138,7 +139,7 @@
     <string name="device_wake_sent">Wake packet sent via %1$s; it only wakes the device if %1$s is on the same LAN</string>
     <string name="device_wake_no_relay">No online device can send the wake packet. Bring any saved device online first.</string>
     <string name="device_wake_failed">Could not send the wake packet</string>
-    <string name="device_needs_pairing">Online · needs pairing token</string>
+    <string name="device_needs_pairing">Online? · couldn\'t confirm, may need pairing token</string>
     <string name="device_online_latency">Online · %1$d ms</string>
     <string name="device_viewing_latency">Connected · %1$d ms</string>
     <string name="device_forget_message">Forget this device? Its saved token is deleted too.</string>
@@ -159,4 +160,9 @@
     <string name="tailscale_import_failed">Tailscale import failed. Check the credential has devices:core:read.</string>
     <string name="device_wake_forbidden">The online device cannot send wake packets over this connection. Connect via Tailscale and try again.</string>
     <string name="device_wake_bad_mac">The saved MAC address is invalid, so no wake packet was sent.</string>
+    <string name="tailscale_replace_credential">Replace credential</string>
+    <string name="tailscale_clear_credential">Clear credential</string>
+    <string name="tailscale_credential_cleared">Tailscale credential cleared</string>
+    <string name="tailscale_import_scope_failed">Tailscale import failed: the credential lacks devices:core:read. It was kept; fix the scope and try again.</string>
+    <string name="tailscale_credential_save_failed">Couldn\'t save the credential securely on this device</string>
 </resources>
