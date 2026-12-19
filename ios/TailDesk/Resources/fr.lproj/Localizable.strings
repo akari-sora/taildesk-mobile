@@ -90,6 +90,10 @@
 "device_switch" = "Basculer";
 "device_probing" = "Vérification…";
 "device_offline" = "Hors ligne";
+"device_wake" = "Réveiller";
+"device_wake_sent" = "Paquet de réveil envoyé via %@";
+"device_wake_no_relay" = "Aucun appareil en ligne ne peut envoyer le paquet de réveil. Mettez d’abord un appareil enregistré en ligne.";
+"device_wake_failed" = "Impossible d’envoyer le paquet de réveil";
 "device_needs_pairing" = "En ligne · jeton d'appairage requis";
 "device_online_latency" = "En ligne · %@ ms";
 "device_viewing_latency" = "Connecté · %@ ms";

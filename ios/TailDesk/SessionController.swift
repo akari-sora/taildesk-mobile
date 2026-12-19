@@ -273,6 +273,9 @@ final class SessionController: RemoteInputSink {
     /// 最近一次 /api/status 的主機名稱和 Serve 網址（裝置發現存清單、學 suffix 用）
     private(set) var hostName = ""
     private(set) var hostStatusUrl = ""
+    /// 最近一次 /api/status 的 LAN 介面與可喚醒裝置（WoL 記 MAC 用）
+    private(set) var hostLan: [Discovery.LanInterface] = []
+    private(set) var hostWakeablePeers: [Discovery.WakeablePeer] = []
     var isWindowsHost: Bool { SessionPolicy.isWindowsHost(platform: hostPlatform) }
 
     private weak var canvas: RemoteTouchCanvasView?
@@ -506,6 +509,8 @@ final class SessionController: RemoteInputSink {
         hostPlatform = status.platform
         hostName = status.hostName
         hostStatusUrl = status.statusUrl
+        hostLan = status.lan
+        hostWakeablePeers = status.wakeablePeers
         delegate?.sessionControllerDidUpdateHost(self)
         if !versionNoticePosted, let notice = SessionPolicy.hostVersionNotice(status.hostVersion) {
             versionNoticePosted = true

@@ -130,6 +130,10 @@
     <string name="device_switch">切換</string>
     <string name="device_probing">探測中…</string>
     <string name="device_offline">離線</string>
+    <string name="device_wake">喚醒</string>
+    <string name="device_wake_sent">已透過 %1$s 送出喚醒封包</string>
+    <string name="device_wake_no_relay">沒有在線裝置能送喚醒封包，先讓任一台已存裝置在線。</string>
+    <string name="device_wake_failed">喚醒封包送不出去</string>
     <string name="device_needs_pairing">在線 · 需要配對權杖</string>
     <string name="device_online_latency">在線 · %1$d ms</string>
     <string name="device_viewing_latency">已連線 · %1$d ms</string>

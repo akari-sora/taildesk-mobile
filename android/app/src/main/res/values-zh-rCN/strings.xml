@@ -130,6 +130,10 @@
     <string name="device_switch">切换</string>
     <string name="device_probing">探测中…</string>
     <string name="device_offline">离线</string>
+    <string name="device_wake">唤醒</string>
+    <string name="device_wake_sent">已通过 %1$s 发送唤醒包</string>
+    <string name="device_wake_no_relay">没有在线设备能发送唤醒包，先让任一台已存设备在线。</string>
+    <string name="device_wake_failed">唤醒包发送失败</string>
     <string name="device_needs_pairing">在线 · 需要配对令牌</string>
     <string name="device_online_latency">在线 · %1$d ms</string>
     <string name="device_viewing_latency">已连接 · %1$d ms</string>

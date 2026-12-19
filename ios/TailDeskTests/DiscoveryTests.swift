@@ -59,4 +59,49 @@ final class DiscoveryTests: XCTestCase {
             "http://192.168.1.10:7444/?x=1"
         )
     }
+
+    func testNormalizeMacAcceptsColonAndDash() {
+        XCTAssertEqual(Discovery.normalizeMac("aa:bb:cc:dd:ee:01"), "AA:BB:CC:DD:EE:01")
+        XCTAssertEqual(Discovery.normalizeMac("AA-BB-CC-DD-EE-01"), "AA:BB:CC:DD:EE:01")
+        XCTAssertNil(Discovery.normalizeMac("00:00:00:00:00:00"))
+        XCTAssertNil(Discovery.normalizeMac("FF:FF:FF:FF:FF:FF"))
+        XCTAssertNil(Discovery.normalizeMac("aa:bb:cc"))
+    }
+
+    func testWakeTargetPicksFirstValidLan() {
+        let lan = [
+            Discovery.LanInterface(mac: "bad", broadcast: "192.168.1.255"),
+            Discovery.LanInterface(mac: "aa:bb:cc:dd:ee:01", broadcast: "127.0.0.1"),
+            Discovery.LanInterface(mac: "aa:bb:cc:dd:ee:02", broadcast: "10.0.0.255"),
+        ]
+        let target = Discovery.wakeTarget(lan: lan)
+        XCTAssertEqual(target?.mac, "AA:BB:CC:DD:EE:02")
+        XCTAssertEqual(target?.broadcast, "10.0.0.255")
+        XCTAssertTrue(Discovery.isValidBroadcast("255.255.255.255"))
+        XCTAssertFalse(Discovery.isValidBroadcast("0.0.0.0"))
+    }
+
+    func testPickRelayHostSkipsTargetOfflineAndDirect() {
+        let devices = [
+            SavedDevice(name: "mac8", address: "https://mac8.tail1.ts.net:7443"),
+            SavedDevice(name: "lan", address: "http://192.168.1.9:7443"),
+            SavedDevice(name: "mac9", address: "https://mac9.tail1.ts.net:7443"),
+        ]
+        let results: [String: Discovery.ProbeResult] = [
+            "https://mac8.tail1.ts.net:7443": .init(online: false),
+            "http://192.168.1.9:7443": .init(online: true, needsPairing: true),
+            "https://mac9.tail1.ts.net:7443": .init(online: true),
+        ]
+        XCTAssertEqual(
+            Discovery.pickRelayHost(
+                devices: devices, results: results,
+                targetAddress: "https://mac8.tail1.ts.net:7443"
+            )?.name,
+            "mac9"
+        )
+        XCTAssertNil(Discovery.pickRelayHost(
+            devices: Array(devices.prefix(2)), results: results,
+            targetAddress: devices[0].address
+        ))
+    }
 }

@@ -90,6 +90,10 @@
 "device_switch" = "切り替え";
 "device_probing" = "確認中…";
 "device_offline" = "オフライン";
+"device_wake" = "起動";
+"device_wake_sent" = "%@ 経由で起動パケットを送信しました";
+"device_wake_no_relay" = "起動パケットを送れるオンラインのデバイスがありません。まず保存済みデバイスのどれかをオンラインにしてください。";
+"device_wake_failed" = "起動パケットを送信できませんでした";
 "device_needs_pairing" = "オンライン · ペアリング用トークンが必要";
 "device_online_latency" = "オンライン · %@ ms";
 "device_viewing_latency" = "接続中 · %@ ms";

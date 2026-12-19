@@ -130,6 +130,10 @@
     <string name="device_switch">Wechseln</string>
     <string name="device_probing">Wird geprüft…</string>
     <string name="device_offline">Offline</string>
+    <string name="device_wake">Aufwecken</string>
+    <string name="device_wake_sent">Aufweckpaket über %1$s gesendet</string>
+    <string name="device_wake_no_relay">Kein Online-Gerät kann das Aufweckpaket senden. Bringen Sie zuerst ein gespeichertes Gerät online.</string>
+    <string name="device_wake_failed">Aufweckpaket konnte nicht gesendet werden</string>
     <string name="device_needs_pairing">Online · Kopplungstoken nötig</string>
     <string name="device_online_latency">Online · %1$d ms</string>
     <string name="device_viewing_latency">Verbunden · %1$d ms</string>

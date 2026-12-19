@@ -47,7 +47,11 @@ class TailRemoteApiClient(rawUrl: String) {
         val hostVersion: String,
         val permissionsReady: Boolean,
         /** 主機自己的 Serve 網址，裝置發現用它學 tailnet suffix；沒有是空字串 */
-        val statusUrl: String = ""
+        val statusUrl: String = "",
+        /** 主機自己的 LAN 介面（Tailnet 路徑才有），WoL 記 MAC 用 */
+        val lan: List<Discovery.LanInterface> = emptyList(),
+        /** 同 LAN 的離線可喚醒裝置（Tailnet 路徑才有） */
+        val wakeablePeers: List<Discovery.WakeablePeer> = emptyList()
     ) {
         /** 沒選過螢幕時的預設：主螢幕，沒有標主螢幕就第一台 */
         val primaryDisplayId: String
@@ -129,7 +133,9 @@ class TailRemoteApiClient(rawUrl: String) {
             supportsHevc = hevc,
             hostVersion = ver,
             permissionsReady = rec && acc,
-            statusUrl = json.optString("url", "").trim()
+            statusUrl = json.optString("url", "").trim(),
+            lan = parseLan(json.optJSONArray("lan")),
+            wakeablePeers = parseWakeablePeers(json.optJSONArray("wakeablePeers"))
         )
     }
 
@@ -156,7 +162,8 @@ class TailRemoteApiClient(rawUrl: String) {
                             latencyMs = (System.nanoTime() - started) / 1_000_000,
                             viewing = json.optBoolean("viewing", false),
                             deviceName = json.optString("name").trim(),
-                            deviceType = json.optString("deviceType").trim()
+                            deviceType = json.optString("deviceType").trim(),
+                            lan = parseLan(json.optJSONArray("lan"))
                         )
                     }
                 }
@@ -165,6 +172,55 @@ class TailRemoteApiClient(rawUrl: String) {
             }
         } catch (e: Exception) {
             Discovery.ProbeResult(online = false)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseLan(array: org.json.JSONArray?): List<Discovery.LanInterface> {
+        if (array == null) return emptyList()
+        val out = ArrayList<Discovery.LanInterface>()
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            out += Discovery.LanInterface(
+                mac = row.optString("mac").trim(),
+                ip = row.optString("ip").trim(),
+                broadcast = row.optString("broadcast").trim(),
+                subnet = row.optString("subnet").trim()
+            )
+        }
+        return out
+    }
+
+    private fun parseWakeablePeers(array: org.json.JSONArray?): List<Discovery.WakeablePeer> {
+        if (array == null) return emptyList()
+        val out = ArrayList<Discovery.WakeablePeer>()
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            out += Discovery.WakeablePeer(
+                name = row.optString("name").trim(),
+                mac = row.optString("mac").trim(),
+                broadcast = row.optString("broadcast").trim()
+            )
+        }
+        return out
+    }
+
+    /**
+     * Wake-on-LAN：請這台（在線的）host 送 magic packet。
+     * 上游 `POST /api/wake {mac, broadcast?}` 回 `{ok, mac, via, relayed}`；
+     * Direct 路徑回 403（Tailnet access required）。回 via 名稱。
+     */
+    fun wake(mac: String, broadcast: String?): String {
+        val payload = JSONObject().put("mac", mac)
+        if (!broadcast.isNullOrBlank()) payload.put("broadcast", broadcast)
+        val conn = openWithOrigin("/api/wake", "POST")
+        try {
+            conn.outputStream.use { it.write(payload.toString().toByteArray()) }
+            val code = conn.responseCode
+            if (code != 200) throw HttpStatusException("/api/wake", code)
+            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            return json.optString("via").trim()
         } finally {
             conn.disconnect()
         }

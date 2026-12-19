@@ -854,7 +854,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
 
     // MARK: 裝置發現
 
-    private func refreshDevices() {
+    private func refreshDevices(probe: Bool = true) {
         let devices = SavedDevices.all
         devicesEmptyLabel.isHidden = !devices.isEmpty
         for view in devicesStack.arrangedSubviews {
@@ -879,7 +879,18 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                     ? L("device_switch") : L("device_connect")
             )
             connect.accessibilityLabel = "\(L("device_connect")) \(device.name)"
-            let row = UIStackView(arrangedSubviews: [texts, connect])
+            // 離線且學過 MAC 才給喚醒按鈕；透過任一在線 host 送 magic packet
+            var rowSubviews: [UIView] = [texts]
+            if let result = probeResults[device.address],
+               !result.online, device.mac != nil {
+                let wake = Theme.makeQuietButton(title: L("device_wake"))
+                wake.accessibilityLabel = "\(L("device_wake")) \(device.name)"
+                wake.addTarget(self, action: #selector(deviceWakeTapped(_:)), for: .touchUpInside)
+                wake.tag = devices.firstIndex(of: device) ?? 0
+                rowSubviews.append(wake)
+            }
+            rowSubviews.append(connect)
+            let row = UIStackView(arrangedSubviews: rowSubviews)
             row.axis = .horizontal
             row.alignment = .center
             row.spacing = 8
@@ -898,7 +909,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             connect.tag = devices.firstIndex(of: device) ?? 0
             devicesStack.addArrangedSubview(row)
         }
-        probeDevices(devices)
+        if probe { probeDevices(devices) }
     }
 
     private func probeStatusText(_ result: Discovery.ProbeResult?) -> String {
@@ -916,6 +927,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         guard !devices.isEmpty, demo == nil else { return }
         discoveryGeneration += 1
         let generation = discoveryGeneration
+        var pending = devices.count
         for device in devices {
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -928,11 +940,48 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                 guard generation == self.discoveryGeneration else { return }
                 self.probeResults[device.address] = result
                 self.probeStatusLabels[device.address]?.text = self.probeStatusText(result)
+                // 探測順便學 WoL 資訊：離線後才有 MAC 可喚醒
+                if let target = Discovery.wakeTarget(lan: result.lan) {
+                    SavedDevices.updateWolInfo(
+                        address: device.address, mac: target.mac, broadcast: target.broadcast
+                    )
+                }
                 if result.online, !result.deviceName.isEmpty,
                    device.name == SavedDevices.defaultName(for: device.address),
                    result.deviceName != device.name {
                     SavedDevices.upsert(name: result.deviceName, address: device.address)
                 }
+                pending -= 1
+                // 全部探完重建一次，讓喚醒按鈕依結果出現（不再探測，避免迴圈）
+                if pending == 0 { self.refreshDevices(probe: false) }
+            }
+        }
+    }
+
+    /// 喚醒離線裝置：找一台在線已存 host 幫忙送 magic packet
+    @objc private func deviceWakeTapped(_ sender: UIButton) {
+        let devices = SavedDevices.all
+        guard devices.indices.contains(sender.tag) else { return }
+        let device = devices[sender.tag]
+        guard let mac = device.mac else { return }
+        guard let relay = Discovery.pickRelayHost(
+            devices: devices, results: probeResults, targetAddress: device.address
+        ) else {
+            showNotice(L("device_wake_no_relay"))
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let api = try TailRemoteApiClient(rawUrl: relay.address)
+                let via = try await api.wake(mac: mac, broadcast: device.broadcast)
+                self.showNotice(L("device_wake_sent", via.isEmpty ? relay.name : via))
+                // 給它開機時間，稍後重新探測更新狀態
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                    self?.refreshDevices()
+                }
+            } catch {
+                self.showNotice(L("device_wake_failed"))
             }
         }
     }
@@ -1393,6 +1442,21 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         let token = (tokenField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !token.isEmpty {
             SecureStore.put(token, for: SecureStore.hostTokenKey(address: hostText))
+        }
+        // WoL：記住這台的 MAC/broadcast，並把同 LAN 離線裝置的 MAC
+        // 併進同名已存裝置，之後離線時能一鍵喚醒
+        if let target = Discovery.wakeTarget(lan: controller.hostLan) {
+            SavedDevices.updateWolInfo(
+                address: hostText, mac: target.mac, broadcast: target.broadcast
+            )
+        }
+        for peer in controller.hostWakeablePeers {
+            guard let match = SavedDevices.all.first(where: {
+                $0.name.caseInsensitiveCompare(peer.name) == .orderedSame
+            }) else { continue }
+            SavedDevices.updateWolInfo(
+                address: match.address, mac: peer.mac, broadcast: peer.broadcast
+            )
         }
         if let suffix = Discovery.tailnetSuffix(fromStatusUrl: controller.hostStatusUrl)
             ?? Discovery.tailnetSuffix(fromStatusUrl: hostText) {
