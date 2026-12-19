@@ -258,6 +258,23 @@ each peer; a phone sandbox cannot read that list, so this app gets
   no sign-in authorization flow for third-party apps, so this step
   cannot be done with one tap inside the app.
 
+- **Wake-on-LAN**: while a device is online, the app remembers its MAC,
+  LAN broadcast address and subnet (from the `lan` list in
+  `/api/device` / `/api/status`, plus `wakeablePeers` for offline
+  devices on the same LAN — matched by name only when the name is
+  unambiguous and no MAC is known yet). An offline saved device then
+  shows a Wake button; tapping it asks online saved hosts to send the
+  magic packet via `POST /api/wake`, trying hosts on the same subnet
+  first and falling through to the next host on failure (the upstream
+  host only accepts this over the tailnet, not Direct mode). A sent
+  packet only wakes the device if the relay is actually on its LAN, and
+  the app says so. If no saved device is online, the app says so
+  instead of failing silently. The MAC is not a secret and is stored
+  with the device list; tokens still only live in Keystore / Keychain.
+  Downgrading to an older build loses the stored MAC/broadcast/subnet
+  (Wake-on-LAN has to relearn them); the device list itself stays
+  intact.
+
 Not verified: this discovery flow has not run on a physical phone
 against real hosts, and the OAuth import has not been tried with a real
 credential; the rules themselves have unit tests in Rust, Kotlin and Swift.

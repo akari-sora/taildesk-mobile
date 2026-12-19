@@ -10,7 +10,13 @@ package com.taildesk.mobile
 data class SavedHost(
     val name: String,
     val address: String,
-    val displayId: String? = null
+    val displayId: String? = null,
+    /** Wake-on-LAN 用的 MAC（正規化後）；還沒學到是 null。不是 secret */
+    val mac: String? = null,
+    /** WoL broadcast 位址；還沒學到是 null */
+    val broadcast: String? = null,
+    /** WoL subnet（正規化 CIDR）；挑同 LAN relay 用，還沒學到是 null */
+    val subnet: String? = null
 )
 
 object SavedHosts {
@@ -55,7 +61,12 @@ object SavedHosts {
         val merged = SavedHost(
             name = host.name.trim().ifBlank { existing?.name ?: defaultName(address) },
             address = address,
-            displayId = host.displayId?.trim()?.takeIf { it.isNotEmpty() } ?: existing?.displayId
+            displayId = host.displayId?.trim()?.takeIf { it.isNotEmpty() } ?: existing?.displayId,
+            mac = host.mac?.let { Discovery.normalizeMac(it) } ?: existing?.mac,
+            broadcast = host.broadcast?.trim()
+                ?.takeIf { Discovery.isValidBroadcast(it, host.subnet ?: "") }
+                ?: existing?.broadcast,
+            subnet = host.subnet?.let { Discovery.normalizeSubnet(it) } ?: existing?.subnet
         )
         return (listOf(merged) + hosts.filter { identity(it.address) != address })
             .take(MAX_HOSTS)
@@ -67,13 +78,45 @@ object SavedHosts {
     fun find(hosts: List<SavedHost>, address: String): SavedHost? =
         hosts.firstOrNull { identity(it.address) == identity(address) }
 
+    /** 更新某台的 WoL 資訊，不改變清單順序（探測時用，不要把裝置往前跳） */
+    fun withWolInfo(
+        hosts: List<SavedHost>,
+        address: String,
+        mac: String?,
+        broadcast: String?,
+        subnet: String? = null,
+        onlyIfNoMac: Boolean = false
+    ): List<SavedHost> {
+        val cleanMac = mac?.let { Discovery.normalizeMac(it) } ?: return hosts
+        val cleanSubnet = subnet?.let { Discovery.normalizeSubnet(it) }
+        val cleanBroadcast = broadcast?.trim()
+            ?.takeIf { Discovery.isValidBroadcast(it, cleanSubnet ?: "") }
+        return hosts.map { host ->
+            if (host.address == stripToken(address) &&
+                !(onlyIfNoMac && host.mac?.let { Discovery.normalizeMac(it) } != null)
+            ) {
+                host.copy(
+                    mac = cleanMac,
+                    broadcast = cleanBroadcast ?: host.broadcast,
+                    subnet = cleanSubnet ?: host.subnet
+                )
+            } else host
+        }
+    }
+
     // ---- 序列化 ----
+    // 欄位依序 name/address/displayId/mac/broadcast/subnet，後加的欄位
+    // 舊版讀到只取前面幾欄：降版會遺失 MAC/broadcast/subnet（WoL 要重學），
+    // 不會壞清單本身。
     // 一台一行，欄位用 tab 分開；欄位裡的反斜線、tab、換行跳脫成 \\、\t、\n。
     // 讀不回來的行直接跳過，不要因為一筆壞資料整份清單都不見。
 
     fun serialize(hosts: List<SavedHost>): String =
         hosts.joinToString("\n") { host ->
-            listOf(host.name, host.address, host.displayId.orEmpty())
+            listOf(
+                host.name, host.address, host.displayId.orEmpty(),
+                host.mac.orEmpty(), host.broadcast.orEmpty(), host.subnet.orEmpty()
+            )
                 .joinToString("\t") { escape(it) }
         }
 
@@ -89,7 +132,15 @@ object SavedHosts {
             out += SavedHost(
                 name = fields[0].trim().ifBlank { defaultName(address) },
                 address = address,
-                displayId = fields.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+                displayId = fields.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() },
+                mac = fields.getOrNull(3)?.let { Discovery.normalizeMac(it) },
+                broadcast = fields.getOrNull(4)?.trim()
+                    ?.takeIf {
+                        Discovery.isValidBroadcast(
+                            it, fields.getOrNull(5)?.trim().orEmpty()
+                        )
+                    },
+                subnet = fields.getOrNull(5)?.let { Discovery.normalizeSubnet(it) }
             )
             if (out.size >= MAX_HOSTS) break
         }

@@ -91,6 +91,10 @@
 "device_switch" = "Cambiar";
 "device_probing" = "Comprobando…";
 "device_offline" = "Sin conexión";
+"device_wake" = "Despertar";
+"device_wake_sent" = "Paquete de activación enviado mediante %1$@; solo activa el dispositivo si %1$@ está en la misma LAN";
+"device_wake_no_relay" = "Ningún dispositivo en línea puede enviar el paquete de activación. Pon primero en línea un dispositivo guardado.";
+"device_wake_failed" = "No se pudo enviar el paquete de activación";
 "device_needs_pairing" = "¿En línea? · sin confirmar, puede necesitar token de emparejamiento";
 "device_online_latency" = "En línea · %@ ms";
 "device_viewing_latency" = "Conectado · %@ ms";
@@ -110,6 +114,8 @@
 "tailscale_importing" = "Importando dispositivos desde Tailscale…";
 "tailscale_import_done" = "Se importaron %@ dispositivo(s) nuevo(s)";
 "tailscale_import_failed" = "La importación de Tailscale falló. Comprueba que la credencial tenga devices:core:read.";
+"device_wake_forbidden" = "El dispositivo en línea no puede enviar paquetes de activación por esta conexión. Conéctate mediante Tailscale e inténtalo de nuevo.";
+"device_wake_bad_mac" = "La dirección MAC guardada no es válida, no se envió ningún paquete.";
 "tailscale_replace_credential" = "Reemplazar credencial";
 "tailscale_clear_credential" = "Borrar credencial";
 "tailscale_credential_cleared" = "Credencial de Tailscale borrada";

@@ -91,6 +91,10 @@
 "device_switch" = "切换";
 "device_probing" = "探测中…";
 "device_offline" = "离线";
+"device_wake" = "唤醒";
+"device_wake_sent" = "已通过 %1$@ 发送唤醒包；只有 %1$@ 与目标在同一局域网时才能唤醒";
+"device_wake_no_relay" = "没有在线设备能发送唤醒包，先让任一台已存设备在线。";
+"device_wake_failed" = "唤醒包发送失败";
 "device_needs_pairing" = "在线？· 无法确认，可能需要配对令牌";
 "device_online_latency" = "在线 · %@ ms";
 "device_viewing_latency" = "已连接 · %@ ms";
@@ -110,6 +114,8 @@
 "tailscale_importing" = "正在从 Tailscale 导入设备…";
 "tailscale_import_done" = "导入了 %@ 台新设备";
 "tailscale_import_failed" = "Tailscale 导入失败。请确认 credential 有 devices:core:read。";
+"device_wake_forbidden" = "在线设备无法通过这条连接发送唤醒包，请改用 Tailscale 连接后再试。";
+"device_wake_bad_mac" = "保存的 MAC 地址无效，未发送唤醒包。";
 "tailscale_replace_credential" = "更换凭据";
 "tailscale_clear_credential" = "清除凭据";
 "tailscale_credential_cleared" = "已清除 Tailscale 凭据";

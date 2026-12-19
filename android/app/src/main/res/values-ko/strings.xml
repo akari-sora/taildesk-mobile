@@ -131,6 +131,10 @@
     <string name="device_switch">전환</string>
     <string name="device_probing">확인 중…</string>
     <string name="device_offline">오프라인</string>
+    <string name="device_wake">깨우기</string>
+    <string name="device_wake_sent">%1$s을(를) 통해 깨우기 패킷을 보냈습니다. %1$s이(가) 같은 LAN에 있을 때만 깨어납니다</string>
+    <string name="device_wake_no_relay">깨우기 패킷을 보낼 수 있는 온라인 기기가 없습니다. 저장된 기기 중 하나를 먼저 온라인으로 만드세요.</string>
+    <string name="device_wake_failed">깨우기 패킷을 보내지 못했습니다</string>
     <string name="device_needs_pairing">온라인? · 확인 불가, 페어링 토큰이 필요할 수 있음</string>
     <string name="device_online_latency">온라인 · %1$d ms</string>
     <string name="device_viewing_latency">연결됨 · %1$d ms</string>
@@ -150,6 +154,8 @@
     <string name="tailscale_importing">Tailscale에서 기기를 가져오는 중…</string>
     <string name="tailscale_import_done">새 기기 %1$d대를 가져왔습니다</string>
     <string name="tailscale_import_failed">Tailscale 가져오기에 실패했습니다. credential에 devices:core:read가 있는지 확인하세요.</string>
+    <string name="device_wake_forbidden">온라인 기기가 이 연결로는 깨우기 패킷을 보낼 수 없습니다. Tailscale로 연결한 뒤 다시 시도하세요.</string>
+    <string name="device_wake_bad_mac">저장된 MAC 주소가 올바르지 않아 깨우기 패킷을 보내지 않았습니다.</string>
     <string name="tailscale_replace_credential">자격 증명 교체</string>
     <string name="tailscale_clear_credential">자격 증명 지우기</string>
     <string name="tailscale_credential_cleared">Tailscale 자격 증명을 지웠습니다</string>

@@ -91,6 +91,10 @@
 "device_switch" = "切り替え";
 "device_probing" = "確認中…";
 "device_offline" = "オフライン";
+"device_wake" = "起動";
+"device_wake_sent" = "%1$@ 経由で起動パケットを送信しました。%1$@ が同じ LAN にある場合のみ起動します";
+"device_wake_no_relay" = "起動パケットを送れるオンラインのデバイスがありません。まず保存済みデバイスのどれかをオンラインにしてください。";
+"device_wake_failed" = "起動パケットを送信できませんでした";
 "device_needs_pairing" = "オンライン？ · 未確認、ペアリング用トークンが必要な場合があります";
 "device_online_latency" = "オンライン · %@ ms";
 "device_viewing_latency" = "接続中 · %@ ms";
@@ -110,6 +114,8 @@
 "tailscale_importing" = "Tailscale からデバイスをインポート中…";
 "tailscale_import_done" = "%@ 台の新しいデバイスをインポートしました";
 "tailscale_import_failed" = "Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。";
+"device_wake_forbidden" = "オンラインのデバイスはこの接続では起動パケットを送れません。Tailscale 経由で接続して再試行してください。";
+"device_wake_bad_mac" = "保存された MAC アドレスが無効なため、起動パケットは送信されませんでした。";
 "tailscale_replace_credential" = "認証情報を置き換える";
 "tailscale_clear_credential" = "認証情報を消去";
 "tailscale_credential_cleared" = "Tailscale 認証情報を消去しました";

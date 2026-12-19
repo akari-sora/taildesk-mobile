@@ -220,6 +220,18 @@ App 翻譯之後再檢查過（GitHub Actions，2026-12-16，提交 `97fff0b`，
   tailnet 管理員權限。Tailscale 沒有給第三方 App 的登入授權流程，
   所以這一步沒辦法在 App 內一鍵完成。
 
+- **Wake-on-LAN 喚醒**：裝置在線時會記住它的 MAC、LAN broadcast 和
+  subnet（來自 `/api/device`／`/api/status` 的 `lan` 清單，離線裝置則靠
+  `wakeablePeers` 補，名稱不唯一或已有 MAC 時不配對，免得寫錯台）。
+  離線的已存裝置會出現「喚醒」按鈕，點了請在線的已存主機用
+  `POST /api/wake` 送 magic packet，同 subnet 的先試、失敗換下一台
+  （上游只接受 Tailnet 路徑，Direct 模式回 403）。封包送出不代表
+  叫得醒，relay 跟目標在同一個 LAN 才有效，App 文案會講清楚。
+  沒有任何已存裝置在線時會明確提示，不會默默失敗。MAC 不是 secret，
+  跟裝置清單一起存；權杖仍然只進 Keystore／Keychain。
+  降版到舊 build 會遺失存好的 MAC／broadcast／subnet（WoL 要重學），
+  裝置清單本身不受影響。
+
 沒驗證過：這套發現流程還沒有在實體手機上對真的 mac8／mac9 類主機跑過，
 OAuth 匯入也還沒有用真的 credential 試過；規則本身有 Rust、Kotlin、Swift
 三邊的單元測試。

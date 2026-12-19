@@ -91,6 +91,10 @@
 "device_switch" = "Basculer";
 "device_probing" = "Vérification…";
 "device_offline" = "Hors ligne";
+"device_wake" = "Réveiller";
+"device_wake_sent" = "Paquet de réveil envoyé via %1$@ ; il ne réveille l’appareil que si %1$@ est sur le même LAN";
+"device_wake_no_relay" = "Aucun appareil en ligne ne peut envoyer le paquet de réveil. Mettez d’abord un appareil enregistré en ligne.";
+"device_wake_failed" = "Impossible d’envoyer le paquet de réveil";
 "device_needs_pairing" = "En ligne ? · non confirmé, jeton d'appairage peut-être requis";
 "device_online_latency" = "En ligne · %@ ms";
 "device_viewing_latency" = "Connecté · %@ ms";
@@ -110,6 +114,8 @@
 "tailscale_importing" = "Importation des appareils depuis Tailscale…";
 "tailscale_import_done" = "%@ nouvel(s) appareil(s) importé(s)";
 "tailscale_import_failed" = "Échec de l'import Tailscale. Vérifiez que le credential a devices:core:read.";
+"device_wake_forbidden" = "L’appareil en ligne ne peut pas envoyer de paquet de réveil via cette connexion. Connectez-vous via Tailscale et réessayez.";
+"device_wake_bad_mac" = "L’adresse MAC enregistrée est invalide, aucun paquet n’a été envoyé.";
 "tailscale_replace_credential" = "Remplacer l'identifiant";
 "tailscale_clear_credential" = "Effacer l'identifiant";
 "tailscale_credential_cleared" = "Identifiant Tailscale effacé";

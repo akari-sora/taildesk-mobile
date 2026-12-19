@@ -10,6 +10,11 @@ struct TailRemoteHttpError: Error, Equatable {
 /// 回了 200 但內容讀不懂
 struct TailRemoteBadResponse: Error {}
 
+/// /api/wake 失敗種類：403 Direct 路徑、400 MAC 格式、200 但 ok:false、其他
+enum WakeErrorKind: Error, Equatable {
+    case forbidden, badMac, rejected, other
+}
+
 /// `/api/status` 裡用得到的欄位。不認得的欄位一律忽略
 struct HostStatus {
     /// "macos"、"windows"、"linux"，沒有這個欄位時是 "unknown"
@@ -26,6 +31,10 @@ struct HostStatus {
     var hostName: String = ""
     /// 主機自己的 Serve 網址，裝置發現用它學 tailnet suffix
     var statusUrl: String = ""
+    /// 主機自己的 LAN 介面（Tailnet 路徑才有），WoL 記 MAC 用
+    var lan: [Discovery.LanInterface] = []
+    /// 同 LAN 的離線可喚醒裝置（Tailnet 路徑才有）
+    var wakeablePeers: [Discovery.WakeablePeer] = []
 }
 
 final class TailRemoteApiClient {
@@ -123,7 +132,9 @@ final class TailRemoteApiClient {
             hostVersion: version,
             permissionsReady: recording && accessibility,
             hostName: ((json["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
-            statusUrl: ((json["url"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            statusUrl: ((json["url"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+            lan: Self.parseLan(json["lan"]),
+            wakeablePeers: Self.parseWakeablePeers(json["wakeablePeers"])
         )
     }
 
@@ -148,13 +159,64 @@ final class TailRemoteApiClient {
                 deviceName: ((json["name"] as? String) ?? "")
                     .trimmingCharacters(in: .whitespaces),
                 deviceType: ((json["deviceType"] as? String) ?? "")
-                    .trimmingCharacters(in: .whitespaces)
+                    .trimmingCharacters(in: .whitespaces),
+                lan: Self.parseLan(json["lan"])
             )
         } catch let error as TailRemoteHttpError where error.status == 401 || error.status == 403 {
             return Discovery.ProbeResult(online: true, needsPairing: true)
         } catch {
             return Discovery.ProbeResult(online: false)
         }
+    }
+
+    private static func parseLan(_ value: Any?) -> [Discovery.LanInterface] {
+        ((value as? [[String: Any]]) ?? []).map { row in
+            Discovery.LanInterface(
+                mac: ((row["mac"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                ip: ((row["ip"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                broadcast: ((row["broadcast"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces),
+                subnet: ((row["subnet"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            )
+        }
+    }
+
+    private static func parseWakeablePeers(_ value: Any?) -> [Discovery.WakeablePeer] {
+        ((value as? [[String: Any]]) ?? []).map { row in
+            Discovery.WakeablePeer(
+                name: ((row["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                mac: ((row["mac"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                broadcast: ((row["broadcast"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces),
+                subnet: ((row["subnet"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespaces)
+            )
+        }
+    }
+
+    /// Wake-on-LAN：請這台（在線的）host 送 magic packet。
+    /// 上游 `POST /api/wake {mac, broadcast?}` 回 `{ok, mac, via, relayed}`；
+    /// Direct 路徑回 403。回 via 名稱。
+    func wake(mac: String, broadcast: String?) async throws -> String {
+        var body: [String: Any] = ["mac": mac]
+        if let broadcast, !broadcast.isEmpty { body["broadcast"] = broadcast }
+        let req = try makeRequest(path: "/api/wake", method: "POST", jsonBody: body)
+        let data: Data
+        do {
+            data = try await send(req)
+        } catch let error as TailRemoteHttpError {
+            switch error.status {
+            case 403: throw WakeErrorKind.forbidden
+            case 400: throw WakeErrorKind.badMac
+            default: throw WakeErrorKind.other
+            }
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard let via = Discovery.wakeSentVia(
+            ok: json?["ok"] as? Bool,
+            via: (json?["via"] as? String) ?? ""
+        ) else { throw WakeErrorKind.rejected }
+        return via
     }
 
     func sendOffer(sdp: String, displayId: String, hevcLevel: UInt8, maxW: Int, maxH: Int, clientId: String = "") async throws -> (sessionId: String, answerSdp: String) {

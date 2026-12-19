@@ -91,6 +91,10 @@
 "device_switch" = "Switch";
 "device_probing" = "Checking…";
 "device_offline" = "Offline";
+"device_wake" = "Wake";
+"device_wake_sent" = "Wake packet sent via %1$@; it only wakes the device if %1$@ is on the same LAN";
+"device_wake_no_relay" = "No online device can send the wake packet. Bring any saved device online first.";
+"device_wake_failed" = "Could not send the wake packet";
 "device_needs_pairing" = "Online? · couldn't confirm, may need pairing token";
 "device_online_latency" = "Online · %@ ms";
 "device_viewing_latency" = "Connected · %@ ms";
@@ -110,6 +114,8 @@
 "tailscale_importing" = "Importing devices from Tailscale…";
 "tailscale_import_done" = "Imported %@ new device(s)";
 "tailscale_import_failed" = "Tailscale import failed. Check the credential has devices:core:read.";
+"device_wake_forbidden" = "The online device cannot send wake packets over this connection. Connect via Tailscale and try again.";
+"device_wake_bad_mac" = "The saved MAC address is invalid, so no wake packet was sent.";
 "tailscale_replace_credential" = "Replace credential";
 "tailscale_clear_credential" = "Clear credential";
 "tailscale_credential_cleared" = "Tailscale credential cleared";
