@@ -4,7 +4,7 @@
 # 這一輪只看、不改系統的隱私權限設定。
 set -uo pipefail
 
-VERSION="${1:-v2.3.0}"
+VERSION="${1:-v2.4.0}"
 REPO="${2:-LewisOrton/tailremote}"
 work="${RUNNER_TEMP:-/tmp}/realhost"
 dl="$work/dl"; out="$work/out"

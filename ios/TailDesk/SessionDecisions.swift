@@ -308,10 +308,10 @@ struct SessionPolicy {
     static let verifiedHostVersion = "2.1.0"
 
     /// Protocol 已逐項查核到的版本，尚未對真 host 實測，不要當成已驗證
-    static let protocolCheckedHostVersion = "2.3.1"
+    static let protocolCheckedHostVersion = "2.4.0"
 
     /// 已知的版本：實測過的 + protocol 查核過的（後者跳較輕的一次性提醒）
-    static let knownHostVersions: Set<String> = ["2.1.0", "2.2.0", "2.3.0", "2.3.1"]
+    static let knownHostVersions: Set<String> = ["2.1.0", "2.2.0", "2.3.0", "2.3.1", "2.3.2", "2.4.0"]
 
     /// 規格 5.2 的 fps 只能是 30、60、90、120；這裡固定要 60
     static let offerFps = 60

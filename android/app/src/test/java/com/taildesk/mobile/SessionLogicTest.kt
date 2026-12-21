@@ -624,7 +624,7 @@ class SessionLogicTest {
         assertTrue(SessionLogic.isKnownHostVersion(" 2.3.0 "))
         assertTrue(SessionLogic.isKnownHostVersion("2.3.1"))
         assertTrue(SessionLogic.isKnownHostVersion(""))
-        assertFalse(SessionLogic.isKnownHostVersion("2.4.0"))
+        assertTrue(SessionLogic.isKnownHostVersion("2.4.0"))
         assertFalse(SessionLogic.isKnownHostVersion("2.3"))
         assertFalse(SessionLogic.isKnownHostVersion("vv2.3.0"))
     }
@@ -639,7 +639,7 @@ class SessionLogicTest {
         assertEquals(checked, SessionLogic.hostVersionNotice("2.2.0"))
         assertEquals(checked, SessionLogic.hostVersionNotice("v2.3.0"))
         assertEquals(checked, SessionLogic.hostVersionNotice(" 2.3.1 "))
-        assertEquals(unverified, SessionLogic.hostVersionNotice("2.4.0"))
+        assertEquals(unverified, SessionLogic.hostVersionNotice("2.5.0"))
         assertEquals(unverified, SessionLogic.hostVersionNotice("vv2.3.0"))
     }
 }

@@ -2,7 +2,7 @@
 
 English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) hosts (protocol checked up to v2.3.1; live-host sessions recorded against v2.1.0). The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
+A mobile client for [TailRemote](https://github.com/LewisOrton/tailremote) hosts (protocol checked up to v2.4.0; live-host sessions recorded against v2.1.0). The core is written in Rust; Android (Kotlin) and iOS (Swift) each have a thin shell on top of it.
 The license is AGPL-3.0 (version 3 only, `AGPL-3.0-only`); the full text is in [LICENSE](LICENSE). For where the protocol comes from and other notes, see [NOTICE.md](NOTICE.md).
 
 
@@ -202,7 +202,7 @@ Not checked:
 
 ## Host version compatibility
 
-Upstream changes from v2.1.0 to v2.3.1 were checked item by item against
+Upstream changes from v2.1.0 to v2.4.0 were checked item by item against
 the changelog and the web viewer's offer code (`web/session.js`,
 `web/api.js`):
 
@@ -217,15 +217,21 @@ the changelog and the web viewer's offer code (`web/session.js`,
   stereo Opus, and Swap Ctrl/Cmd are host/viewer-side and need no client
   change. H.264 Main-level probing and dual-stack ICE fixes are
   viewer/host-side.
-- **v2.3.1**: macOS-only Tailscale Serve 403 hotfix; Windows/Linux stay on
-  v2.3.0, which is why the real-host scripts default to v2.3.0. The
-  workflow pin itself still needs the repo owner to update it (the
-  integration that pushed this cannot write workflow files), so CI
-  still runs v2.1.0 until then.
+- **v2.3.1 / v2.3.2**: macOS Serve 403 and Windows cursor hotfixes; no
+  protocol change.
+- **v2.4.0**: DataChannel control/input migrated from JSON to binary
+  opcodes. Mouse/wheel/key frames (0x01-0x06) are unchanged; text is now
+  binary 0x07, magnify 0x08, SAS is plain text, and host messages
+  (cursor/sas-result/clipboard/host-update) are binary 0x10-0x16. This
+  app dual-sends text and SAS in both formats and parses both host
+  formats, so older hosts keep working. The real-host scripts default
+  to v2.4.0; the workflow pin itself still needs the repo owner to
+  update it (the integration that pushed this cannot write workflow
+  files), so CI still runs v2.1.0 until then.
 
-Honest status: protocol compatibility is checked up to v2.3.1, but the
+Honest status: protocol compatibility is checked up to v2.4.0, but the
 recorded live-host sessions are still against v2.1.0. Until the
-real-host CI runs green on v2.3.0, treat newer hosts as
+real-host CI runs green on v2.4.0, treat newer hosts as
 protocol-checked, not verified.
 
 ## My devices (device discovery)

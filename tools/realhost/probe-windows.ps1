@@ -3,7 +3,7 @@
 # 這支腳本只在 CI 的拋棄式機器上跑。每一步都有時間上限；哪一步不成就把看到的印出來，接著做下一步。
 # 連線用的 token 只留在這台機器的記憶體和暫存檔裡：印到紀錄之前一律換成 <redacted>。
 param(
-    [string]$Version = 'v2.3.0',
+    [string]$Version = 'v2.4.0',
     [string]$Repo = 'LewisOrton/tailremote',
     [string]$Phase = 'host'   # host：下載、啟動、找出連線網址；smoke：用 desktop-smoke 連
 )
