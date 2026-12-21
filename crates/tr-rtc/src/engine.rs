@@ -12,7 +12,7 @@ use str0m::media::{Direction, KeyframeRequestKind, MediaData, MediaKind, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcError};
 use tr_input::{InputGateway, TextInputMode};
-use tr_proto::control::{InboundHostMessage, parse_host_message};
+use tr_proto::control::{InboundHostMessage, parse_host_binary_message, parse_host_message};
 use tr_proto::signaling::HostPlatform;
 use tr_proto::video::{ParsedAccessUnit, VideoCodecKind};
 use tr_proto::wire::MouseButton;
@@ -479,10 +479,12 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                         }
                     }
                     Event::ChannelData(d) => {
-                        if !d.binary {
-                            if let Ok(txt) = std::str::from_utf8(&d.data) {
-                                self.callbacks.on_host_message(parse_host_message(txt));
-                            }
+                        // v2.4.0 host 送 binary control frames；舊 host 送 JSON/plain text。兩邊都收。
+                        if d.binary {
+                            self.callbacks
+                                .on_host_message(parse_host_binary_message(&d.data));
+                        } else if let Ok(txt) = std::str::from_utf8(&d.data) {
+                            self.callbacks.on_host_message(parse_host_message(txt));
                         }
                     }
                     Event::MediaData(media) => {

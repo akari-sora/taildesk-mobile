@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use tr_proto::signaling::HostPlatform;
 use tr_proto::wire::{
     MOD_CAPS_LOCK, MOD_SHIFT, MouseButton, OP_MOUSE_MOVE, next_monotonic_seq, pack_key,
-    pack_mouse_button, pack_mouse_move, pack_sas_json, pack_text_chunks, pack_wheel,
+    pack_mouse_button, pack_mouse_move, pack_sas_json, pack_sas_plain, pack_text_binary_chunks,
+    pack_text_chunks, pack_wheel,
 };
 
 /// 文字輸入的送法。使用者沒選過時不套用這個值，改依主機平台決定（見
@@ -295,6 +296,14 @@ impl InputGateway {
         }
         self.flush_pending_wheel_now();
         self.emit_move_barrier_if_needed();
+        // 雙送：v2.4.0 host 只認 binary 0x07、忽略 JSON；舊 host 只認 JSON、
+        // 忽略未知 binary opcode。同一段文字兩種格式各送一次，兩邊都相容。
+        for frame in pack_text_binary_chunks(text) {
+            self.reliable_queue.push_back(ReliablePacket {
+                is_binary: true,
+                bytes: frame,
+            });
+        }
         for json_chunk in pack_text_chunks(text) {
             self.reliable_queue.push_back(ReliablePacket {
                 is_binary: false,
@@ -375,6 +384,11 @@ impl InputGateway {
     /// Windows Ctrl+Alt+Del (SAS)
     pub fn on_windows_sas(&mut self) {
         self.flush_pending_wheel_now();
+        // 雙送：v2.4.0 host 認 plain "sas"；舊 host 認 JSON。各自忽略另一種。
+        self.reliable_queue.push_back(ReliablePacket {
+            is_binary: false,
+            bytes: pack_sas_plain().as_bytes().to_vec(),
+        });
         self.reliable_queue.push_back(ReliablePacket {
             is_binary: false,
             bytes: pack_sas_json().as_bytes().to_vec(),
@@ -477,14 +491,16 @@ mod tests {
     }
 
     #[test]
-    fn text_goes_out_as_json_unless_the_host_is_linux() {
+    fn text_dual_sends_binary_and_json_unless_the_host_is_linux() {
         for platform in [HostPlatform::Unknown, HostPlatform::MacOs, HostPlatform::Windows] {
             let mut gw = InputGateway::new();
             gw.set_host_platform(platform);
             assert_eq!(gw.on_text_input("aB測"), 0);
-            assert_eq!(gw.reliable_queue.len(), 1);
-            assert!(!gw.reliable_queue[0].is_binary);
-            assert_eq!(gw.reliable_queue[0].bytes, r#"{"type":"text","text":"aB測"}"#.as_bytes());
+            assert_eq!(gw.reliable_queue.len(), 2);
+            assert!(gw.reliable_queue[0].is_binary);
+            assert_eq!(gw.reliable_queue[0].bytes[0], 0x07);
+            assert!(!gw.reliable_queue[1].is_binary);
+            assert_eq!(gw.reliable_queue[1].bytes, r#"{"type":"text","text":"aB測"}"#.as_bytes());
         }
     }
 
@@ -619,15 +635,17 @@ mod tests {
     }
 
     #[test]
-    fn linux_host_with_text_mode_sends_json() {
+    fn linux_host_with_text_mode_dual_sends() {
         let mut gw = InputGateway::new();
         gw.set_host_platform(HostPlatform::Linux);
         gw.set_text_input_mode(TextInputMode::Text);
         assert_eq!(gw.effective_text_input_mode(), TextInputMode::Text);
         assert_eq!(gw.on_text_input("aB測"), 0);
-        assert_eq!(gw.reliable_queue.len(), 1);
-        assert!(!gw.reliable_queue[0].is_binary);
-        assert_eq!(gw.reliable_queue[0].bytes, r#"{"type":"text","text":"aB測"}"#.as_bytes());
+        assert_eq!(gw.reliable_queue.len(), 2);
+        assert!(gw.reliable_queue[0].is_binary);
+        assert_eq!(gw.reliable_queue[0].bytes[0], 0x07);
+        assert!(!gw.reliable_queue[1].is_binary);
+        assert_eq!(gw.reliable_queue[1].bytes, r#"{"type":"text","text":"aB測"}"#.as_bytes());
     }
 
     #[test]

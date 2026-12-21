@@ -351,10 +351,10 @@ class SessionLogic(
         const val VERIFIED_HOST_VERSION = "2.1.0"
 
         /** Protocol 已逐項查核到的版本，尚未對真 host 實測，不要當成已驗證 */
-        const val PROTOCOL_CHECKED_HOST_VERSION = "2.3.1"
+        const val PROTOCOL_CHECKED_HOST_VERSION = "2.4.0"
 
         /** 已知的版本：實測過的 + protocol 查核過的（2.2.0 / 2.3.0 / 2.3.1） */
-        val KNOWN_HOST_VERSIONS = setOf("2.1.0", "2.2.0", "2.3.0", "2.3.1")
+        val KNOWN_HOST_VERSIONS = setOf("2.1.0", "2.2.0", "2.3.0", "2.3.1", "2.3.2", "2.4.0")
 
         /** 主機版本提醒分級：查核過但未實測跳輕提醒，未知版本跳重提醒 */
         enum class HostVersionNotice { PROTOCOL_CHECKED, UNVERIFIED }

@@ -6,6 +6,10 @@ pub const OP_MOUSE_UP: u8 = 0x03;
 pub const OP_WHEEL: u8 = 0x04;
 pub const OP_KEY_DOWN: u8 = 0x05;
 pub const OP_KEY_UP: u8 = 0x06;
+/// v2.4.0 起：文字輸入 binary frame（舊版是 JSON {"type":"text"}）
+pub const OP_TEXT: u8 = 0x07;
+/// v2.4.0 起：trackpad magnify binary frame（舊版是 JSON）
+pub const OP_MAGNIFY: u8 = 0x08;
 
 pub const MOD_SHIFT: u8 = 1;
 pub const MOD_CTRL: u8 = 2;
@@ -175,6 +179,65 @@ pub fn pack_sas_json() -> &'static str {
     r#"{"type":"sas"}"#
 }
 
+/// v2.4.0 起 SAS 改 plain text "sas"（舊版 JSON，host 不再解析）。
+/// 雙送 plain + JSON：舊 host 忽略 plain、新 host 忽略 JSON，兩邊都相容。
+pub fn pack_sas_plain() -> &'static str {
+    "sas"
+}
+
+/// v2.4.0 binary text frame：[0x07][byte_len u16 LE][utf8]
+/// 與 JSON 版同樣每段最多 512 chars；512 個 4-byte 字元 = 2048 bytes < u16 上限。
+pub fn pack_text_binary_chunks(text: &str) -> Vec<Vec<u8>> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut chunk = String::new();
+    let mut count = 0usize;
+    let mut flush = |chunk: &mut String, out: &mut Vec<Vec<u8>>| {
+        if chunk.is_empty() {
+            return;
+        }
+        let bytes = chunk.as_bytes();
+        let mut frame = Vec::with_capacity(3 + bytes.len());
+        frame.push(OP_TEXT);
+        frame.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+        frame.extend_from_slice(bytes);
+        out.push(frame);
+        chunk.clear();
+    };
+    for ch in text.chars() {
+        chunk.push(ch);
+        count += 1;
+        if count >= 512 {
+            flush(&mut chunk, &mut out);
+            count = 0;
+        }
+    }
+    flush(&mut chunk, &mut out);
+    out
+}
+
+/// v2.4.0 magnify frame：[0x08][phase 0=begin/1=change/2=end][flags bit0=has_pos]
+/// [x u16 LE][y u16 LE][amount f32 LE]，固定 11 bytes。
+pub fn pack_magnify(phase: u8, coords: Option<(f32, f32)>, amount: f32) -> Option<[u8; 11]> {
+    if phase > 2 || !amount.is_finite() {
+        return None;
+    }
+    let (has_pos, ux, uy) = match coords {
+        Some((x, y)) => (true, norm_to_u16(x), norm_to_u16(y)),
+        None => (false, 0, 0),
+    };
+    let mut b = [0u8; 11];
+    b[0] = OP_MAGNIFY;
+    b[1] = phase;
+    b[2] = u8::from(has_pos);
+    b[3..5].copy_from_slice(&ux.to_le_bytes());
+    b[5..7].copy_from_slice(&uy.to_le_bytes());
+    b[7..11].copy_from_slice(&amount.to_le_bytes());
+    Some(b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,5 +308,27 @@ mod tests {
 
         let cjk = pack_text_chunks("測試");
         assert_eq!(cjk, vec![r#"{"type":"text","text":"測試"}"#.to_string()]);
+    }
+
+    #[test]
+    fn text_binary_layout_v240() {
+        let frames = pack_text_binary_chunks("測試");
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0][0], OP_TEXT);
+        assert_eq!(&frames[0][1..3], &6u16.to_le_bytes());
+        assert_eq!(&frames[0][3..], "測試".as_bytes());
+        assert!(pack_text_binary_chunks("").is_empty());
+        let long = pack_text_binary_chunks(&"a".repeat(1200));
+        assert_eq!(long.len(), 3);
+        assert!(long.iter().all(|f| f.len() <= 3 + 512));
+    }
+
+    #[test]
+    fn magnify_layout_v240() {
+        let b = pack_magnify(1, Some((1.0, 0.0)), 0.5).unwrap();
+        assert_eq!(&b[..7], &[0x08, 1, 1, 0xFF, 0xFF, 0x00, 0x00]);
+        assert_eq!(&b[7..11], &0.5f32.to_le_bytes());
+        assert!(pack_magnify(3, None, 0.5).is_none());
+        assert!(pack_magnify(0, None, f32::NAN).is_none());
     }
 }
