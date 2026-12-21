@@ -666,7 +666,7 @@ class Driver:
                 say("CONNECT_SECONDS %.1f (tap to the status chip reading connected; includes polling delay)" % (time.time() - t_tap))
                 self.connected_how = "status chip text"
                 return True
-            if ok and self.ui.source == "dumpsys" and self.ui.has("session_view") and not self.ui.has("overlay"):
+            if ok and self.ui.has("session_view") and not self.ui.has("overlay") and not self.ui.has("connect_button"):
                 # 讀不到文字時只能看版面：連線頁收起來、遮罩也收起來。這不算讀到 Connected，要看截圖
                 layout_hits += 1
                 if layout_hits >= 3:
