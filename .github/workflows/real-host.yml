@@ -34,7 +34,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
-  TAILREMOTE_VERSION: v2.1.0
+  TAILREMOTE_VERSION: v2.4.0
   GH_TOKEN: ${{ github.token }}
 
 jobs:
