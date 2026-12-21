@@ -14,8 +14,8 @@ android {
         // 28：原生解碼那一層用到的 NDK 函式（AMediaCodec_getName、AMediaFormat_getRect）從 API 28 才有
         minSdk = 28
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.2.0"
+        versionCode = 8
+        versionName = "0.2.1"
     }
 
     // 發行版簽章：金鑰放在版控外（CI 用 DEBUG_KEYSTORE_BASE64 secret 解到 ~/.android/debug.keystore，

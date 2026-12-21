@@ -1654,7 +1654,7 @@ dependencies = [
 
 [[package]]
 name = "tr-ffi"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "jni",
  "mio",
@@ -1668,14 +1668,14 @@ dependencies = [
 
 [[package]]
 name = "tr-input"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "tr-proto",
 ]
 
 [[package]]
 name = "tr-proto"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
