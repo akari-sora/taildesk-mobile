@@ -1,0 +1,36 @@
+project:
+    id: 05f67025-7ae2-4993-a7a7-eccad6e2a236
+session:
+    idle_timeout_seconds: 1800
+build:
+    framework: ios
+    profiles:
+        preview:
+            ios:
+                app_id: d088c5e7-c7e8-4f32-bb67-af7c91b18348
+                setup_commands:
+                    - command -v cargo >/dev/null || curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+                    - export PATH="$HOME/.cargo/bin:$PATH" && rustup target add aarch64-apple-ios-sim
+                    - command -v xcodegen >/dev/null || brew install xcodegen
+                build_commands:
+                    - export PATH="$HOME/.cargo/bin:$PATH" && cargo rustc -p tr-ffi --target aarch64-apple-ios-sim --crate-type staticlib
+                    - cd ios && xcodegen generate && xcodebuild build -project TailDesk.xcodeproj -scheme TailDesk -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath ../build CODE_SIGNING_ALLOWED=NO TR_FFI_LIB_DIR="$PWD/../target/aarch64-apple-ios-sim/debug"
+                output_path: build/Build/Products/Debug-iphonesimulator/TailDesk.app
+            android:
+                app_id: c0667a57-1322-452c-8cb6-64c0c5172c8e
+                setup_commands:
+                    - command -v cargo >/dev/null || curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+                    - export PATH="$HOME/.cargo/bin:$PATH" && rustup target add aarch64-linux-android x86_64-linux-android && (command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked)
+                build_commands:
+                    - export PATH="$HOME/.cargo/bin:$PATH" && cargo ndk -t arm64-v8a --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release && cargo ndk -t x86_64 --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release
+                    - mkdir -p /tmp/wrapper && cd /tmp/wrapper && touch settings.gradle && gradle wrapper --gradle-version 8.9 --distribution-type bin && cp -r gradlew gradle "$OLDPWD/android/" && cd "$OLDPWD/android" && ./gradlew --no-daemon --console=plain assembleDebug
+                output_path: android/app/build/outputs/apk/debug/app-debug.apk
+pr_review:
+    enabled: true
+    build:
+        kind: revyl
+        profile: preview
+    proof_of_changes:
+        enabled: true
+        harness:
+            kind: revyl
