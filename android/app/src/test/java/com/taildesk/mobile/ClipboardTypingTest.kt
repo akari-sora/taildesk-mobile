@@ -56,4 +56,13 @@ class ClipboardTypingTest {
         assertEquals(10, plan.truncated)
         assertEquals(ClipboardTyping.MAX_CHARS, plan.text.length)
     }
+
+    @Test
+    fun pastingKeepsChineseAndMayBeLonger() {
+        val plan = ClipboardTyping.plan("hello 你好\r\n", ClipboardTyping.PASTE_MAX_CHARS)
+        assertEquals("hello 你好", plan.text)
+        val long = ClipboardTyping.plan("字".repeat(ClipboardTyping.PASTE_MAX_CHARS + 3), ClipboardTyping.PASTE_MAX_CHARS)
+        assertEquals(ClipboardTyping.PASTE_MAX_CHARS, long.text.length)
+        assertEquals(3, long.truncated)
+    }
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 看得到的只有中間 32dp 高的一條，觸控範圍是整個 48dp -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetTop="8dp"
+    android:insetBottom="8dp"
+    android:insetLeft="4dp"
+    android:insetRight="4dp">
+    <shape android:shape="rectangle">
+        <solid android:color="@color/top_bar" />
+        <stroke android:width="1dp" android:color="@color/text_tertiary" />
+        <corners android:radius="16dp" />
+    </shape>
+</inset>

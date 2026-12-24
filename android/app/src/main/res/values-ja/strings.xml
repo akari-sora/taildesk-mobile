@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 連線畫面 -->
-    <string name="connect_subtitle">TailRemote ホストに接続</string>
     <string name="host_label">ホストのアドレス</string>
     <string name="host_hint">https://… または http://LAN アドレス:ポート</string>
     <string name="token_label">トークン</string>
     <string name="token_hint">なければ空欄のまま</string>
-    <string name="token_helper">Direct モードでのみ必要です。この画面にだけ保持され、端末には保存されません</string>
+    <string name="token_helper">Direct モードでのみ必要です。接続すると、暗号化してこの端末に保存されます。デバイスを忘れると削除されます。</string>
     <string name="connect">接続</string>
     <string name="settings">設定</string>
     <string name="demo_mode">デモモード</string>
@@ -24,7 +23,7 @@
     <string name="key_enter">Enter</string>
     <string name="key_backspace">Backspace</string>
     <string name="key_sticky_on">%1$s、押したまま</string>
-    <string name="remote_screen_description">リモート画面。1 本指でポインタを移動、タップで左クリック、2 本指タップで右クリック、2 本指で動かすとスクロールします。</string>
+    <string name="remote_screen_description">リモート画面。1 本指でポインタを移動、タップで左クリック、長押しまたはダブルタップしたまま動かすとドラッグ、2 本指タップで右クリック、3 本指タップで中クリック、2 本指で動かすとスクロール、ピンチで拡大・縮小します。</string>
 
     <!-- 網址檢查 -->
     <string name="problem_empty">ホストのアドレスを入力してください</string>
@@ -37,7 +36,6 @@
     <string name="status_connected">接続済み</string>
     <string name="status_unstable">接続が不安定です。回復を待っています…</string>
     <string name="status_reconnecting">接続が切れました。%1$s 秒後に再接続します（%2$d 回目）</string>
-    <string name="status_disconnected">切断しました</string>
 
     <!-- 上方狀態標示和中間的卡片 -->
     <string name="chip_connecting">接続中</string>
@@ -48,13 +46,33 @@
     <string name="overlay_reconnecting">再接続中</string>
     <string name="overlay_retry">%1$d 回目、%2$s 秒後に再試行</string>
 
+    <!-- 連線的數字（ConnectionPanel） -->
+    <string name="panel_open_description">接続の詳細</string>
+    <string name="panel_path">経路</string>
+    <string name="panel_path_direct">直接</string>
+    <string name="panel_path_relay">Tailscale の中継経由</string>
+    <string name="panel_path_relay_region">Tailscale の中継経由（%1$s）</string>
+    <string name="panel_path_not_reported">ホストから報告なし</string>
+    <string name="panel_round_trip">往復時間</string>
+    <string name="panel_loss">パケットロス</string>
+    <string name="panel_frame_rate">1 秒あたりの画面数</string>
+    <string name="panel_bitrate">映像の通信量</string>
+    <string name="panel_picture">画面サイズ</string>
+    <string name="panel_decoder">デコーダー</string>
+    <string name="panel_decode_time">デコード時間</string>
+    <string name="panel_shown">表示した画面</string>
+    <string name="panel_skipped">スキップした画面</string>
+    <string name="panel_held">デコーダー内で待機中</string>
+    <string name="panel_keyframes">全画面データの要求回数</string>
+
     <!-- 結束的原因 -->
     <string name="end_need_token">トークンが正しくないか、期限が切れています。もう一度入力してください</string>
     <string name="end_too_many_attempts">試行回数が多すぎます。1 分後にもう一度お試しください</string>
     <string name="end_host_refused">ホストがリクエストを拒否しました（HTTP %1$d）</string>
+    <string name="end_host_refused_detail">ホストがリクエストを拒否しました：%1$s（HTTP %2$d）</string>
     <string name="end_unreachable">ホストに接続できません。アドレスとネットワークを確認してください。https のホストは先に Tailscale をオンにしてください</string>
     <string name="end_bad_response">ホストの応答を読み取れませんでした</string>
-    <string name="end_host_not_ready">ホストで画面収録またはアクセシビリティの権限がまだ許可されていません</string>
+    <string name="end_host_not_ready">この Mac で TailRemote の画面収録が許可されていないため、映像がありません。Mac で：システム設定 → プライバシーとセキュリティ → 画面収録。</string>
     <string name="end_no_display">ホストに使用できるディスプレイがありません</string>
     <string name="end_no_local_address">使用できるローカルネットワークアドレスが見つかりません。https のホストは先に Tailscale に接続してください</string>
     <string name="end_start_failed">接続を開始できませんでした（コード %1$d）</string>
@@ -99,14 +117,14 @@
     <string name="choose_display">ディスプレイを選択</string>
     <string name="save_host">ホストを保存</string>
     <string name="saved_hosts">マイデバイス</string>
-    <string name="saved_hosts_empty">保存したホストはまだありません。接続したホストがここに残ります（トークンは保存されません）。</string>
-    <string name="saved_host_delete">削除</string>
-    <string name="host_saved">ホストを保存しました</string>
+    <string name="saved_hosts_empty">まだデバイスがありません。接続したデバイスがここに表示され、トークンは暗号化して保存されます。</string>
+    <string name="hosts_full">リストがいっぱいです（%1$d 台）。追加する前に、どれか 1 台を忘れてください。</string>
+    <string name="refresh">更新</string>
+    <string name="retry">再試行</string>
     <string name="host_deleted">ホストを削除しました</string>
     <string name="host_name_hint">ホスト名</string>
     <string name="cancel">キャンセル</string>
     <string name="display">ディスプレイ</string>
-    <string name="display_button_description">ディスプレイやストリームモードを切り替えます。切り替えると再接続します。</string>
     <string name="display_primary">メイン</string>
     <string name="display_virtual">仮想</string>
     <string name="display_switch_reconnecting">ディスプレイを切り替えて再接続しています…</string>
@@ -115,8 +133,10 @@
     <string name="settings_stream_mode">ストリームモード</string>
     <string name="stream_data_saver">データセーバー</string>
     <string name="stream_standard">標準</string>
-    <string name="stream_high">高フレームレート</string>
-    <string name="stream_mode_caption">データセーバー 30 fps · 標準 60 fps · 高フレームレート 120 fps。次回の接続で適用され、セッション中の変更では再接続します。</string>
+    <string name="stream_high">高画質</string>
+    <string name="stream_mode_caption">データセーバー：30 fps、3 Mbps、小さめの映像。標準：60 fps、25 Mbps。高画質：40 Mbps、コンピューターのディスプレイが対応していれば 120 fps。</string>
+    <string name="settings_host_sound">ホストの音声</string>
+    <string name="host_sound_caption">TailDesk の表示中に、ホストで再生されている音を鳴らします。次回の接続で適用されます。</string>
     <string name="stream_switch_reconnecting">ストリームモードを変更して再接続しています…</string>
     <string name="clipboard_type">クリップボードをキー入力で送信</string>
     <string name="clipboard_type_description">クリップボードのテキストをキー入力として送信します。ロック画面でも使えます</string>
@@ -124,35 +144,53 @@
     <string name="clipboard_typing">クリップボードの %1$d 文字を入力しています</string>
     <string name="clipboard_typing_truncated">クリップボードの最初の %1$d 文字を入力しています（残り %2$d 文字は送信されません）</string>
     <string name="clipboard_untyped_only">クリップボードのテキストはキー入力できません（%1$d 文字）</string>
+    <string name="paste">貼り付け</string>
+    <string name="paste_description">この端末のクリップボードのテキストをホストに送信</string>
+    <string name="host_copied">ホストでテキストがコピーされました</string>
+    <string name="copy_to_phone">端末にコピー</string>
+    <string name="copied">この端末にコピーしました</string>
+    <string name="copy_too_long">テキストが長すぎて、この端末のクリップボードに入りません</string>
     <string name="notice_display_missing">選択したディスプレイが見つからないため、メインディスプレイを使います。</string>
 
     <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
-    <string name="device_connect">接続</string>
-    <string name="device_switch">切り替え</string>
     <string name="device_probing">確認中…</string>
     <string name="device_offline">オフライン</string>
+    <string name="device_waiting_tailscale">Tailscale を待っています</string>
     <string name="device_wake">起動</string>
+    <string name="device_waking">起動中…</string>
     <string name="device_wake_sent">%1$s 経由で起動パケットを送信しました。%1$s が同じ LAN にある場合のみ起動します</string>
     <string name="device_wake_no_relay">起動パケットを送れるオンラインのデバイスがありません。まず保存済みデバイスのどれかをオンラインにしてください。</string>
     <string name="device_wake_failed">起動パケットを送信できませんでした</string>
+    <string name="device_wake_no_answer">起動パケットの送信後 2 分以内に %1$s からの応答がありませんでした</string>
     <string name="device_needs_pairing">オンライン？ · 未確認、ペアリング用トークンが必要な場合があります</string>
     <string name="device_online_latency">オンライン · %1$d ms</string>
     <string name="device_viewing_latency">接続中 · %1$d ms</string>
+    <string name="device_rename">名前を変更</string>
+    <string name="device_forget">忘れる</string>
+    <string name="device_more">%1$s のその他のオプション</string>
     <string name="device_forget_message">このデバイスを忘れますか？保存したトークンも削除されます。</string>
     <string name="device_add">デバイスを追加</string>
-    <string name="device_name_hint">デバイス名（例：mac8）</string>
+    <string name="device_add_by_name">名前で追加</string>
+    <string name="device_name_hint">デバイス名（例：my-mac）</string>
     <string name="device_suffix_hint">Tailnet サフィックス（例：tail1234.ts.net）</string>
     <string name="device_add_message">tailnet 上でこのデバイスを探します。探査時にトークンは送りません。</string>
     <string name="device_tailscale_off_warning">Tailscale が接続されていないようです。デバイス名が公開 DNS に漏れる可能性があります。先に Tailscale を接続してください。</string>
     <string name="device_add_invalid">デバイス名と .ts.net サフィックスを入力してください</string>
     <string name="device_not_found">デバイスが見つからないか、TailRemote が動いていません</string>
+    <string name="found_title">見つかったデバイス</string>
+    <string name="found_devices">リストにないデバイスが %1$d 台見つかりました</string>
+    <string name="found_choose">選択</string>
+    <string name="found_add">追加</string>
+    <string name="found_select_all">すべて選択</string>
+    <string name="found_none">新しいデバイスは見つかりませんでした</string>
+    <string name="devices_added">追加したデバイス：%1$d 台</string>
     <string name="tailscale_import">Tailscale からインポート</string>
     <string name="tailscale_import_message">Tailscale 管理コンソール（Settings → Trust credentials）で devices:core:read のみの OAuth クライアントを作成し、ID と secret を貼り付けてください。Secret はこのデバイスに暗号化して保存され、いつでも失効できます。作成には tailnet 管理者権限が必要です。</string>
     <string name="tailscale_client_id_hint">OAuth クライアント ID</string>
     <string name="tailscale_client_secret_hint">OAuth クライアント secret</string>
     <string name="tailscale_import_invalid">クライアント ID と secret の両方を貼り付けてください</string>
     <string name="tailscale_importing">Tailscale からデバイスをインポート中…</string>
-    <string name="tailscale_import_done">%1$d 台の新しいデバイスをインポートしました</string>
+    <string name="tailscale_import_skipped">%1$d 台を除外しました：オフライン、または TailRemote が動いていません</string>
     <string name="tailscale_import_failed">Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。</string>
     <string name="device_wake_forbidden">オンラインのデバイスはこの接続では起動パケットを送れません。Tailscale 経由で接続して再試行してください。</string>
     <string name="device_wake_bad_mac">保存された MAC アドレスが無効なため、起動パケットは送信されませんでした。</string>
@@ -161,4 +199,66 @@
     <string name="tailscale_credential_cleared">Tailscale 認証情報を消去しました</string>
     <string name="tailscale_import_scope_failed">Tailscale インポート失敗：devices:core:read がありません。認証情報は保持しました。スコープを直して再試行してください。</string>
     <string name="tailscale_credential_save_failed">認証情報を安全に保存できませんでした</string>
+
+    <!-- 被接手、影像被擋、只能看、離開前再問一次 -->
+    <string name="end_taken_over">別の端末が引き継ぎました</string>
+    <string name="end_taken_over_detail">%1$s の画面を見られるのは一度に 1 台だけです。</string>
+    <string name="end_direction_switched">そのコンピューターから別のコンピューターの操作が始まったため、接続が閉じられました</string>
+    <string name="end_video_blocked">コンピューターは応答していますが、映像が届きません。ファイアウォールか Tailscale のアクセスルールが UDP を遮断しています。</string>
+    <string name="take_back">取り戻す</string>
+    <string name="try_now">今すぐ試す</string>
+    <string name="close">閉じる</string>
+    <string name="notice_view_only">表示のみ：この Mac で TailRemote にアクセシビリティの許可がないため、マウスとキーボードは無視されます</string>
+    <string name="press_again_to_leave">もう一度「戻る」を押すと切断します</string>
+
+    <!-- 工作階段：浮在畫面上的控制列、選單、實體鍵盤和滑鼠 -->
+    <string name="more">その他</string>
+    <string name="change_computer">コンピューターを切り替え</string>
+    <string name="change_computer_empty">ほかに保存したコンピューターはありません</string>
+    <string name="show_controls">操作バーを表示</string>
+    <string name="pin_bar">操作バーを常に表示</string>
+    <string name="menu_display">ディスプレイと画質</string>
+    <string name="menu_shortcuts">ショートカット</string>
+    <string name="menu_keyboard">キーボードとマウス</string>
+    <string name="mouse_lock">マウスをこのコンピューターに固定</string>
+    <string name="mouse_lock_detail">ゲームや3Dソフト用。%1$s またはハンドルで解除します。</string>
+    <string name="mouse_locked">マウス固定中 · %1$s</string>
+    <string name="mouse_unlock">マウスを解除</string>
+    <string name="keyboard_ime">この端末の入力方式で入力</string>
+    <string name="keyboard_ime_detail">中国語・日本語・韓国語の入力用。オフのときはキーがそのままコンピューターに届きます。</string>
+    <string name="system_keys">Androidのショートカットもコンピューターに送る</string>
+    <string name="system_keys_detail">Winキーや⌘キー。SamsungとAndroid 16.1以降で使えます。Androidが使うものは「ショートカット」から送れます。</string>
+    <string name="modifiers_title">物理キーボードのCtrl・Alt・Win</string>
+    <string name="modifiers_auto">自動：MacではCtrlが⌘</string>
+    <string name="modifiers_printed">キーの刻印どおり</string>
+    <string name="modifiers_swapped">Ctrlと Win／⌘ を常に入れ替え</string>
+    <string name="notice_ctrl_is_cmd">このMacでは左のCtrlが⌘、右はCtrlのままです。「その他 → キーボードとマウス」で変更できます。</string>
+    <string name="full_screen">全画面</string>
+    <string name="shortcuts_remote">コンピューターで押す</string>
+    <string name="shortcuts_app">TailDesk用（物理キーボード）</string>
+    <string name="shortcut_switch_window">ウインドウを切り替え</string>
+    <string name="shortcut_start_menu">スタートメニュー</string>
+    <string name="shortcut_task_view">すべてのウインドウ</string>
+    <string name="shortcut_show_desktop">デスクトップを表示</string>
+    <string name="shortcut_files">エクスプローラー</string>
+    <string name="shortcut_task_manager">タスクマネージャー</string>
+    <string name="shortcut_close_window">ウインドウを閉じる</string>
+    <string name="shortcut_screenshot">スクリーンショット</string>
+    <string name="shortcut_screenshot_area">範囲を選んで撮影</string>
+    <string name="shortcut_search">検索</string>
+    <string name="shortcut_lock">ロック</string>
+    <string name="shortcut_force_quit">アプリを強制終了</string>
+    <string name="shortcut_terminal">ターミナル</string>
+    <string name="password_mode">パスワード</string>
+    <string name="password_mode_description">文字を隠してキー入力として送る（パスワード用）</string>
+    <string name="text_hint_password">コンピューターのパスワード</string>
+    <string name="reconnecting_now">%1$d回目</string>
+    <string name="settings_keyboard_mouse">キーボードとマウス</string>
+    <string name="picture_size">映像の大きさ</string>
+    <string name="picture_sharp">くっきり</string>
+    <string name="picture_fast">高速</string>
+    <string name="quality_applied">変更しました</string>
+    <string name="picture_sharp_detail">コンピューター本来の大きさ</string>
+    <string name="picture_fast_detail">この端末の大きさ</string>
+    <string name="picture_caption">「くっきり」はコンピューター本来の大きさで送るので、拡大しても文字がはっきり見えます。「高速」はこの端末の大きさで送り、コンピューターとネットワークの負担が軽くなります。セッション中に変えると再接続します。</string>
 </resources>

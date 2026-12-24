@@ -14,7 +14,7 @@ class DiscoveryTest {
     fun suffixLearnedOnlyFromTsNetStatusUrl() {
         assertEquals(
             "tail1234.ts.net",
-            Discovery.tailnetSuffixFromStatusUrl("https://mac8.tail1234.ts.net:7443")
+            Discovery.tailnetSuffixFromStatusUrl("https://desk1.tail1234.ts.net:7443")
         )
         assertNull(Discovery.tailnetSuffixFromStatusUrl("https://example.com:7443"))
         assertNull(Discovery.tailnetSuffixFromStatusUrl(""))
@@ -23,29 +23,29 @@ class DiscoveryTest {
     @Test
     fun candidateOriginValidatesShortName() {
         assertEquals(
-            "https://mac9.tail1234.ts.net:7443",
-            Discovery.candidateOrigin("Mac9", "tail1234.ts.net")
+            "https://desk2.tail1234.ts.net:7443",
+            Discovery.candidateOrigin("Desk2", "tail1234.ts.net")
         )
         assertNull(Discovery.candidateOrigin("a.b", "tail1234.ts.net"))
         assertNull(Discovery.candidateOrigin("-bad", "tail1234.ts.net"))
-        assertNull(Discovery.candidateOrigin("mac9", "example.com"))
-        assertNull(Discovery.candidateOrigin("mac9", "tail..ts.net"))
-        assertNull(Discovery.candidateOrigin("mac9", "-tail.ts.net"))
-        assertNull(Discovery.candidateOrigin("mac9", "tail-.ts.net"))
+        assertNull(Discovery.candidateOrigin("desk2", "example.com"))
+        assertNull(Discovery.candidateOrigin("desk2", "tail..ts.net"))
+        assertNull(Discovery.candidateOrigin("desk2", "-tail.ts.net"))
+        assertNull(Discovery.candidateOrigin("desk2", "tail-.ts.net"))
     }
 
     @Test
     fun normalizeOriginDedupesSameHost() {
-        val expected = "https://mac8.tail1234.ts.net:7443"
-        assertEquals(expected, Discovery.normalizeOrigin("https://MAC8.tail1234.ts.net:7443/"))
+        val expected = "https://desk1.tail1234.ts.net:7443"
+        assertEquals(expected, Discovery.normalizeOrigin("https://DESK1.tail1234.ts.net:7443/"))
         assertEquals(
             expected,
-            Discovery.normalizeOrigin("https://mac8.tail1234.ts.net:7443/?token=secret")
+            Discovery.normalizeOrigin("https://desk1.tail1234.ts.net:7443/?token=secret")
         )
-        assertEquals(expected, Discovery.normalizeOrigin("mac8.tail1234.ts.net:7443"))
+        assertEquals(expected, Discovery.normalizeOrigin("desk1.tail1234.ts.net:7443"))
         assertEquals(
-            "https://mac8.tail1234.ts.net",
-            Discovery.normalizeOrigin("https://mac8.tail1234.ts.net:443")
+            "https://desk1.tail1234.ts.net",
+            Discovery.normalizeOrigin("https://desk1.tail1234.ts.net:443")
         )
         assertEquals(
             "http://192.168.1.10:7444",
@@ -56,9 +56,9 @@ class DiscoveryTest {
         val hosts = SavedHosts.upsert(
             SavedHosts.upsert(
                 emptyList(),
-                SavedHost("a", "https://MAC8.tail1234.ts.net:7443/")
+                SavedHost("a", "https://DESK1.tail1234.ts.net:7443/")
             ),
-            SavedHost("b", "mac8.tail1234.ts.net:7443?token=x")
+            SavedHost("b", "desk1.tail1234.ts.net:7443?token=x")
         )
         assertEquals(1, hosts.size)
         assertEquals(expected, hosts[0].address)
@@ -75,42 +75,23 @@ class DiscoveryTest {
             "t",
             Discovery.extractToken("http://192.168.1.10:7444/?x=1&token=t&y=2")
         )
-        assertNull(Discovery.extractToken("https://mac8.tail1234.ts.net:7443"))
+        assertNull(Discovery.extractToken("https://desk1.tail1234.ts.net:7443"))
         assertNull(Discovery.extractToken("http://192.168.1.10:7444/?token="))
     }
 
     @Test
     fun apiDevicesFilterDesktopAndDedupe() {
         val devices = listOf(
-            Discovery.ApiDevice("mac9.tail1234.ts.net", "mac9", "macOS", true),
+            Discovery.ApiDevice("desk2.tail1234.ts.net", "desk2", "macOS", true),
             Discovery.ApiDevice("phone.tail1234.ts.net", "phone", "iOS", true),
-            Discovery.ApiDevice("mac8.tail1234.ts.net", "mac8", "macos", true),
-            Discovery.ApiDevice("mac8.tail1234.ts.net", "mac8", "macos", true),
+            Discovery.ApiDevice("desk1.tail1234.ts.net", "desk1", "macos", true),
+            Discovery.ApiDevice("desk1.tail1234.ts.net", "desk1", "macos", true),
             Discovery.ApiDevice("", "noname", "linux", false)
         )
         assertEquals(
-            listOf("mac8", "mac9"),
+            listOf("desk1", "desk2"),
             Discovery.desktopCandidates(devices).map { it.displayName }
         )
-    }
-
-    @Test
-    fun mergeImportedKeepsSavedAndAddsNew() {
-        val saved = listOf(
-            SavedHost("My Mac", "https://mac8.tail1234.ts.net:7443", "display-1")
-        )
-        val imported = listOf(
-            Discovery.ApiDevice("mac8.tail1234.ts.net", "mac8", "macOS", true),
-            Discovery.ApiDevice("mac9.tail1234.ts.net", "mac9", "macOS", true)
-        )
-        val merged = Discovery.mergeImported(
-            saved, imported, setOf("https://mac9.tail1234.ts.net:7443")
-        )
-        assertEquals(2, merged.size)
-        assertEquals("My Mac", merged[0].name)
-        assertEquals("display-1", merged[0].displayId)
-        assertEquals("mac9", merged[1].name)
-        assertTrue(Discovery.isTailRemoteDevice("tailremote"))
     }
 
     @Test
@@ -156,14 +137,14 @@ class DiscoveryTest {
     @Test
     fun pickRelayHostsOrdersSameLanFirstAndExcludesSelf() {
         val target = SavedHost(
-            "mac8", "https://mac8.tail1.ts.net:7443",
+            "desk1", "https://desk1.tail1.ts.net:7443",
             mac = "3C:22:FB:AA:BB:02", broadcast = "192.168.1.255",
             subnet = "192.168.1.0/24"
         )
         val hosts = listOf(
             target,
             SavedHost(
-                "office", "https://office.tail1.ts.net:7443",
+                "work", "https://work.tail1.ts.net:7443",
                 broadcast = "10.9.0.255", subnet = "10.9.0.0/24"
             ),
             SavedHost("lan", "http://192.168.1.9:7443"),
@@ -173,20 +154,20 @@ class DiscoveryTest {
             ),
             // 同機另一個 entry：MAC 相同，不能當自己的 relay
             SavedHost(
-                "mac8 lan", "https://mac8-lan.tail1.ts.net:7443",
+                "desk1 lan", "https://desk1-lan.tail1.ts.net:7443",
                 mac = "3c-22-fb-aa-bb-02"
             ),
             SavedHost("down", "https://down.tail1.ts.net:7443")
         )
         val results = hosts.associate { host ->
             host.address to Discovery.ProbeResult(
-                online = host.name != "mac8" && host.name != "down",
+                online = host.name != "desk1" && host.name != "down",
                 needsPairing = host.name == "lan",
-                deviceName = if (host.name == "mac8 lan") "mac8" else host.name
+                deviceName = if (host.name == "desk1 lan") "desk1" else host.name
             )
         }
         assertEquals(
-            listOf("home", "office"),
+            listOf("home", "work"),
             Discovery.pickRelayHosts(hosts, results, target).map { it.name }
         )
     }
@@ -217,24 +198,8 @@ class DiscoveryTest {
 
     @Test
     fun wakeResponseRequiresOkTrue() {
-        assertEquals("mac9", Discovery.wakeSentVia(true, "mac9"))
-        assertNull(Discovery.wakeSentVia(false, "mac9"))
-        assertNull(Discovery.wakeSentVia(null, "mac9"))
-    }
-
-    @Test
-    fun mergeImportedSkipsUnconfirmedAndRespectsCap() {
-        // 未探測確認的不存，不會灌滿清單
-        val imported = (1..20).map {
-            Discovery.ApiDevice("mac$it.tail1234.ts.net", "mac$it", "macOS", true)
-        }
-        val none = Discovery.mergeImported(emptyList(), imported, emptySet())
-        assertEquals(0, none.size)
-        // 全部確認也只到上限，且已存的連過裝置不被擠掉
-        val saved = listOf(SavedHost("Mine", "https://mine.tail1234.ts.net:7443"))
-        val confirmed = imported.mapNotNull { it.probeOrigin }.toSet()
-        val merged = Discovery.mergeImported(saved, imported, confirmed)
-        assertEquals(SavedHosts.MAX_HOSTS, merged.size)
-        assertEquals("Mine", merged[0].name)
+        assertEquals("desk2", Discovery.wakeSentVia(true, "desk2"))
+        assertNull(Discovery.wakeSentVia(false, "desk2"))
+        assertNull(Discovery.wakeSentVia(null, "desk2"))
     }
 }

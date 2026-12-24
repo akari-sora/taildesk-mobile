@@ -7,18 +7,25 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use str0m::change::SdpPendingOffer;
 use str0m::channel::{ChannelConfig, ChannelId, Reliability};
-use str0m::format::Codec;
-use str0m::media::{Direction, KeyframeRequestKind, MediaData, MediaKind, Mid};
+use str0m::format::{Codec, FormatParams};
+use str0m::media::{Direction, Frequency, KeyframeRequestKind, MediaData, MediaKind, Mid};
+use str0m::stats::PeerStats;
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcError};
-use tr_input::{InputGateway, TextInputMode};
+use crate::alive::{CONNECT_WITHIN, HANDSHAKE_WITHIN, Liveness, Verdict};
+use crate::pace::{MovePacer, Pace};
+use tr_input::{InputGateway, MagnifyPhase, TextInputMode};
 use tr_proto::control::{InboundHostMessage, parse_host_binary_message, parse_host_message};
 use tr_proto::signaling::HostPlatform;
 use tr_proto::video::{ParsedAccessUnit, VideoCodecKind};
-use tr_proto::wire::MouseButton;
+use tr_proto::wire::{MouseButton, OP_MOUSE_MOVE};
 
 const TOK_UDP: Token = Token(0);
 const TOK_WAKE: Token = Token(1);
+
+/// 缺一個聲音封包時，後面到了幾個就不再等它。掉的聲音不會重送；str0m 預設等 15 個，
+/// 20 毫秒的缺口會變成 300 毫秒的停頓
+const SOUND_REORDERING: usize = 2;
 
 /// 丟幀引發的關鍵幀請求最短間隔。等關鍵幀的期間每一張進來的畫面都會想再要一次，
 /// 不擋的話每張畫面都送一次 PLI 和 request-keyframe。300 ms 是自己取的值，還沒在真機上量過。
@@ -61,6 +68,9 @@ fn keyframe_request_due(last_request_at: Option<Instant>, now: Instant) -> bool 
 /// str0m 的 `Disconnected` 可能自己恢復（網路短暫中斷、Wi-Fi 換到行動網路），所以不能一看到就收掉。
 /// 5 秒是本專案自己取的值，還沒在真機和真實網路上量過。
 pub const CONNECTION_LOST_GRACE: Duration = Duration::from_secs(5);
+
+/// 多久回報一次連線統計
+pub const STATS_INTERVAL: Duration = Duration::from_secs(1);
 
 /// 卡幀看門狗第一次等多久沒有新畫面就要關鍵幀。數值和官方客戶端一樣（規格 11.5）。
 pub const STALL_KEYFRAME_INTERVAL: Duration = Duration::from_millis(1500);
@@ -109,19 +119,25 @@ fn connection_lost_due(disconnected_since: Option<Instant>, now: Instant) -> boo
 pub enum SessionEndReason {
     /// 自己這邊要求關閉
     LocalShutdown,
-    /// 連線沒了：ICE 斷線超過 `CONNECTION_LOST_GRACE`，或對方把連線關了
+    /// 連線沒了：主機安靜太久、ICE 斷線超過 `CONNECTION_LOST_GRACE`，或對方把連線關了
     ConnectionLost,
+    /// 從來沒連上：多半是 UDP 被防火牆或 Tailscale 的規則擋住
+    NeverConnected,
+    /// App 回到前景，主機沒有動靜（見 `EngineCommand::CheckAlive`）。可以馬上重連，不用等
+    NoAnswer,
     /// 引擎內部錯誤，帶錯誤訊息（同一段訊息也會先送到 `on_error`）
     EngineError(String),
 }
 
 impl SessionEndReason {
-    /// 給 C 和 JNI 那一層用的整數：0 本地關閉、1 連線中斷、2 引擎錯誤
+    /// 給 C 和 JNI 那一層用的整數：0 本地關閉、1 連線中斷、2 引擎錯誤、3 從來沒連上、4 回到前景時沒有回應
     pub fn code(&self) -> i32 {
         match self {
             SessionEndReason::LocalShutdown => 0,
             SessionEndReason::ConnectionLost => 1,
             SessionEndReason::EngineError(_) => 2,
+            SessionEndReason::NeverConnected => 3,
+            SessionEndReason::NoAnswer => 4,
         }
     }
 }
@@ -141,7 +157,29 @@ pub enum EngineCommand {
     NotifyFirstFrameDecoded,
     RequestKeyframe,
     SendRawControlText { text: String },
+    /// 雙指捏合，位置是目前的游標
+    Magnify { phase: MagnifyPhase, amount: f32 },
+    /// 放開所有還按著的滑鼠鍵和按鍵，工作階段照常（App 失去焦點、鍵盤被拔掉）
+    ReleaseAllHeld,
+    /// App 回到前景：主機要在 `alive::CHECK_WITHIN` 之內有動靜，不然就結束（`SessionEndReason::NoAnswer`）
+    CheckAlive,
     ReleaseAllAndShutdown,
+}
+
+impl EngineCommand {
+    /// 送給主機的輸入。連線安靜的時候不收：存著等恢復才送，只會按在早就變了的畫面上
+    fn is_input(&self) -> bool {
+        matches!(
+            self,
+            EngineCommand::PointerMove { .. }
+                | EngineCommand::MouseButton { .. }
+                | EngineCommand::Wheel { .. }
+                | EngineCommand::Key { .. }
+                | EngineCommand::TextInput { .. }
+                | EngineCommand::Magnify { .. }
+                | EngineCommand::SendWindowsSas
+        )
+    }
 }
 
 pub trait SessionCallbacks: Send + 'static {
@@ -159,8 +197,29 @@ pub trait SessionCallbacks: Send + 'static {
     /// 文字輸入裡有 `count` 個字元送不出去（按鍵模式下字元對不到按鍵）
     fn on_text_not_sent(&mut self, _count: u32) {}
 
+    /// 大約每秒一次的連線統計
+    fn on_stats(&mut self, _stats: SessionStats) {}
+
     /// 關鍵幀的 SPS 讀出來的畫面大小，第一次和每次改變時呼叫，在那一張的 `on_video_frame` 之前
     fn on_video_size(&mut self, _width: u32, _height: u32) {}
+
+    /// 主機的聲音，一次一個 Opus 封包（48 kHz 立體聲，通常 20 毫秒）。邀請裡有要聲音才會來；掉的封包不會補
+    fn on_sound(&mut self, _opus: &[u8]) {}
+}
+
+/// 一段時間裡的連線狀況。`None` 是還沒量到
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SessionStats {
+    /// 和主機來回一次的時間（ICE 的確認封包量的）
+    pub round_trip: Option<Duration>,
+    /// 收下的畫面，每秒幾張
+    pub frames_per_second: f32,
+    /// 影像流量，每秒幾個位元
+    pub video_bits_per_second: f32,
+    /// 掉的封包占多少，0 到 1
+    pub loss: Option<f32>,
+    /// 這個工作階段到現在向主機要了幾次關鍵幀
+    pub keyframe_requests: u32,
 }
 
 /// 可以複製、可以跨執行緒的命令入口。IO 執行緒結束之後送出去的命令會被安靜地丟掉。
@@ -243,8 +302,12 @@ impl PreparedRtcSession {
 
         let mut cfg = Rtc::builder()
             .set_rtp_mode(false)
+            .set_stats_interval(Some(STATS_INTERVAL))
             .set_crypto_provider(crypto)
             .clear_codecs();
+        if enable_audio {
+            cfg = cfg.set_reordering_size_audio(SOUND_REORDERING);
+        }
 
         {
             let codecs = cfg.codec_config();
@@ -256,7 +319,14 @@ impl PreparedRtcSession {
             codecs.add_h264(96.into(), Some(97.into()), true, 0x42e01f);
             codecs.add_h264(98.into(), Some(99.into()), true, 0x640033);
             if enable_audio {
-                codecs.enable_opus(true, false);
+                // 和官方網頁端一樣講明要立體聲；其餘是 str0m 自己的 `enable_opus`
+                let format = FormatParams {
+                    min_p_time: Some(10),
+                    use_inband_fec: Some(true),
+                    stereo: Some(true),
+                    ..Default::default()
+                };
+                codecs.add_config(111.into(), None, Codec::Opus, Frequency::FORTY_EIGHT_KHZ, Some(2), format);
             }
         }
 
@@ -356,6 +426,7 @@ impl PreparedRtcSession {
                     input_open: false,
                     mouse_open: false,
                     awaiting_keyframe: true,
+                    keyframe_requests: 0,
                     sent_video_ready: false,
                     pending_video_ready: false,
                     hold_video_ready: hold_vr,
@@ -363,11 +434,19 @@ impl PreparedRtcSession {
                     stall_level: 0,
                     last_keyframe_request_at: None,
                     ever_connected: false,
+                    started_at: Instant::now(),
+                    heard_host: false,
+                    alive: Liveness::default(),
+                    reported_connected: false,
                     disconnected_since: None,
                     video_size: None,
+                    move_pacer: MovePacer::default(),
+                    move_due: None,
+                    traffic: Traffic { since: Instant::now(), frames: 0, bytes: 0 },
                     gateway,
                     callbacks,
                 };
+                crate::threads::raise_priority();
                 runner.callbacks.on_started(thread_commander);
                 // 回呼裡 panic 的話也要把結束原因報出去，不能讓執行緒悄悄消失
                 let reason = match catch_unwind(AssertUnwindSafe(|| runner.run(&mut poll, cmd_rx))) {
@@ -388,6 +467,13 @@ impl PreparedRtcSession {
     }
 }
 
+/// 上次回報統計以來收到多少影像
+struct Traffic {
+    since: Instant,
+    frames: u32,
+    bytes: u64,
+}
+
 struct IoLoopRunner<C: SessionCallbacks> {
     rtc: Rtc,
     socket: mio::net::UdpSocket,
@@ -398,6 +484,7 @@ struct IoLoopRunner<C: SessionCallbacks> {
     input_open: bool,
     mouse_open: bool,
     awaiting_keyframe: bool,
+    keyframe_requests: u32,
     sent_video_ready: bool,
     pending_video_ready: bool,
     hold_video_ready: bool,
@@ -408,10 +495,20 @@ struct IoLoopRunner<C: SessionCallbacks> {
     last_keyframe_request_at: Option<Instant>,
     /// 有沒有連上過（`Event::Connected` 只會來一次）
     ever_connected: bool,
+    started_at: Instant,
+    /// 收過主機的封包沒有
+    heard_host: bool,
+    alive: Liveness,
+    /// 上一次回報給 App 的連線狀態；ICE 和「多久沒封包」各自會說，同一件事只報一次
+    reported_connected: bool,
     /// ICE 從什麼時候開始回報斷線；恢復就清掉
     disconnected_since: Option<Instant>,
     /// 最後一次回報出去的畫面大小
     video_size: Option<(u32, u32)>,
+    move_pacer: MovePacer,
+    /// 有移動在等節奏：最晚這時要醒來送
+    move_due: Option<Instant>,
+    traffic: Traffic,
     gateway: InputGateway,
     callbacks: C,
 }
@@ -443,19 +540,19 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                     Event::Connected => {
                         self.ever_connected = true;
                         self.disconnected_since = None;
-                        self.callbacks.on_connection_state(true);
+                        self.report_connected(true);
                     }
                     Event::IceConnectionStateChange(state) => {
                         if matches!(state, IceConnectionState::Disconnected) {
                             // 只在剛斷的那一下回報並開始算寬限時間
                             if self.disconnected_since.is_none() {
                                 self.disconnected_since = Some(Instant::now());
-                                self.callbacks.on_connection_state(false);
+                                self.report_connected(false);
                             }
                         } else if state.is_connected() && self.disconnected_since.take().is_some() {
                             // 寬限時間內自己恢復了。還沒連上過的話等 `Event::Connected` 再報
                             if self.ever_connected {
-                                self.callbacks.on_connection_state(true);
+                                self.report_connected(true);
                             }
                         }
                     }
@@ -488,10 +585,9 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                         }
                     }
                     Event::MediaData(media) => {
-                        if self.handle_inbound_media(&media) {
-                            need_pli_after_drain = true;
-                        }
+                        need_pli_after_drain |= self.handle_inbound_media(&media);
                     }
+                    Event::PeerStats(stats) => self.report_stats(&stats),
                     _ => {}
                 },
             }
@@ -500,14 +596,47 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
         Ok((next_deadline, need_pli_after_drain))
     }
 
+    /// 還沒連上時最晚等到什麼時候；連上過就不限
+    fn connect_deadline(&self) -> Option<Instant> {
+        let limit = if self.heard_host { HANDSHAKE_WITHIN } else { CONNECT_WITHIN };
+        (!self.ever_connected).then_some(self.started_at + limit)
+    }
+
+    fn report_connected(&mut self, connected: bool) {
+        // 還沒連上過就斷線也要報，所以第一次的 false 照送
+        if connected && self.reported_connected {
+            return;
+        }
+        self.reported_connected = connected;
+        self.callbacks.on_connection_state(connected);
+    }
+
+    /// 收到主機的封包
+    fn note_packet(&mut self, now: Instant) {
+        self.heard_host = true;
+        if self.alive.packet(now) {
+            // 安靜的那段時間主機沒看到「放開」，按著的東西先放掉
+            self.gateway.release_all_held();
+            if self.disconnected_since.is_none() {
+                self.report_connected(true);
+            }
+        }
+    }
+
     /// 回傳 true 代表這張畫面被丟掉（前面斷過，或還在等關鍵幀），需要請求關鍵幀
     fn handle_inbound_media(&mut self, media: &MediaData) -> bool {
         let codec_kind = match media.params.spec().codec {
             Codec::H265 => VideoCodecKind::Hevc,
             Codec::H264 => VideoCodecKind::H264,
+            Codec::Opus => {
+                self.callbacks.on_sound(&media.data);
+                return false;
+            }
             _ => return false,
         };
 
+        self.traffic.frames += 1;
+        self.traffic.bytes += media.data.len() as u64;
         let au = ParsedAccessUnit::parse(&media.data, codec_kind);
         let decodable_alone = au.is_keyframe && au.has_complete_param_sets();
         if gate_frame(&mut self.awaiting_keyframe, media.contiguous, decodable_alone)
@@ -516,7 +645,9 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
             return true;
         }
 
-        self.stall_since = Some(Instant::now());
+        let now = Instant::now();
+        self.alive.picture(now);
+        self.stall_since = Some(now);
         self.stall_level = stall_level_after_frame(self.stall_level, au.is_keyframe);
         if au.is_keyframe
             && let Some(size) = au.dimensions()
@@ -525,9 +656,29 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
             self.video_size = Some(size);
             self.callbacks.on_video_size(size.0, size.1);
         }
-        let pts_90khz = media.time.numer() as u64;
+        let pts_90khz = media.time.numer();
         self.callbacks.on_video_frame(&media.data, &au, pts_90khz);
         false
+    }
+
+    fn report_stats(&mut self, stats: &PeerStats) {
+        let now = Instant::now();
+        let seconds = now.saturating_duration_since(self.traffic.since).as_secs_f32();
+        if seconds <= 0.0 {
+            return;
+        }
+        let traffic = std::mem::replace(&mut self.traffic, Traffic { since: now, frames: 0, bytes: 0 });
+        self.callbacks.on_stats(SessionStats {
+            round_trip: stats
+                .selected_candidate_pair
+                .as_ref()
+                .and_then(|pair| pair.current_round_trip_time)
+                .or(stats.rtt),
+            frames_per_second: traffic.frames as f32 / seconds,
+            video_bits_per_second: traffic.bytes as f32 * 8.0 / seconds,
+            loss: stats.ingress_loss_fraction,
+            keyframe_requests: self.keyframe_requests,
+        });
     }
 
     fn enqueue_video_ready(&mut self) {
@@ -544,6 +695,7 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
     /// 雙路關鍵幀請求：RTCP PLI + DataChannel "request-keyframe"（每次修改後皆遵守單步抽乾規則）
     fn trigger_keyframe_request(&mut self) -> Result<(), RtcError> {
         self.last_keyframe_request_at = Some(Instant::now());
+        self.keyframe_requests = self.keyframe_requests.saturating_add(1);
         if let Some(mut writer) = self.rtc.writer(self.video_mid) {
             let _ = writer.request_keyframe(None, KeyframeRequestKind::Pli);
         }
@@ -563,17 +715,48 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
         Ok(())
     }
 
+    /// 還沒被對方確認的位元組數。通道不在就當成滿的
+    fn unacknowledged(&mut self, id: ChannelId) -> usize {
+        self.rtc.channel(id).map_or(usize::MAX, |mut c| c.buffered_amount())
+    }
+
+    /// 現在能不能送一次移動；要等時間的話記下來，IO 迴圈到時會醒
+    fn may_send_move(&mut self, on_input_channel: bool, now: Instant) -> bool {
+        let input = self.unacknowledged(self.ch_input_id);
+        let moves = if on_input_channel { input } else { self.unacknowledged(self.ch_mouse_id) };
+        match self.move_pacer.check(now, moves, input) {
+            Pace::Send => true,
+            Pace::At(at) => {
+                self.move_due = Some(at);
+                false
+            }
+            Pace::WhenAcknowledged => false,
+        }
+    }
+
     /// 單筆寫入 SCTP 通道：每寫成功一筆 Ok(true) 立刻 drain_until_timeout()；遇到 Ok(false) 留在佇列頭部等下次 SACK
     fn flush_outbound_channels(&mut self) -> Result<Instant, RtcError> {
         let mut next_deadline = self.drain_until_timeout()?;
+        let now = Instant::now();
+        self.move_due = None;
 
         if self.input_open {
             while let Some(front) = self.gateway.reliable_queue.front() {
+                // 拖曳中的移動走可靠通道。後面沒有別的東西在等時照節奏送，還在佇列裡的會被新位置蓋掉；
+                // 後面有點擊或按鍵就馬上送，順序不能亂也不能讓它們等
+                let is_move = front.is_binary && front.bytes.first() == Some(&OP_MOUSE_MOVE);
+                if is_move && self.gateway.reliable_queue.len() == 1 && !self.may_send_move(true, now) {
+                    return Ok(next_deadline);
+                }
+                let Some(front) = self.gateway.reliable_queue.front() else { break };
                 let accepted = match self.rtc.channel(self.ch_input_id) {
                     Some(mut ch) => ch.write(front.is_binary, &front.bytes)?,
                     None => false,
                 };
                 if accepted {
+                    if is_move {
+                        self.move_pacer.sent(now);
+                    }
                     self.gateway.reliable_queue.pop_front();
                     next_deadline = self.drain_until_timeout()?;
                 } else {
@@ -583,30 +766,20 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
             }
         }
 
-        if self.mouse_open && self.input_open && self.gateway.reliable_queue.is_empty() {
-            if let Some(pkt) = self.gateway.unreliable_move_slot {
-                let input_buf = self
-                    .rtc
-                    .channel(self.ch_input_id)
-                    .map(|mut c| c.buffered_amount())
-                    .unwrap_or(1);
-                let mouse_buf = self
-                    .rtc
-                    .channel(self.ch_mouse_id)
-                    .map(|mut c| c.buffered_amount())
-                    .unwrap_or(1);
-
-                // 注意：已先確認 self.mouse_open && self.input_open，才讀取 buffered_amount() == 0
-                if input_buf == 0 && mouse_buf == 0 {
-                    let accepted = match self.rtc.channel(self.ch_mouse_id) {
-                        Some(mut ch) => ch.write(true, &pkt)?,
-                        None => false,
-                    };
-                    if accepted {
-                        self.gateway.unreliable_move_slot = None;
-                        next_deadline = self.drain_until_timeout()?;
-                    }
-                }
+        if self.mouse_open
+            && self.input_open
+            && self.gateway.reliable_queue.is_empty()
+            && let Some(pkt) = self.gateway.unreliable_move_slot
+            && self.may_send_move(false, now)
+        {
+            let accepted = match self.rtc.channel(self.ch_mouse_id) {
+                Some(mut ch) => ch.write(true, &pkt)?,
+                None => false,
+            };
+            if accepted {
+                self.move_pacer.sent(now);
+                self.gateway.unreliable_move_slot = None;
+                next_deadline = self.drain_until_timeout()?;
             }
         }
 
@@ -628,6 +801,9 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
 
             // 1. 處理上層 UI 命令（只推進 InputGateway 佇列，不直接批量寫入 str0m）
             while let Ok(cmd) = cmd_rx.try_recv() {
+                if self.alive.is_quiet() && cmd.is_input() {
+                    continue;
+                }
                 match cmd {
                     EngineCommand::PointerMove { x, y } => {
                         self.gateway.on_pointer_move(x, y, self.mouse_open, now);
@@ -679,6 +855,19 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                             bytes: text.into_bytes(),
                         });
                     }
+                    EngineCommand::Magnify { phase, amount } => {
+                        self.gateway.on_magnify(phase, amount);
+                    }
+                    EngineCommand::ReleaseAllHeld => {
+                        self.gateway.release_all_held();
+                    }
+                    EngineCommand::CheckAlive => {
+                        // App 停在背景時積下來的封包是舊的，先讀完，之後到的才算
+                        if let Err(e) = self.read_socket(&mut udp_buf, local_port, false) {
+                            return SessionEndReason::EngineError(e);
+                        }
+                        self.alive.check(Instant::now());
+                    }
                     EngineCommand::ReleaseAllAndShutdown => {
                         self.gateway.release_all_held();
                         shutting_down = true;
@@ -701,16 +890,36 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                 return SessionEndReason::LocalShutdown;
             }
 
-            // 3a. ICE 斷線超過寬限時間：當成連線沒了，乾淨地收掉這個迴圈
-            if connection_lost_due(self.disconnected_since, now) {
+            // 3a. 連線沒了：主機安靜太久、ICE 斷線超過寬限時間，或一直沒連上。乾淨地收掉這個迴圈
+            let ended = match self.alive.verdict(now) {
+                Verdict::Lost => Some(SessionEndReason::ConnectionLost),
+                Verdict::NoAnswer => Some(SessionEndReason::NoAnswer),
+                Verdict::WentQuiet => {
+                    self.gateway.drop_unsent();
+                    self.report_connected(false);
+                    None
+                }
+                Verdict::Fine if connection_lost_due(self.disconnected_since, now) => {
+                    Some(SessionEndReason::ConnectionLost)
+                }
+                Verdict::Fine if self.connect_deadline().is_some_and(|at| now >= at) => {
+                    // 聽得到主機、只是握手做不完，那是線路太差，不是被擋住
+                    Some(if self.heard_host { SessionEndReason::ConnectionLost } else { SessionEndReason::NeverConnected })
+                }
+                Verdict::Fine => None,
+            };
+            if let Some(reason) = ended {
                 self.rtc.disconnect();
                 let _ = self.drain_until_timeout();
-                return SessionEndReason::ConnectionLost;
+                return reason;
             }
 
             // 3b. 卡幀看門狗：太久沒有新畫面就雙路請求關鍵幀，連續要不到時間隔加倍（見 stall_interval）。
             //     ICE 斷線期間不請求，送了也到不了
-            if self.disconnected_since.is_none() && stall_request_due(self.stall_since, self.stall_level, now) {
+            if self.disconnected_since.is_none()
+                && !self.alive.is_quiet()
+                && stall_request_due(self.stall_since, self.stall_level, now)
+            {
                 self.stall_since = Some(now);
                 self.stall_level = self.stall_level.saturating_add(1);
                 let _ = self.trigger_keyframe_request();
@@ -724,8 +933,19 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                 Some(gt) => rtc_deadline.min(gt),
                 None => rtc_deadline,
             };
+            if let Some(at) = self.move_due {
+                effective_deadline = effective_deadline.min(at);
+            }
+            if let Some(at) = self.alive.deadline() {
+                effective_deadline = effective_deadline.min(at);
+            }
+            if let Some(at) = self.connect_deadline() {
+                effective_deadline = effective_deadline.min(at);
+            }
             if let Some(at) = self.disconnected_since {
                 effective_deadline = effective_deadline.min(at + CONNECTION_LOST_GRACE);
+            } else if self.alive.is_quiet() {
+                // 安靜期間不要關鍵幀，看門狗不用叫醒
             } else if let Some(at) = self.stall_since {
                 effective_deadline = effective_deadline.min(at + stall_interval(self.stall_level));
             }
@@ -749,43 +969,15 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                 return SessionEndReason::EngineError(format!("mio poll error: {e}"));
             }
 
-            let recv_time = Instant::now();
             let mut got_udp = false;
-            for ev in events.iter() {
-                if ev.token() == TOK_UDP {
-                    loop {
-                        match self.socket.recv_from(&mut udp_buf) {
-                            Ok((n, src_addr)) => {
-                                got_udp = true;
-                                let dst_ip = match self.socket.local_addr() {
-                                    Ok(a) if !a.ip().is_unspecified() => a.ip(),
-                                    _ => self.primary_local_ip,
-                                };
-                                let dst_addr = SocketAddr::new(dst_ip, local_port);
-                                if let Ok(rx) = Receive::new(
-                                    Protocol::Udp,
-                                    src_addr,
-                                    dst_addr,
-                                    &udp_buf[..n],
-                                ) {
-                                    // 單步鐵律：每餵一包 UDP，立刻把 poll_output 抽乾！
-                                    if let Err(e) = self.rtc.handle_input(Input::Receive(recv_time, rx)) {
-                                        return SessionEndReason::EngineError(format!("Receive error: {e}"));
-                                    }
-                                    match self.drain_until_timeout() {
-                                        Ok(t) => rtc_deadline = t,
-                                        Err(e) => {
-                                            return SessionEndReason::EngineError(format!("Drain error: {e}"));
-                                        }
-                                    }
-                                }
-                            }
-                            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
-                            Err(e) => {
-                                return SessionEndReason::EngineError(format!("UDP recv error: {e}"));
-                            }
-                        }
+            if events.iter().any(|ev| ev.token() == TOK_UDP) {
+                match self.read_socket(&mut udp_buf, local_port, true) {
+                    Ok(Some(deadline)) => {
+                        got_udp = true;
+                        rtc_deadline = deadline;
                     }
+                    Ok(None) => {}
+                    Err(e) => return SessionEndReason::EngineError(e),
                 }
             }
 
@@ -801,6 +993,33 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
 
         // 不是自己關的而 Rtc 已經不在了：對方把連線關掉
         SessionEndReason::ConnectionLost
+    }
+
+    /// 把 socket 裡的封包讀完，每一包都單步餵給 str0m。回傳下一次逾時時間；沒讀到封包是 `None`。
+    /// `fresh` 是 false 時這些封包不算主機的動靜
+    fn read_socket(&mut self, buffer: &mut [u8], local_port: u16, fresh: bool) -> Result<Option<Instant>, String> {
+        let recv_time = Instant::now();
+        let mut deadline = None;
+        loop {
+            let (n, src_addr) = match self.socket.recv_from(buffer) {
+                Ok(received) => received,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(deadline),
+                Err(e) => return Err(format!("UDP recv error: {e}")),
+            };
+            let dst_ip = match self.socket.local_addr() {
+                Ok(a) if !a.ip().is_unspecified() => a.ip(),
+                _ => self.primary_local_ip,
+            };
+            let dst_addr = SocketAddr::new(dst_ip, local_port);
+            let Ok(packet) = Receive::new(Protocol::Udp, src_addr, dst_addr, &buffer[..n]) else { continue };
+            let input = Input::Receive(recv_time, packet);
+            if fresh && self.rtc.accepts(&input) {
+                self.note_packet(recv_time);
+            }
+            // 單步鐵律：每餵一包 UDP，立刻把 poll_output 抽乾！
+            self.rtc.handle_input(input).map_err(|e| format!("Receive error: {e}"))?;
+            deadline = Some(self.drain_until_timeout().map_err(|e| format!("Drain error: {e}"))?);
+        }
     }
 
     fn flow_after_mutation(&mut self) -> Result<Instant, RtcError> {
@@ -905,6 +1124,8 @@ mod tests {
         assert_eq!(SessionEndReason::LocalShutdown.code(), 0);
         assert_eq!(SessionEndReason::ConnectionLost.code(), 1);
         assert_eq!(SessionEndReason::EngineError("x".to_string()).code(), 2);
+        assert_eq!(SessionEndReason::NeverConnected.code(), 3);
+        assert_eq!(SessionEndReason::NoAnswer.code(), 4);
     }
 
     #[derive(Debug, PartialEq)]

@@ -3,7 +3,7 @@
 "host_hint" = "https://… (Serve) or http://address:port (Direct)";
 "token_label" = "Token";
 "token_hint" = "Leave empty if you have none";
-"token_helper" = "Only needed in Direct mode. It stays on this screen and is never saved to your phone.";
+"token_helper" = "Only needed in Direct mode. Once connected, it is stored encrypted in this device's Keychain. It is deleted when you forget the device.";
 "connect" = "Connect";
 "settings" = "Settings";
 "demo_mode" = "Demo mode";
@@ -29,6 +29,7 @@
 "overlay_connecting" = "Connecting";
 "overlay_reconnecting" = "Reconnecting";
 "overlay_attempt" = "Attempt %@";
+"try_now" = "Try now";
 "demo_exit" = "Exit demo";
 "demo_pattern_text" = "Demo screen";
 "demo_sample_caption" = "Demo mode: sample message";
@@ -60,10 +61,15 @@
 "end_reverse_control" = "The host is controlling another computer and can't accept a connection right now";
 "end_host_busy" = "The host has no free connection slots, or there were too many wrong tokens. Try again later.";
 "end_host_refused" = "The host refused the request (HTTP %@)";
-"end_host_not_ready" = "The host hasn't been given Screen Recording or Accessibility permission yet. Turn it on on the host first.";
+"end_host_said" = "The host says: %@";
+"end_host_not_ready" = "This Mac hasn't given TailRemote the Screen Recording permission yet. Turn it on there in System Settings, Privacy & Security.";
 "end_no_display" = "The host has no display to show";
 "end_cannot_decode" = "This device can't decode the video from the host";
 "end_gave_up" = "Reconnecting kept failing, so it stopped trying. Check your network and connect again.";
+"end_video_blocked" = "The host answers, but its video does not arrive. A firewall or a Tailscale access rule is blocking it (UDP).";
+"end_taken_over" = "Another device took over this computer";
+"take_back" = "Take back";
+"end_direction_switched" = "Control switched to the other computer";
 "end_connect_failed" = "Connection failed";
 "end_connect_failed_detail" = "Connection failed: %@";
 "end_no_tailscale_address" = "No Tailscale address found. Check that Tailscale is connected on this device.";
@@ -72,6 +78,7 @@
 "notice_text_not_typed_some" = "Some characters couldn't be sent as keystrokes (key mode can only type characters found on a US keyboard)";
 "notice_sas_sent" = "Ctrl+Alt+Del sent";
 "notice_sas_failed" = "The host didn't send Ctrl+Alt+Del";
+"notice_view_only" = "View only: this Mac hasn't given TailRemote the Accessibility permission, so mouse and keyboard have no effect";
 "notice_fallback_h264" = "HEVC decoding failed. Reconnecting with H.264.";
 "notice_unverified_host" = "Host version %@ hasn't been verified and may not be fully compatible";
 "notice_protocol_checked_host" = "Host version %@: protocol checked, not yet tested on a real host";
@@ -85,6 +92,7 @@
 /* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
 "saved_hosts" = "My devices";
 "saved_hosts_empty" = "No devices yet. Devices you connect to appear here and are checked automatically.";
+"hosts_full" = "The list is full (%@ devices). Forget one before adding another.";
 "saved_host_delete" = "Delete";
 "cancel" = "Cancel";
 "device_connect" = "Connect";
@@ -100,7 +108,7 @@
 "device_viewing_latency" = "Connected · %@ ms";
 "device_forget_message" = "Forget this device? Its saved token is deleted too.";
 "device_add" = "Add device";
-"device_name_hint" = "Device name (e.g. mac8)";
+"device_name_hint" = "Device name (e.g. my-mac)";
 "device_suffix_hint" = "Tailnet suffix (e.g. tail1234.ts.net)";
 "device_add_message" = "Probe this device on your tailnet. No token is sent while probing.";
 "device_tailscale_off_warning" = "Tailscale does not look connected. The device name may leak to public DNS. Connect Tailscale first, then add the device.";
@@ -112,6 +120,7 @@
 "tailscale_client_secret_hint" = "OAuth client secret";
 "tailscale_import_invalid" = "Paste both the client ID and secret";
 "tailscale_importing" = "Importing devices from Tailscale…";
+"tailscale_import_skipped" = "Left out %@: offline or not running TailRemote";
 "tailscale_import_done" = "Imported %@ new device(s)";
 "tailscale_import_failed" = "Tailscale import failed. Check the credential has devices:core:read.";
 "device_wake_forbidden" = "The online device cannot send wake packets over this connection. Connect via Tailscale and try again.";

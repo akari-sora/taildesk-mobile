@@ -3,7 +3,7 @@
 "host_hint" = "https://…（Serve）或 http://地址:端口（Direct）";
 "token_label" = "令牌";
 "token_hint" = "没有就留空";
-"token_helper" = "仅 Direct 模式需要，只保留在此界面，不会保存到手机";
+"token_helper" = "仅 Direct 模式需要。连接成功后会加密保存在这部手机的 Keychain，忘记设备时一并删除。";
 "connect" = "连接";
 "settings" = "设置";
 "demo_mode" = "演示模式";
@@ -29,6 +29,7 @@
 "overlay_connecting" = "正在连接";
 "overlay_reconnecting" = "正在重新连接";
 "overlay_attempt" = "第 %@ 次";
+"try_now" = "立即重试";
 "demo_exit" = "退出演示";
 "demo_pattern_text" = "演示画面";
 "demo_sample_caption" = "演示模式：示例消息";
@@ -60,10 +61,15 @@
 "end_reverse_control" = "主机正在控制另一台电脑，现在无法连接";
 "end_host_busy" = "主机的连接数已满，或令牌错误次数过多，请稍后再试";
 "end_host_refused" = "主机拒绝了请求（HTTP %@）";
-"end_host_not_ready" = "主机尚未开启屏幕录制或辅助功能权限，请先在主机上开启";
+"end_host_said" = "主机的说明：%@";
+"end_host_not_ready" = "这台 Mac 还没有给 TailRemote“屏幕录制”权限。请在那台 Mac 的系统设置的“隐私与安全性”中开启";
 "end_no_display" = "主机没有可用的显示器";
 "end_cannot_decode" = "此设备无法解码主机发来的视频";
 "end_gave_up" = "多次重新连接均未成功，已停止尝试。请检查网络后再连接一次";
+"end_video_blocked" = "主机有响应，但画面传不过来。防火墙或 Tailscale 访问规则挡住了影像（UDP）";
+"end_taken_over" = "另一台设备接管了这台电脑";
+"take_back" = "拿回来";
+"end_direction_switched" = "控制权已切换到对方的电脑";
 "end_connect_failed" = "连接失败";
 "end_connect_failed_detail" = "连接失败：%@";
 "end_no_tailscale_address" = "找不到 Tailscale 地址，请确认此设备的 Tailscale 已连接";
@@ -72,6 +78,7 @@
 "notice_text_not_typed_some" = "有些字符无法用按键方式发送（按键模式只能输入美式键盘能打出的字符）";
 "notice_sas_sent" = "已发送 Ctrl+Alt+Del";
 "notice_sas_failed" = "主机未发送 Ctrl+Alt+Del";
+"notice_view_only" = "仅可查看：这台 Mac 没有给 TailRemote“辅助功能”权限，鼠标和键盘不起作用";
 "notice_fallback_h264" = "HEVC 解码失败，改用 H.264 重新连接";
 "notice_unverified_host" = "主机版本 %@ 未经核对，可能存在不兼容的地方";
 "notice_protocol_checked_host" = "主机版本 %@：protocol 已核对，尚未实测";
@@ -85,6 +92,7 @@
 /* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
 "saved_hosts" = "我的设备";
 "saved_hosts_empty" = "还没有设备。连接过的设备会出现在这里，打开就自动探测。";
+"hosts_full" = "列表已满（%@ 台）。先忘记一台再添加。";
 "saved_host_delete" = "删除";
 "cancel" = "取消";
 "device_connect" = "连接";
@@ -100,7 +108,7 @@
 "device_viewing_latency" = "已连接 · %@ ms";
 "device_forget_message" = "忘记这台设备？保存的令牌也会一并删除。";
 "device_add" = "添加设备";
-"device_name_hint" = "设备名称（例如 mac8）";
+"device_name_hint" = "设备名称（例如 my-mac）";
 "device_suffix_hint" = "Tailnet 后缀（例如 tail1234.ts.net）";
 "device_add_message" = "在你的 tailnet 上探测这台设备。探测时不发送令牌。";
 "device_tailscale_off_warning" = "看起来 Tailscale 还没连上，设备名称可能泄露到公共 DNS。先连上 Tailscale 再添加设备。";
@@ -112,6 +120,7 @@
 "tailscale_client_secret_hint" = "OAuth client secret";
 "tailscale_import_invalid" = "请粘贴 client ID 和 secret";
 "tailscale_importing" = "正在从 Tailscale 导入设备…";
+"tailscale_import_skipped" = "略过 %@ 台：离线或没有运行 TailRemote";
 "tailscale_import_done" = "导入了 %@ 台新设备";
 "tailscale_import_failed" = "Tailscale 导入失败。请确认 credential 有 devices:core:read。";
 "device_wake_forbidden" = "在线设备无法通过这条连接发送唤醒包，请改用 Tailscale 连接后再试。";

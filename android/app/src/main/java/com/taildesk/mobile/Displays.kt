@@ -2,9 +2,11 @@
 
 package com.taildesk.mobile
 
+import kotlin.math.roundToInt
+
 /**
  * 主機 `/api/status` 回的一台螢幕。欄位對應上游的 `displays[]`：
- * id、name、width、height、primary、isVirtual。
+ * id、name、width、height、primary、isVirtual、pixelWidth、pixelHeight、refreshRate。
  * 純 Kotlin，沒有 `android.*` 的匯入，解析和挑選的規則可以在 JVM 上測。
  */
 data class HostDisplay(
@@ -13,7 +15,12 @@ data class HostDisplay(
     val width: Int,
     val height: Int,
     val primary: Boolean,
-    val isVirtual: Boolean
+    val isVirtual: Boolean,
+    /** 真正的像素；Mac 的 [width]、[height] 是縮放過的。0 是主機沒說 */
+    val pixelWidth: Int = 0,
+    val pixelHeight: Int = 0,
+    /** 每秒更新幾次；0 是主機沒說 */
+    val refreshRate: Int = 0
 ) {
     /** 給人看的一行：名稱加解析度；名稱是空的就只剩解析度，連解析度都沒有就用 id */
     fun label(): String {
@@ -38,7 +45,10 @@ object Displays {
         val width: Int,
         val height: Int,
         val primary: Boolean,
-        val isVirtual: Boolean
+        val isVirtual: Boolean,
+        val pixelWidth: Int = 0,
+        val pixelHeight: Int = 0,
+        val refreshRate: Double = 0.0
     )
 
     /**
@@ -58,7 +68,10 @@ object Displays {
                 width = entry.width.coerceAtLeast(0),
                 height = entry.height.coerceAtLeast(0),
                 primary = entry.primary,
-                isVirtual = entry.isVirtual
+                isVirtual = entry.isVirtual,
+                pixelWidth = entry.pixelWidth.coerceAtLeast(0),
+                pixelHeight = entry.pixelHeight.coerceAtLeast(0),
+                refreshRate = if (entry.refreshRate > 0) entry.refreshRate.roundToInt() else 0
             )
         }
         return out

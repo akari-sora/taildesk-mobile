@@ -81,12 +81,15 @@ class StickyModifiersTest {
     fun specialKeyRowHasTheModifiersAndFunctionKeys() {
         val row = SpecialKeys.ROW
         assertEquals(29, row.size)
-        // 第一列固定不捲動：Enter 在最前面、Backspace 在最後面，都不用捲動就按得到
+        // Enter、Backspace 和修飾鍵排在最前面，不用捲動就按得到
         assertEquals(
-            listOf("Enter", "Escape", "Tab", "ControlLeft", "AltLeft", "ShiftLeft", "MetaLeft", "Backspace"),
+            listOf("Enter", "Backspace", "Escape", "Tab", "ControlLeft", "AltLeft", "ShiftLeft", "MetaLeft"),
             SpecialKeys.PRIMARY_ROW.map { it.code }
         )
         assertEquals("ArrowLeft", SpecialKeys.SECONDARY_ROW.first().code)
+        assertEquals("⌘", SpecialKeys.metaLabel("macos"))
+        assertEquals("Win", SpecialKeys.metaLabel("Windows"))
+        assertEquals("Meta", SpecialKeys.metaLabel(null))
         assertEquals("F12", row.last().code)
         assertEquals(4, row.count { it.modifier != null })
         for (item in row) {
@@ -137,6 +140,8 @@ class StickyModifiersTest {
         assertTrue(DemoState.SESSION.showsSession)
         assertFalse(DemoState.ERROR.showsSession)
         assertFalse(DemoState.SETTINGS.showsSession)
-        assertEquals(8, DemoState.values().size)
+        assertEquals(9, DemoState.values().size)
+        assertEquals(DemoState.COMPUTERS, DemoState.fromId("computers"))
+        assertFalse(DemoState.COMPUTERS.showsSession)
     }
 }

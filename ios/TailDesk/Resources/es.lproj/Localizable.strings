@@ -3,7 +3,7 @@
 "host_hint" = "https://… (Serve) o http://dirección:puerto (Direct)";
 "token_label" = "Token";
 "token_hint" = "Déjalo vacío si no tienes";
-"token_helper" = "Solo hace falta en el modo Direct. Se queda en esta pantalla y no se guarda en el teléfono.";
+"token_helper" = "Solo hace falta en el modo Direct. Tras conectar, se guarda cifrado en el Keychain de este dispositivo. Se borra al olvidar el dispositivo.";
 "connect" = "Conectar";
 "settings" = "Ajustes";
 "demo_mode" = "Modo demo";
@@ -29,6 +29,7 @@
 "overlay_connecting" = "Conectando";
 "overlay_reconnecting" = "Reconectando";
 "overlay_attempt" = "Intento %@";
+"try_now" = "Intentar ahora";
 "demo_exit" = "Salir de la demo";
 "demo_pattern_text" = "Pantalla de demo";
 "demo_sample_caption" = "Modo demo: mensaje de ejemplo";
@@ -60,10 +61,15 @@
 "end_reverse_control" = "El host está controlando otro ordenador y ahora no puede aceptar conexiones";
 "end_host_busy" = "El host no admite más conexiones o hubo demasiados tokens incorrectos. Inténtalo de nuevo más tarde.";
 "end_host_refused" = "El host rechazó la solicitud (HTTP %@)";
-"end_host_not_ready" = "El host aún no tiene el permiso de grabación de pantalla o de accesibilidad. Actívalo antes en el host.";
+"end_host_said" = "El host indica: %@";
+"end_host_not_ready" = "Este Mac todavía no ha dado a TailRemote el permiso de Grabación de pantalla. Actívalo allí en Ajustes del Sistema, Privacidad y seguridad.";
 "end_no_display" = "El host no tiene ninguna pantalla disponible";
 "end_cannot_decode" = "Este dispositivo no puede decodificar el vídeo del host";
 "end_gave_up" = "No se logró reconectar y se dejó de intentar. Comprueba la red y vuelve a conectar.";
+"end_video_blocked" = "El host responde, pero su vídeo no llega. Un cortafuegos o una regla de acceso de Tailscale lo bloquea (UDP).";
+"end_taken_over" = "Otro dispositivo ha tomado el control de este equipo";
+"take_back" = "Recuperar";
+"end_direction_switched" = "El control pasó al otro equipo";
 "end_connect_failed" = "No se pudo conectar";
 "end_connect_failed_detail" = "No se pudo conectar: %@";
 "end_no_tailscale_address" = "No se encontró ninguna dirección de Tailscale. Comprueba que Tailscale está conectado en este dispositivo.";
@@ -72,6 +78,7 @@
 "notice_text_not_typed_some" = "Algunos caracteres no se pudieron enviar como teclas (el modo de teclas solo puede escribir caracteres que existen en un teclado estadounidense)";
 "notice_sas_sent" = "Ctrl+Alt+Del enviado";
 "notice_sas_failed" = "El host no envió Ctrl+Alt+Del";
+"notice_view_only" = "Solo ver: este Mac no ha dado a TailRemote el permiso de Accesibilidad, así que el ratón y el teclado no tienen efecto";
 "notice_fallback_h264" = "Falló la decodificación HEVC. Reconectando con H.264.";
 "notice_unverified_host" = "La versión %@ del host no está verificada y puede no ser totalmente compatible";
 "notice_protocol_checked_host" = "Versión %@ del host: protocolo comprobado, aún no probado en un host real";
@@ -85,6 +92,7 @@
 /* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
 "saved_hosts" = "Mis dispositivos";
 "saved_hosts_empty" = "Aún no hay dispositivos. Los dispositivos conectados aparecen aquí y se comprueban automáticamente.";
+"hosts_full" = "La lista está llena (%@ dispositivos). Olvida uno antes de añadir otro.";
 "saved_host_delete" = "Eliminar";
 "cancel" = "Cancelar";
 "device_connect" = "Conectar";
@@ -100,7 +108,7 @@
 "device_viewing_latency" = "Conectado · %@ ms";
 "device_forget_message" = "¿Olvidar este dispositivo? Su token guardado también se eliminará.";
 "device_add" = "Añadir dispositivo";
-"device_name_hint" = "Nombre del dispositivo (ej. mac8)";
+"device_name_hint" = "Nombre del dispositivo (ej. my-mac)";
 "device_suffix_hint" = "Sufijo del tailnet (ej. tail1234.ts.net)";
 "device_add_message" = "Buscar este dispositivo en tu tailnet. No se envía ningún token al buscar.";
 "device_tailscale_off_warning" = "Tailscale no parece conectado. El nombre del dispositivo podría filtrarse al DNS público. Conecta primero Tailscale.";
@@ -112,6 +120,7 @@
 "tailscale_client_secret_hint" = "Secreto del cliente OAuth";
 "tailscale_import_invalid" = "Pega el ID y el secreto del cliente";
 "tailscale_importing" = "Importando dispositivos desde Tailscale…";
+"tailscale_import_skipped" = "Se omitieron %@: sin conexión o sin TailRemote";
 "tailscale_import_done" = "Se importaron %@ dispositivo(s) nuevo(s)";
 "tailscale_import_failed" = "La importación de Tailscale falló. Comprueba que la credencial tenga devices:core:read.";
 "device_wake_forbidden" = "El dispositivo en línea no puede enviar paquetes de activación por esta conexión. Conéctate mediante Tailscale e inténtalo de nuevo.";

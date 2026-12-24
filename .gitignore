@@ -3,3 +3,4 @@
 .DS_Store
 android/app/src/main/jniLibs/
 __pycache__/
+/dist

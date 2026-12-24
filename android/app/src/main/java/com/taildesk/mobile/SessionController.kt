@@ -1,18 +1,20 @@
 package com.taildesk.mobile
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONException
 import java.io.IOException
 import java.util.ArrayDeque
+import java.util.Optional
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * 從頭到尾管一次連線：認證 → `/api/status` → 設定主機平台 → 查本機位址和解碼能力 → prepareSession
@@ -20,11 +22,11 @@ import kotlin.math.min
  * 「接下來要做什麼」由 [SessionLogic] 決定，這裡只照做。
  *
  * 一個物件只用一次：[start] 一次，[stop] 之後就丟掉，要再連就建一個新的。
- * 這個檔案沒有編譯過，也沒有在裝置上跑過。
  *
- * 三種執行緒：
+ * 四種執行緒：
  * - 主執行緒：建構、[start]、[stop]、[onForeground]、[sendText]、[tapKey]、[sendSas]、[setTextInputMode]，還有所有碰 View 和 [Callbacks] 的地方。
  * - 工作執行緒（單一條）：所有會等的事（HTTP、prepare、start、destroy）和 [SessionLogic]。事件在這裡一個一個處理。
+ * - 換設定的執行緒（單一條）：連線中換螢幕、換畫質的 HTTP。做完把結果交回工作執行緒。
  * - 原生的 IO 執行緒：[NativeListener] 的回呼。只把事件丟給工作執行緒就回去，不等任何東西、不碰 handle。
  *
  * handle 的安全：
@@ -44,7 +46,11 @@ class SessionController(
     /** 使用者上次在這台主機選的螢幕 id；null 是沒選過，用主螢幕。之後可用 [switchDisplay] 改 */
     initialDisplayId: String? = null,
     /** 串流模式（offer 的 fps 和碼率）。之後可用 [setStreamMode] 改 */
-    initialStreamMode: StreamMode = StreamMode.STANDARD
+    initialStreamMode: StreamMode = StreamMode.STANDARD,
+    /** 畫面要多大。之後可用 [setPictureChoice] 改 */
+    initialPictureChoice: PictureChoice = PictureChoice.DEFAULT,
+    /** 要不要主機的聲音。整個連線期間（包括重連）都一樣 */
+    hostSound: Boolean = false
 ) {
     /** 都在主執行緒上呼叫；[stop] 之後不會再被呼叫 */
     interface Callbacks {
@@ -65,9 +71,21 @@ class SessionController(
             lan: List<Discovery.LanInterface> = emptyList(),
             wakeablePeers: List<Discovery.WakeablePeer> = emptyList()
         )
+
+        /** 沒有重連就換好了螢幕或畫質 */
+        fun onStreamChanged()
+
+        /** 主機上複製了文字；空字串代表主機的剪貼簿現在沒有文字。內容可能是密碼，不要寫紀錄 */
+        fun onHostText(text: String)
     }
 
-    private class ActiveSession(val generation: Int, val handle: SessionHandle) {
+    /** @property params 主機現在用的（或已經請它換成的）參數 */
+    private class ActiveSession(
+        val generation: Int,
+        val handle: SessionHandle,
+        var params: StreamParams,
+        val usesHevc: Boolean
+    ) {
         /** 主機回的 sessionID；offer 成功之後才有 */
         var remoteId: String? = null
     }
@@ -79,6 +97,9 @@ class SessionController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "taildesk-session") }
+
+    /** 連線中換螢幕、換畫質、重讀螢幕清單的請求：主機可能要好幾秒才回，不能卡住 [worker] */
+    private val changes: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "taildesk-changes") }
     private val api = TailRemoteApiClient(endpoint.url)
 
     /** 穩定裝置 ID，第一次連線時產生並存安全儲存，之後每次 offer 都帶同一個 */
@@ -86,6 +107,9 @@ class SessionController(
 
     /** 使用者另外填的 token；沒填就用網址裡的（由 [TailRemoteApiClient] 自己取）。只留在記憶體裡，不寫紀錄 */
     private val token: String? = token?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** 主機的聲音；null 是設定裡沒開，邀請裡就不要 */
+    private val soundPlayer = if (hostSound) SoundPlayer(appContext) else null
 
     // ---- 只在主執行緒上用 ----
     private var started = false
@@ -108,13 +132,34 @@ class SessionController(
     @Volatile
     private var preferredDisplayId: String? = initialDisplayId?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** 串流模式；主執行緒寫，工作執行緒讀（每次 offer） */
+    /** 串流模式和畫面大小；主執行緒寫，工作執行緒讀 */
     @Volatile
     private var streamMode: StreamMode = initialStreamMode
+
+    @Volatile
+    private var pictureChoice: PictureChoice = initialPictureChoice
 
     /** 最近一次 `/api/status` 的平台；剪貼簿打字還原文字模式時要知道「自動」是哪一種 */
     @Volatile
     private var hostPlatform: String? = null
+
+    /** 主機沒有回應。原生那邊這時會丟掉新的輸入，所以這裡回報沒送出，打好的字才會留在輸入框 */
+    @Volatile
+    private var hostSilent = false
+
+    /** 目前的工作階段在主機上的編號；工作執行緒寫，連線面板問路徑時讀 */
+    @Volatile
+    private var liveRemoteId: String? = null
+
+    /** 給連線面板的數字；原生的 IO 執行緒和工作執行緒寫，主執行緒讀。各自是最新的一份，不必是同一瞬間 */
+    @Volatile
+    private var latestStats: LiveStats? = null
+
+    @Volatile
+    private var latestDecoderStats: DecoderStats? = null
+
+    @Volatile
+    private var latestPicture: Pair<Int, Int>? = null
 
     // ---- 只在工作執行緒上用 ----
     private val logic = SessionLogic(endpoint.isDirectMode) { attempt, isDirectMode ->
@@ -124,10 +169,22 @@ class SessionController(
     private var draining = false
     private var active: ActiveSession? = null
 
+    /** 最近一次讀到的螢幕清單 */
+    private var displays: List<HostDisplay> = emptyList()
+
+    /** 自動重連前用來看是不是被別的裝置接手了 */
+    private val takeover = Takeover()
+
     /** 已經收掉、還沒向主機 DELETE 的工作階段 */
     private val pendingDeletes = ArrayList<String>()
     private var reconnectTimer: ScheduledFuture<*>? = null
     private var deviceHevcLevel = -1
+    private val decoderLimits = HashMap<Boolean, Optional<PixelSize>>()
+
+    /** 主機剪貼簿的第幾次更新：慢慢拿回來的舊內容不能蓋掉新的 */
+    @Volatile
+    private var hostTextNumber = 0
+    private val hostTextFetch = LatestOnly()
 
     /** 已經提醒過「選的螢幕不在了」的 id；同一台不要每次重連都跳一次提示 */
     private var notifiedMissingDisplayId: String? = null
@@ -140,6 +197,20 @@ class SessionController(
         if (started || closed) return
         started = true
         submit(SessionLogic.Event.Connect)
+        connectivity?.registerDefaultNetworkCallback(networkChanged)
+    }
+
+    private val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+
+    /** 註冊當下和每次換網路都會來一次；正在等重連時才有作用 */
+    private val networkChanged = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = submit(SessionLogic.Event.RetryNow)
+    }
+
+    /** 「現在試」：不等重連的倒數 */
+    fun retryNow() {
+        if (closed) return
+        submit(SessionLogic.Event.RetryNow)
     }
 
     /**
@@ -152,27 +223,42 @@ class SessionController(
         closed = true
         cancelled = true
         liveHandle = null
+        if (started) runCatching { connectivity?.unregisterNetworkCallback(networkChanged) }
+        soundPlayer?.release()
         view.bindSession(null)
         try {
             worker.execute {
                 dispatch(SessionLogic.Event.Stop)
                 // dispatch 已經把重連的計時取消、handle 收掉、DELETE 送出
                 worker.shutdown()
+                changes.shutdown()
             }
         } catch (e: RejectedExecutionException) {
             // 工作執行緒已經關了：代表之前收過尾
         }
     }
 
-    /** App 回到前景：向主機要一張關鍵幀 */
+    /** App 回到前景：看主機還在不在，要一張關鍵幀；正在等重連就馬上試 */
     fun onForeground() {
         if (closed) return
+        soundPlayer?.setForeground(true)
         submit(SessionLogic.Event.Foregrounded)
     }
 
+    /** App 到背景：聲音停掉，回到前景再繼續 */
+    fun onBackground() {
+        soundPlayer?.setForeground(false)
+    }
+
+    /** 連線面板的數字 */
+    fun connectionNumbers() = ConnectionNumbers(latestStats, latestDecoderStats, latestPicture)
+
+    /** 問主機這個工作階段走哪條路徑。會等網路，不要在主執行緒呼叫；沒有工作階段或主機沒報是 null */
+    fun networkPath(): String? = liveRemoteId?.let { api.fetchNetworkPath(it) }
+
     /** 送出已經確定的文字。沒有可用的工作階段時回 false */
     fun sendText(text: String): Boolean {
-        if (closed) return false
+        if (closed || hostSilent) return false
         // 原生那邊遇到 U+0000 會整段不送
         val clean = text.replace("\u0000", "")
         if (clean.isEmpty()) return false
@@ -181,7 +267,7 @@ class SessionController(
 
     /** 按一下再放開一個鍵。code 是 W3C KeyboardEvent.code，例如 "Enter"、"Backspace" */
     fun tapKey(code: String): Boolean {
-        if (closed) return false
+        if (closed || hostSilent) return false
         return liveHandle?.use {
             NativeBridge.sendKey(it, true, false, code)
             NativeBridge.sendKey(it, false, false, code)
@@ -193,7 +279,7 @@ class SessionController(
      * code 是 W3C KeyboardEvent.code，例如 "ControlLeft"。沒有可用的工作階段時回 false
      */
     fun sendKey(code: String, down: Boolean): Boolean {
-        if (closed) return false
+        if (closed || (hostSilent && down)) return false
         return liveHandle?.use { NativeBridge.sendKey(it, down, false, code) } != null
     }
 
@@ -215,36 +301,32 @@ class SessionController(
 
     /** 要主機送 Ctrl+Alt+Del。只有 Windows 主機支援，呼叫端自己看平台 */
     fun sendSas(): Boolean {
-        if (closed) return false
+        if (closed || hostSilent) return false
         return liveHandle?.use { NativeBridge.sendSas(it) } != null
     }
 
-    /**
-     * 切換螢幕。協定裡螢幕只在 offer 當下決定（displayID），沒有已驗證的
-     * 連線中熱切換，所以這裡記下選擇並立刻重連，新的 offer 用新螢幕。
-     * 畫面先解除綁定：游標回中央、縮放重置，不要把上一台螢幕的
-     * 游標位置和縮放帶到新螢幕上。還沒開始或已經結束時回 false。
-     */
+    /** 切換螢幕，做得到就不重連。還沒開始或已經結束時回 false */
     fun switchDisplay(displayId: String): Boolean {
         if (closed || !started) return false
         val id = displayId.trim()
         if (id.isEmpty()) return false
         preferredDisplayId = id
-        // 主執行緒上直接解除綁定，順序保證在下一次嘗試綁新 handle 之前
-        view.bindSession(null)
-        submit(SessionLogic.Event.ReconnectRequested)
+        onWorker { applyChoices() }
         return true
     }
 
-    /**
-     * 改串流模式。fps 和碼率一樣只在 offer 當下決定，
-     * 連線中改就立刻重連套用（不重置游標和縮放，螢幕沒換）。
-     * 還沒開始時只記下選擇，下一次連線套用。
-     */
+    /** 改幀率和碼率，做得到就不重連。還沒開始時只記下選擇，下一次連線套用 */
     fun setStreamMode(mode: StreamMode) {
         streamMode = mode
         if (closed || !started) return
-        submit(SessionLogic.Event.ReconnectRequested)
+        onWorker { applyChoices() }
+    }
+
+    /** 改畫面大小。大小只在 offer 裡談，和現在的不一樣就會重連 */
+    fun setPictureChoice(choice: PictureChoice) {
+        pictureChoice = choice
+        if (closed || !started) return
+        onWorker { applyChoices() }
     }
 
     /**
@@ -258,8 +340,17 @@ class SessionController(
      * 還原成依平台算出來的那一種；這個 handle 之後就固定是那一種，
      * 但下一次連線是新的 handle、重新依平台決定，行為和自動一樣。
      */
-    fun typeClipboardText(text: String): Boolean {
-        if (closed) return false
+    fun typeClipboardText(text: String): Boolean = sendAs(TextInputMode.KEYS, text)
+
+    /** 把手機剪貼簿的文字貼過去：整段文字送，中文也可以；Linux 主機只收按鍵。沒有可用的工作階段時回 false */
+    fun paste(text: String): Boolean = sendAs(pasteMode, text)
+
+    /** [paste] 對這台主機用的模式 */
+    val pasteMode: TextInputMode
+        get() = if (hostPlatform.equals("linux", ignoreCase = true)) TextInputMode.KEYS else TextInputMode.TEXT
+
+    private fun sendAs(mode: TextInputMode, text: String): Boolean {
+        if (closed || hostSilent) return false
         val clean = text.replace("\u0000", "")
         if (clean.isEmpty()) return false
         val restore = textInputMode ?: if (hostPlatform.equals("linux", ignoreCase = true)) {
@@ -268,7 +359,7 @@ class SessionController(
             TextInputMode.TEXT
         }
         return liveHandle?.use {
-            NativeBridge.setTextInputMode(it, TextInputMode.KEYS.nativeValue)
+            NativeBridge.setTextInputMode(it, mode.nativeValue)
             NativeBridge.sendText(it, clean)
             NativeBridge.setTextInputMode(it, restore.nativeValue)
         } != null
@@ -279,9 +370,11 @@ class SessionController(
     // ------------------------------------------------------------------
 
     /** 任何執行緒都可以呼叫；不會等 */
-    private fun submit(event: SessionLogic.Event) {
+    private fun submit(event: SessionLogic.Event) = onWorker { dispatch(event) }
+
+    private fun onWorker(block: () -> Unit) {
         try {
-            worker.execute { dispatch(event) }
+            worker.execute(block)
         } catch (e: RejectedExecutionException) {
             // 已經 stop：晚到的事件直接丟掉
         }
@@ -327,11 +420,43 @@ class SessionController(
                     current.handle.use { NativeBridge.requestKeyframe(it) }
                 }
             }
-            is SessionLogic.Action.ApplyVideoSize -> postMain { view.setVideoSize(action.width, action.height) }
+            is SessionLogic.Action.CheckAlive -> {
+                val current = active
+                if (current != null && current.generation == action.generation) {
+                    current.handle.use { NativeBridge.checkAlive(it) }
+                }
+            }
+            is SessionLogic.Action.RefreshDisplays -> refreshDisplays(action.generation)
+            is SessionLogic.Action.ApplyCursorShape -> postMain { view.setCursorShape(action.name) }
+            is SessionLogic.Action.ApplyVideoSize -> {
+                latestPicture = action.width to action.height
+                postMain { view.setVideoSize(action.width, action.height) }
+            }
             is SessionLogic.Action.ApplyCursorEmbedded -> postMain { view.setCursorEmbedded(action.embedded) }
-            is SessionLogic.Action.Report -> postMain { callbacks.onStatus(action.status) }
+            is SessionLogic.Action.HostText -> {
+                hostTextNumber += 1
+                postMain { callbacks.onHostText(action.text) }
+            }
+            SessionLogic.Action.FetchHostText -> fetchHostText()
+            is SessionLogic.Action.Report -> {
+                hostSilent = action.status == SessionLogic.Status.Unstable
+                postMain { callbacks.onStatus(action.status) }
+            }
             is SessionLogic.Action.Tell -> postMain { callbacks.onNotice(action.notice) }
         }
+    }
+
+    /** 用自己的執行緒：主機回得慢的時候，工作執行緒還要處理斷線和重連 */
+    private fun fetchHostText() {
+        hostTextNumber += 1
+        if (!hostTextFetch.request()) return
+        Thread({
+            do {
+                val number = hostTextNumber
+                val text = runCatching { api.fetchClipboard() }.getOrDefault("")
+                postMain { if (number == hostTextNumber) callbacks.onHostText(text) }
+            } while (hostTextFetch.finishedAndAgain() && !closed)
+        }, "taildesk-clipboard").start()
     }
 
     private fun postMain(block: () -> Unit) {
@@ -352,7 +477,7 @@ class SessionController(
         } catch (abort: Abort) {
             abort.failure
         } catch (e: HttpStatusException) {
-            SessionLogic.Failure.Http(e.status)
+            SessionLogic.Failure.Http(e.status, e.detail)
         } catch (e: IOException) {
             SessionLogic.Failure.Network
         } catch (e: JSONException) {
@@ -384,30 +509,19 @@ class SessionController(
         val status = api.fetchStatus()
         checkNotCancelled()
         hostPlatform = status.platform
-        // 這次要用哪台螢幕：使用者選的那台還在就用它，不在就退回主螢幕並提醒一次
-        val preferred = preferredDisplayId
-        val display = Displays.choose(status.displays, preferred)
-        if (Displays.preferredMissing(status.displays, preferred)) {
-            if (notifiedMissingDisplayId != preferred) {
-                notifiedMissingDisplayId = preferred
-                postMain { callbacks.onNotice(SessionLogic.Notice.PreferredDisplayMissing) }
-            }
-        } else {
-            notifiedMissingDisplayId = null
+        displays = status.displays
+        val display = chooseDisplay()
+        tellHostInfo(status, display?.id)
+        if (start.automatic && takeover.tookOver(status.hostVersion, status.sessionIds)) {
+            throw Abort(SessionLogic.Failure.TakenOver)
         }
-        postMain {
-            callbacks.onHostInfo(
-                status.platform,
-                status.hostVersion,
-                status.hostName,
-                status.displays,
-                display?.id ?: "",
-                status.statusUrl,
-                status.lan,
-                status.wakeablePeers
-            )
+        when (status.access) {
+            SessionLogic.Companion.Access.NO_PICTURE -> throw Abort(SessionLogic.Failure.HostNotReady)
+            // 每次重連都講一次太吵，使用者自己連的那次講就好
+            SessionLogic.Companion.Access.VIEW_ONLY ->
+                if (!start.automatic) postMain { callbacks.onNotice(SessionLogic.Notice.ViewOnly) }
+            SessionLogic.Companion.Access.FULL -> Unit
         }
-        if (!status.permissionsReady) throw Abort(SessionLogic.Failure.HostNotReady)
         if (display == null) throw Abort(SessionLogic.Failure.NoDisplay)
 
         // 主機連得到：先把上一個工作階段關掉，再送新的 offer
@@ -415,8 +529,9 @@ class SessionController(
         checkNotCancelled()
 
         val hevcLevel = if (start.allowHevc && status.supportsHevc) hardwareHevcLevel() else 0
-        val (maxWidth, maxHeight) = requestedViewport()
-        val packed = NativeBridge.prepareSession(!endpoint.isDirectMode, false, localAddressHint(), hevcLevel)
+        val params = paramsFor(display, hevcLevel)
+        val sound = soundPlayer != null
+        val packed = NativeBridge.prepareSession(!endpoint.isDirectMode, false, localAddressHint(), hevcLevel, sound)
         val separator = packed?.indexOf('|') ?: -1
         if (packed == null || separator <= 0) throw Abort(SessionLogic.Failure.Unexpected("prepare"))
         // 指標值是無號十進位，可能超過 Long.MAX_VALUE（見 NativeBridge.prepareSession 的說明）
@@ -426,7 +541,7 @@ class SessionController(
         val offerSdp = packed.substring(separator + 1)
 
         val handle = SessionHandle(raw)
-        val session = ActiveSession(generation, handle)
+        val session = ActiveSession(generation, handle, params, usesHevc = hevcLevel > 0)
         // 從這裡開始，失敗或取消都由 tearDown(generation) 收掉這個 handle
         active = session
         if (offerSdp.isEmpty()) throw Abort(SessionLogic.Failure.Unexpected("prepare"))
@@ -436,7 +551,7 @@ class SessionController(
             // 使用者選過的模式要在啟動前套好，第一段文字就照對的方式送；
             // 沒選過就不下發，依主機平台決定
             textInputMode?.let { mode -> NativeBridge.setTextInputMode(it, mode.nativeValue) }
-            NativeBridge.setRequestedViewport(it, maxWidth, maxHeight)
+            NativeBridge.setRequestedViewport(it, params.size.width, params.size.height)
         }
         // 啟動之前送進去的輸入和關鍵幀要求，原生那邊會安靜地略過
         liveHandle = handle
@@ -444,18 +559,21 @@ class SessionController(
         // 切換只存進欄位、沒下發到這個 handle。賦值後重讀一次最新選擇套上；
         // 之後的切換會直接打到 liveHandle，不會再漏。原生那邊啟動前會先存著。
         textInputMode?.let { mode -> handle.use { NativeBridge.setTextInputMode(it, mode.nativeValue) } }
-        postMain { view.bindSession(handle) }
+        postMain {
+            view.bindSession(handle)
+            showing(params)
+        }
 
-        val (remoteId, answerSdp) = api.sendOffer(
-            offerSdp,
-            display.id,
-            streamMode,
-            hevcLevel,
-            maxWidth,
-            maxHeight,
-            clientId
-        )
+        takeover.offering()
+        val (remoteId, answerSdp) = try {
+            api.sendOffer(offerSdp, params, hevcLevel, clientId, sound)
+        } catch (e: HttpStatusException) {
+            takeover.refused()
+            throw e
+        }
+        takeover.answered(remoteId)
         session.remoteId = remoteId
+        liveRemoteId = remoteId
         checkNotCancelled()
 
         val code = handle.use { NativeBridge.startAndroidSession(it, answerSdp, NativeListener(generation)) }
@@ -465,6 +583,121 @@ class SessionController(
         // 這一行排在這個工作階段任何回呼之前：回呼要等這個工作執行緒的工作做完才輪得到
         events.add(SessionLogic.Event.AttemptSucceeded(generation, hevcLevel > 0))
     }
+
+    /** 這次要用哪台螢幕：使用者選的那台還在就用它，不在就退回主螢幕並提醒一次 */
+    private fun chooseDisplay(): HostDisplay? {
+        val preferred = preferredDisplayId
+        if (Displays.preferredMissing(displays, preferred)) {
+            if (notifiedMissingDisplayId != preferred) {
+                notifiedMissingDisplayId = preferred
+                postMain { callbacks.onNotice(SessionLogic.Notice.PreferredDisplayMissing) }
+            }
+        } else {
+            notifiedMissingDisplayId = null
+        }
+        return Displays.choose(displays, preferred)
+    }
+
+    private fun tellHostInfo(status: TailRemoteApiClient.HostStatus, displayId: String?) = postMain {
+        callbacks.onHostInfo(
+            status.platform,
+            status.hostVersion,
+            status.hostName,
+            status.displays,
+            displayId ?: "",
+            status.statusUrl,
+            status.lan,
+            status.wakeablePeers
+        )
+    }
+
+    private fun paramsFor(display: HostDisplay, hevcLevel: Int): StreamParams {
+        val mode = streamMode
+        val metrics = appContext.resources.displayMetrics
+        val size = PictureSize.request(
+            mode, pictureChoice, displays, display,
+            device = PixelSize(metrics.widthPixels, metrics.heightPixels),
+            decoder = decoderLimit(hevc = hevcLevel > 0)
+        )
+        return StreamParams(display.id, mode.fpsFor(display), mode.maxBitrateMbps, size)
+    }
+
+    // ------------------------------------------------------------------
+    // 連線中換螢幕和畫質（工作執行緒，HTTP 在 changes 上）
+    // ------------------------------------------------------------------
+
+    /** 使用者換了螢幕或畫質：主機做得到就在連線中換，做不到或失敗就重連 */
+    private fun applyChoices() {
+        val session = active
+        val remoteId = session?.remoteId
+        val display = chooseDisplay()
+        if (logic.phase != SessionLogic.Phase.RUNNING || session == null || remoteId == null || display == null) {
+            // 正在連、正在等重連：新的嘗試會讀到新的選擇
+            dispatch(SessionLogic.Event.ReconnectRequested)
+            return
+        }
+        val wanted = paramsFor(display, if (session.usesHevc) hardwareHevcLevel() else 0)
+        val change = session.params.changeTo(wanted)
+        val switchesDisplay = wanted.displayId != session.params.displayId
+        DebugLog.d { "stream change=$change $wanted" }
+        when (change) {
+            StreamChange.NONE -> return
+            StreamChange.RECONNECT -> {
+                // 換了螢幕：上一台的游標位置和縮放不能帶過去
+                if (switchesDisplay) postMain { view.bindSession(null) }
+                dispatch(SessionLogic.Event.ReconnectRequested)
+                return
+            }
+            StreamChange.DISPLAY, StreamChange.STREAM -> Unit
+        }
+        // 先記下來：等主機回答的時候使用者可能又改了一次，要跟這次的比
+        session.params = wanted
+        inBackground {
+            val done = runCatching { api.changeStream(remoteId, change, wanted) }
+            onWorker { finishChange(session, wanted, switchesDisplay, done.isSuccess) }
+        }
+    }
+
+    private fun finishChange(session: ActiveSession, wanted: StreamParams, switchesDisplay: Boolean, done: Boolean) {
+        DebugLog.d { "stream change done=$done" }
+        // 這段時間裡重連過：新的工作階段本來就用新的參數
+        if (active !== session || logic.phase != SessionLogic.Phase.RUNNING) return
+        if (!done) {
+            if (switchesDisplay) postMain { view.bindSession(null) }
+            dispatch(SessionLogic.Event.ReconnectRequested)
+            return
+        }
+        session.handle.use { NativeBridge.requestKeyframe(it) }
+        postMain {
+            if (switchesDisplay) view.resetPosition()
+            showing(wanted)
+            callbacks.onStreamChanged()
+        }
+    }
+
+    /** 主機插了、拔了或改了螢幕 */
+    private fun refreshDisplays(generation: Int) = inBackground {
+        val status = runCatching { api.fetchStatus() }.getOrNull() ?: return@inBackground
+        onWorker {
+            val session = active
+            if (session == null || session.generation != generation) return@onWorker
+            displays = status.displays
+            tellHostInfo(status, session.params.displayId)
+            // 正在看的那台不在了：換到主螢幕
+            if (displays.isNotEmpty() && displays.none { it.id == session.params.displayId }) applyChoices()
+        }
+    }
+
+    private fun inBackground(block: () -> Unit) {
+        try {
+            changes.execute(block)
+        } catch (e: RejectedExecutionException) {
+            // 已經 stop
+        }
+    }
+
+    /** 主執行緒 */
+    private fun showing(params: StreamParams) = view.setStreamFrameRate(params.fps)
 
     private fun checkNotCancelled() {
         if (cancelled) throw Abort(SessionLogic.Failure.Cancelled)
@@ -479,6 +712,9 @@ class SessionController(
         val session = active ?: return
         if (session.generation != generation) return
         active = null
+        liveRemoteId = null
+        latestStats = null
+        latestDecoderStats = null
         if (liveHandle === session.handle) liveHandle = null
         session.handle.destroy()
         session.remoteId?.let { pendingDeletes.add(it) }
@@ -518,17 +754,10 @@ class SessionController(
         return TailscaleNetProbe.findLanIpv4(appContext) ?: tailscale
     }
 
-    /**
-     * offer 裡要求的畫面上限：螢幕的實際像素，長邊當寬、短邊當高（主機的螢幕多半是橫的，
-     * 手機轉成橫向時才不會糊），取偶數，夾在主機接受的 320 到 16384 之間。
-     */
-    private fun requestedViewport(): Pair<Int, Int> {
-        val metrics = appContext.resources.displayMetrics
-        val longSide = max(metrics.widthPixels, metrics.heightPixels)
-        val shortSide = min(metrics.widthPixels, metrics.heightPixels)
-        fun fit(value: Int) = (value.coerceIn(MIN_VIEWPORT, MAX_VIEWPORT) / 2) * 2
-        return fit(longSide) to fit(shortSide)
-    }
+    /** 這種編碼的解碼器最大能接多寬多高；查不到是 null */
+    private fun decoderLimit(hevc: Boolean): PixelSize? = decoderLimits.getOrPut(hevc) {
+        Optional.ofNullable(runCatching { TailscaleNetProbe.queryDecoderLimit(hevc) }.getOrNull())
+    }.orElse(null)
 
     /**
      * 原生 IO 執行緒上的回呼。每個方法只把事件交給工作執行緒就回去：
@@ -559,10 +788,31 @@ class SessionController(
 
         override fun onTextNotSent(count: Int) =
             submit(SessionLogic.Event.TextNotSent(generation, count))
-    }
 
-    private companion object {
-        const val MIN_VIEWPORT = 320
-        const val MAX_VIEWPORT = 16384
+        override fun onStats(
+            roundTripMs: Int,
+            framesPerSecond: Int,
+            kilobitsPerSecond: Int,
+            lossPermille: Int,
+            decodeTenthsMs: Int
+        ) {
+            val stats = LiveStats.fromNative(
+                roundTripMs, framesPerSecond, kilobitsPerSecond, lossPermille, decodeTenthsMs
+            )
+            DebugLog.d { stats.toString() }
+            latestStats = stats
+        }
+
+        override fun onDecoderStats(
+            queued: Int, shown: Int, skipped: Int, held: Int, keyframeRequests: Int, decoder: String
+        ) {
+            DebugLog.d { "frames queued=$queued shown=$shown skipped=$skipped held=$held keyframes=$keyframeRequests $decoder" }
+            latestDecoderStats = DecoderStats(queued, shown, skipped, held, keyframeRequests, decoder)
+        }
+
+        // 舊的工作階段 destroy 之後不會再有回呼，所以不用看編號
+        override fun onSound(opus: ByteArray) {
+            soundPlayer?.offer(opus)
+        }
     }
 }

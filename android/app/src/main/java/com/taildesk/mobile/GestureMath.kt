@@ -36,16 +36,39 @@ object ZoomMath {
     fun snapZoom(zoom: Float): Float = if (zoom < ZOOM_SNAP) 1f else clampZoom(zoom)
 
     /**
-     * 平移比例的上限（絕對值）。放大後畫面寬是 base 的 zoom 倍，
-     * 中心最多只能偏離 base 中心 (zoom - 1) / 2 倍 base 寬，
-     * 再多就會露出黑邊。zoom = 1 時上限是 0，平移一定歸零。
+     * 平移比例的上限（絕對值）。放大後畫面寬是 base 的 zoom 倍，中心最多偏離 (zoom - room) / 2 倍 base 寬，
+     * 再多就會露出黑邊。[room] 是 View 在這個軸是 base 的幾倍（沒有黑邊時是 1）：直拿手機看橫的畫面時
+     * 上下有黑邊，放大後先把黑邊填滿，超過 View 才需要平移；還沒填滿時上限是 0，畫面留在正中間。
      */
-    fun maxPanFraction(zoom: Float): Float = (clampZoom(zoom) - 1f) / 2f
+    fun maxPanFraction(zoom: Float, room: Float = 1f): Float =
+        ((clampZoom(zoom) - room.coerceAtLeast(1f)) / 2f).coerceAtLeast(0f)
 
-    /** 把平移比例夾住：放大後畫面要蓋住原本的畫面矩形，不可拖出露出大片黑邊 */
-    fun clampPanFraction(panFraction: Float, zoom: Float): Float {
-        val limit = maxPanFraction(zoom)
+    /** 把平移比例夾住：放大後的畫面要嘛整個在 View 裡、要嘛蓋滿 View，不會一邊露黑邊、一邊還有內容沒顯示 */
+    fun clampPanFraction(panFraction: Float, zoom: Float, room: Float = 1f): Float {
+        val limit = maxPanFraction(zoom, room)
         return panFraction.coerceIn(-limit, limit)
+    }
+
+    /** View 的長度是沒有縮放的畫面的幾倍 */
+    fun room(viewSizePx: Float, baseSizePx: Float): Float =
+        if (baseSizePx > 0f) (viewSizePx / baseSizePx).coerceAtLeast(1f) else 1f
+
+    /**
+     * 螢幕鍵盤蓋住下面一截時，畫面往上移多少（正值，像素）。放得下就整個移上來；
+     * 放不下就只移到游標看得見，最多移到畫面底部貼著鍵盤。
+     * [visibleBottomPx] 是沒被蓋住的最下面。
+     */
+    fun shiftAboveKeyboard(
+        topPx: Float,
+        bottomPx: Float,
+        cursorPx: Float,
+        visibleBottomPx: Float,
+        marginPx: Float
+    ): Float {
+        val most = bottomPx - visibleBottomPx
+        if (most <= 0f || visibleBottomPx <= 0f) return 0f
+        if (bottomPx - topPx <= visibleBottomPx) return most
+        return (cursorPx + marginPx - visibleBottomPx).coerceIn(0f, most)
     }
 
     /** 平移像素換成比例。base 尺寸還不知道（0）時回 0 */

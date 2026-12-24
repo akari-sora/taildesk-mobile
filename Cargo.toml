@@ -5,11 +5,12 @@ members = [
     "crates/tr-rtc",
     "crates/tr-ffi",
     "tools/desktop-smoke",
+    "tools/test-host",
 ]
 resolver = "2"
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.89.0"
 license = "AGPL-3.0-only"

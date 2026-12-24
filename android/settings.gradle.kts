@@ -1,4 +1,4 @@
-// 這個專案沒有編譯過。外掛版本和相依套件都在這裡和兩個 build.gradle.kts 裡，沒有 version catalog。
+// Plugin versions and dependencies are here and in the two build.gradle.kts files; there is no version catalog.
 pluginManagement {
     repositories {
         google {

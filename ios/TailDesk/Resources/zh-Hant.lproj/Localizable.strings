@@ -3,7 +3,7 @@
 "host_hint" = "https://…（Serve）或 http://位址:連接埠（Direct）";
 "token_label" = "權杖";
 "token_hint" = "沒有就留空";
-"token_helper" = "Direct 模式才需要，只留在這個畫面，不會存到手機";
+"token_helper" = "Direct 模式才需要。連上之後會加密存在這支手機的 Keychain，忘記裝置時一起刪掉。";
 "connect" = "連線";
 "settings" = "設定";
 "demo_mode" = "示範模式";
@@ -29,6 +29,7 @@
 "overlay_connecting" = "連線中";
 "overlay_reconnecting" = "重新連線中";
 "overlay_attempt" = "第 %@ 次";
+"try_now" = "立刻重試";
 "demo_exit" = "離開示範";
 "demo_pattern_text" = "示範畫面";
 "demo_sample_caption" = "示範模式：範例訊息";
@@ -60,10 +61,15 @@
 "end_reverse_control" = "主機正在控制另一台電腦，現在不能連線";
 "end_host_busy" = "主機的連線數已滿，或權杖錯誤次數太多，請稍後再試";
 "end_host_refused" = "主機不接受這次連線（HTTP %@）";
-"end_host_not_ready" = "主機還沒有螢幕錄製或控制輸入的權限，請先在主機上開啟";
+"end_host_said" = "主機的說明：%@";
+"end_host_not_ready" = "這台 Mac 還沒有給 TailRemote「螢幕錄製」權限。請在那台 Mac 的系統設定「隱私權與安全性」裡開啟";
 "end_no_display" = "主機沒有回報任何螢幕";
 "end_cannot_decode" = "這台裝置解不出主機送來的畫面";
 "end_gave_up" = "重新連線一直沒有成功，已經停止。請檢查網路後再連一次";
+"end_video_blocked" = "主機有回應，但畫面傳不過來。防火牆或 Tailscale 存取規則擋住了影像（UDP）";
+"end_taken_over" = "另一台裝置接管了這台電腦";
+"take_back" = "拿回來";
+"end_direction_switched" = "控制權已切換到對面的電腦";
 "end_connect_failed" = "連線失敗";
 "end_connect_failed_detail" = "連線失敗：%@";
 "end_no_tailscale_address" = "找不到 Tailscale 的位址，請確認這台裝置的 Tailscale 已經連線";
@@ -72,6 +78,7 @@
 "notice_text_not_typed_some" = "有些字元無法用按鍵方式送出（按鍵模式只能輸入美式鍵盤打得出來的字元）";
 "notice_sas_sent" = "已送出 Ctrl+Alt+Del";
 "notice_sas_failed" = "主機沒有送出 Ctrl+Alt+Del";
+"notice_view_only" = "只能看：這台 Mac 沒有給 TailRemote「輔助使用」權限，滑鼠和鍵盤沒有作用";
 "notice_fallback_h264" = "這台裝置解不出 HEVC，改用 H.264 重新連線";
 "notice_unverified_host" = "主機版本 %@ 沒有測試過，可能不相容";
 "notice_protocol_checked_host" = "主機版本 %@：protocol 已查核，尚未實測";
@@ -85,6 +92,7 @@
 /* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
 "saved_hosts" = "我的裝置";
 "saved_hosts_empty" = "還沒有裝置。連過的裝置會出現在這裡，打開就自動探測。";
+"hosts_full" = "清單滿了（%@ 台）。先忘記一台再加。";
 "saved_host_delete" = "刪除";
 "cancel" = "取消";
 "device_connect" = "連線";
@@ -100,7 +108,7 @@
 "device_viewing_latency" = "已連線 · %@ ms";
 "device_forget_message" = "忘記這台裝置？存好的權杖也會一起刪掉。";
 "device_add" = "加裝置";
-"device_name_hint" = "裝置名稱（例如 mac8）";
+"device_name_hint" = "裝置名稱（例如 my-mac）";
 "device_suffix_hint" = "Tailnet suffix（例如 tail1234.ts.net）";
 "device_add_message" = "在你的 tailnet 上探測這台裝置。探測時不送權杖。";
 "device_tailscale_off_warning" = "看起來 Tailscale 還沒連上，裝置名稱可能漏到公開 DNS。先連上 Tailscale 再加裝置。";
@@ -112,6 +120,7 @@
 "tailscale_client_secret_hint" = "OAuth client secret";
 "tailscale_import_invalid" = "請貼上 client ID 和 secret";
 "tailscale_importing" = "正在從 Tailscale 匯入裝置…";
+"tailscale_import_skipped" = "略過 %@ 台：離線或沒有在跑 TailRemote";
 "tailscale_import_done" = "匯入了 %@ 台新裝置";
 "tailscale_import_failed" = "Tailscale 匯入失敗。請確認 credential 有 devices:core:read。";
 "device_wake_forbidden" = "在線裝置無法透過這條連線送喚醒封包，請改用 Tailscale 連線後再試。";

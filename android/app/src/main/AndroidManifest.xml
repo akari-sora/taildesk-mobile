@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 讀 Tailscale VPN 和 Wi-Fi 介面的位址（ConnectivityManager） -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 16.1 起：工作階段在最前面時，把 Win／⌘ 這類系統自己留著的鍵也交給 App（SystemKeys.kt）。
+         更早的系統不認得，沒有作用 -->
+    <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
 
     <!-- 偵測 Tailscale App 是否安裝，裝置探測前可送 CONNECT_VPN 喚醒它（拿不到 peer 清單） -->
     <queries>
@@ -13,7 +16,8 @@
 
     <!--
         allowBackup="false"：權杖和 OAuth secret 只進 Keystore 加密儲存，不進備份；
-        磁碟上只有設定頁的四個選項（SharedPreferences "taildesk_settings"），裡面沒有機密，不需要備份。
+        設定檔（SharedPreferences "taildesk_settings"）裡是設定頁的選項、裝置清單（名稱、網址、喚醒位址，
+        網址裡的權杖存檔前就拿掉）和提醒過的主機版本，沒有機密，不需要備份。
         networkSecurityConfig：見 res/xml/network_security_config.xml 裡的說明。
         localeConfig：App 支援的語言清單（res/xml/locales_config.xml），Android 13 以上的系統設定
         用它顯示「App 語言」；App 自己沒有語言切換，文字跟著系統語言走，沒有對應翻譯時用英文。
@@ -27,13 +31,21 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TailDesk">
 
+        <!-- Samsung DeX：在手機和外接螢幕之間切換時不要重開 App -->
+        <meta-data
+            android:name="com.samsung.android.keepalive.density"
+            android:value="true" />
+        <meta-data
+            android:name="com.samsung.android.multidisplay.keep_process_alive"
+            android:value="true" />
+
         <!--
-            configChanges：旋轉、摺疊機展開、接鍵盤時不重建 Activity，連線才不會斷；
-            畫面大小改變由 RemoteSessionView 重新排版。
+            configChanges：旋轉、摺疊機展開、接鍵盤或滑鼠、移到外接螢幕（touchscreen、density、colorMode）時
+            不重建 Activity，連線才不會斷；畫面大小改變由 RemoteSessionView 重新排版。
         -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|touchscreen|density|colorMode|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize|stateHidden">

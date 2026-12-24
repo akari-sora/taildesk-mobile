@@ -3,6 +3,7 @@ package com.taildesk.mobile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -66,13 +67,67 @@ class SavedHostsTest {
     }
 
     @Test
-    fun upsertCapsTheListLength() {
+    fun fifteenComputersAllStay() {
         var hosts = emptyList<SavedHost>()
-        for (i in 1..SavedHosts.MAX_HOSTS + 3) {
-            hosts = SavedHosts.upsert(hosts, SavedHost("H$i", "https://h$i.example.ts.net"))
+        for (i in 1..15) {
+            hosts = SavedHosts.upsert(
+                hosts,
+                SavedHost("H$i", "https://h$i.example.ts.net", displayId = "$i", mac = "AA:BB:CC:DD:EE:%02X".format(i))
+            )
         }
-        assertEquals(SavedHosts.MAX_HOSTS, hosts.size)
-        assertEquals("H${SavedHosts.MAX_HOSTS + 3}", hosts.first().name)
+        assertEquals((15 downTo 1).map { "H$it" }, hosts.map { it.name })
+        val read = SavedHosts.deserialize(SavedHosts.serialize(hosts))
+        assertEquals(hosts, read)
+        assertEquals("AA:BB:CC:DD:EE:01", read.last().mac)
+    }
+
+    @Test
+    fun aFullListRefusesANewComputerAndKeepsEveryOldOne() {
+        val full = (1..SavedHosts.MAX_HOSTS).map { SavedHost("H$it", "https://h$it.example.ts.net") }
+        val new = "https://new.example.ts.net"
+        assertTrue(SavedHosts.isFull(full, new))
+        assertEquals(full, SavedHosts.upsert(full, SavedHost("New", new)))
+        assertEquals(full, SavedHosts.afterConnect(full, new, "New", null))
+        assertEquals(full, SavedHosts.add(full, listOf(SavedHost("New", new))))
+        // 已經在清單裡的照常更新
+        assertFalse(SavedHosts.isFull(full, "https://h7.example.ts.net/"))
+        assertEquals("H7", SavedHosts.afterConnect(full, "https://h7.example.ts.net", "x", null).first().name)
+        assertFalse(SavedHosts.isFull(full.drop(1), new))
+    }
+
+    @Test
+    fun aSessionWithoutTheChosenDisplayDoesNotForgetTheChoice() {
+        val address = "https://a.example.ts.net:7443"
+        // 選了 2 號螢幕；它不在時 App 用主螢幕連，連完還是記得 2 號
+        val saved = listOf(SavedHost("Mine", address, displayId = "2"))
+        assertEquals("2", SavedHosts.afterConnect(saved, address, "Mac", null).single().displayId)
+        // 沒選過就不替使用者選；連線前選好的跟著第一次連線存下來
+        assertNull(SavedHosts.afterConnect(emptyList(), address, "Mac", null).single().displayId)
+        assertEquals("3", SavedHosts.afterConnect(emptyList(), address, "Mac", "3").single().displayId)
+        assertEquals("Mine", SavedHosts.afterConnect(saved, address, "Mac", null).single().name)
+        assertEquals("Mac", SavedHosts.afterConnect(emptyList(), address, "Mac", null).single().name)
+    }
+
+    @Test
+    fun addKeepsWhatIsSavedAndRenameKeepsTheOrder() {
+        val saved = listOf(SavedHost("Mine", "https://a.example.ts.net:7443", "2"))
+        val both = SavedHosts.add(
+            saved,
+            listOf(SavedHost("Other name", "https://A.example.ts.net:7443/"), SavedHost("B", "https://b.example.ts.net:7443"))
+        )
+        assertEquals(saved + SavedHost("B", "https://b.example.ts.net:7443"), both)
+        val renamed = SavedHosts.rename(both, "https://b.example.ts.net:7443", " 辦公室 ")
+        assertEquals(listOf("Mine", "辦公室"), renamed.map { it.name })
+        assertEquals(both, SavedHosts.rename(both, "https://b.example.ts.net:7443", "  "))
+    }
+
+    @Test
+    fun onlyHttpsAndTailscaleAddressesNeedTailscale() {
+        assertTrue(SavedHosts.needsTailscale("https://a.example.ts.net:7443"))
+        assertTrue(SavedHosts.needsTailscale("http://100.64.0.7:7444"))
+        assertTrue(SavedHosts.needsTailscale("100.127.1.2:7444"))
+        assertFalse(SavedHosts.needsTailscale("http://192.168.1.10:7444"))
+        assertFalse(SavedHosts.needsTailscale("http://100.128.0.1:7444"))
     }
 
     @Test
@@ -115,19 +170,19 @@ class SavedHostsTest {
     fun wolInfoRoundTripsAndOldLinesStillParse() {
         val hosts = listOf(
             SavedHost(
-                "mac8", "https://mac8.tail1.ts.net:7443", "1",
+                "desk1", "https://desk1.tail1.ts.net:7443", "1",
                 mac = "AA:BB:CC:DD:EE:01", broadcast = "192.168.1.255",
                 subnet = "192.168.1.0/24"
             )
         )
         assertEquals(hosts, SavedHosts.deserialize(SavedHosts.serialize(hosts)))
-        val old = SavedHosts.deserialize("mac8\thttps://mac8.tail1.ts.net:7443\t1")
+        val old = SavedHosts.deserialize("desk1\thttps://desk1.tail1.ts.net:7443\t1")
         assertNull(old[0].mac)
-        val two = hosts + SavedHost("mac9", "https://mac9.tail1.ts.net:7443")
+        val two = hosts + SavedHost("desk2", "https://desk2.tail1.ts.net:7443")
         val updated = SavedHosts.withWolInfo(
-            two, "https://mac9.tail1.ts.net:7443", "aa-bb-cc-dd-ee-02", "10.0.0.255"
+            two, "https://desk2.tail1.ts.net:7443", "aa-bb-cc-dd-ee-02", "10.0.0.255"
         )
-        assertEquals(listOf("mac8", "mac9"), updated.map { it.name })
+        assertEquals(listOf("desk1", "desk2"), updated.map { it.name })
         assertEquals("AA:BB:CC:DD:EE:02", updated[1].mac)
         assertEquals(two, SavedHosts.withWolInfo(two, two[1].address, "bad", null))
         // onlyIfNoMac 不覆寫已學到的 MAC

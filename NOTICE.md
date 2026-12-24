@@ -1,16 +1,13 @@
-# Protocol Interoperability & Licensing Notice
+# Origin and licences
 
-This client interoperates with TailRemote hosts (protocol checked up to v2.4.0; live sessions recorded against v2.1.0) ([LewisOrton/tailremote](https://github.com/LewisOrton/tailremote), licensed under AGPL-3.0).
-Protocol wire formats, HTTP signaling headers, and host behavioral constraints were checked against
-TailRemote source documentation (v2.1.0 originally, rechecked against v2.4.0); this codebase is NOT a clean-room reimplementation.
+## Where the protocol comes from
 
-The checks recorded in this repository are unit tests, a loopback smoke tool, and emulator and
-simulator launches, plus two sessions against a live TailRemote v2.1.0 host run from the upstream
-release binaries on a CI machine in Direct mode: the command-line smoke tool against a Windows host,
-and the iOS app in a simulator against a macOS host on the same machine. The Android app has not
-run a session against a live host.
+TailDesk talks to computers that run [TailRemote](https://github.com/LewisOrton/tailremote), which is licensed under AGPL-3.0.
+The message formats, HTTP headers and rules of the host were checked against the source code and documents of TailRemote:
+first version 2.1.0, later up to 2.4.0. TailDesk is therefore **not** a clean-room implementation.
+Which versions were tried in practice is in [docs/TESTED.md](docs/TESTED.md).
 
-## License of this project
+## Licence of this project
 
 Copyright (C) 2026 taildesk-mobile contributors
 
@@ -20,15 +17,23 @@ only (SPDX identifier `AGPL-3.0-only`). It is distributed in the hope that it wi
 WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. The full text is in [LICENSE](LICENSE).
 
-- Core WebRTC engine: `str0m` 0.26.0 and `dimpl` 0.9.0 (MIT OR Apache-2.0). The other Rust
-  dependencies resolved in `Cargo.lock` declare permissive licenses in their crates.io metadata
-  (MIT, Apache-2.0, ISC, BSD, Unicode-3.0, Zlib and similar); this was read from the metadata, not
-  from a legal review.
 - Releasing this project under AGPL-3.0 does not settle distribution through app stores. Before any
   App Store / Google Play submission, the store terms still have to be reviewed against AGPL-3.0
   (the alternative is a separate commercial/dual license from the upstream author).
 - Anyone who distributes a binary, or lets users interact with a modified version over a network,
   has to offer the corresponding source under the same license (AGPL-3.0 sections 6 and 13).
+
+## Software inside the app
+
+- Rust packages: `Cargo.lock` names every one with its version. The WebRTC part is `str0m` 0.26.0 with `dimpl` 0.9.0;
+  the encryption is `aws-lc-rs`, which contains the C library AWS-LC.
+- The Rust standard library, and the packages inside it.
+- The Android app also contains the Kotlin standard library and the JetBrains annotations (both Apache-2.0).
+  It uses no androidx, no Google Play services and no other library.
+- The iOS app contains no package besides the Rust ones.
+
+`scripts/third-party.py` writes the full list with all licence texts. These licences ask for their text to go along with the
+program, so the output, `THIRD-PARTY-NOTICES.txt`, belongs next to every published APK.
 
 ## Timing constants
 
@@ -40,16 +45,16 @@ protocol notes:
 
 The other values were chosen for this project and are not taken from the official client:
 
-- 420 ms long-press threshold (Android view).
+- 350 ms until a held finger starts a drag (both apps).
 - 45 ms hover settle delay (`HOVER_SETTLE_DELAY`).
 - 512-character text chunks.
 - 300 ms minimum spacing between keyframe requests (`KEYFRAME_REQUEST_MIN_INTERVAL`).
 - Stall requests back off by doubling up to 24 s (`STALL_KEYFRAME_INTERVAL_CAP`).
-- 5 s of ICE disconnection before a session is reported lost (`CONNECTION_LOST_GRACE`).
+- 5 s of ICE disconnection before a session is reported lost (`CONNECTION_LOST_GRACE`); without any packet from the host,
+  unstable after 2 s and lost after 6 s (`QUIET_AFTER`, `LOST_AFTER`).
 - Reconnect schedule: 500 ms doubling to a 30 s cap, at least 2 s in direct mode, give up after
   180 s of waiting (`RECONNECT_BASE_DELAY_MS`, `RECONNECT_MAX_DELAY_MS`,
   `RECONNECT_DIRECT_MIN_DELAY_MS`, `RECONNECT_GIVE_UP_AFTER_MS`).
 - SPS parsing limits: 4096 bytes and 16384 pixels per side (`MAX_SPS_BYTES`, `MAX_VIDEO_DIMENSION`).
-- Android decoder: 5 ms input dequeue timeout, at most 16 output events per call, 1280x720 when no
-  size is known, 1 MiB minimum input size hint (`INPUT_DEQUEUE_TIMEOUT_US`,
-  `MAX_OUTPUT_EVENTS_PER_CALL`, `FALLBACK_CONFIGURE_SIZE`, `MIN_INPUT_SIZE_HINT`).
+- Android decoder: 5 ms input dequeue timeout, 1280x720 when no size is known, 1 MiB minimum input size hint
+  (`INPUT_DEQUEUE_TIMEOUT_US`, `FALLBACK_CONFIGURE_SIZE`, `MIN_INPUT_SIZE_HINT`).

@@ -18,7 +18,11 @@ package com.taildesk.mobile
  * - 連線中斷（END_CONNECTION_LOST）才進重連：間隔問 [reconnectDelayMs]，負數就放棄。
  *   重連途中遇到連不上、HTTP 5xx、沒有可用的本機位址、answer 不被接受會繼續試；
  *   HTTP 401 回到輸入 token；其他 4xx 直接結束（規格第 5.3 節）。
- * - 重連次數在真的連上（onConnectionState(true)）之後才歸零。
+ * - 重連次數收到畫面之後才歸零：連得上卻沒有畫面，不能算恢復。
+ * - 等重連的時候回到前景、換了網路或使用者按「現在試」：馬上試，不等完。
+ * - HTTP 通、UDP 一直不通（END_NEVER_CONNECTED）：再試一次，還是一樣就說影像被擋住。
+ * - 別的裝置接手（主機 2.3.0 起）：不重連，不然兩台會一直互踢。主機說完就關，那句話可能沒送到，
+ *   所以自動重連前再看一次主機上是不是換了別人（[Takeover]）。
  * - HEVC 解碼器壞掉：關掉這個工作階段，只用 H.264 重新 offer，整個連線期間只做一次（規格第 10.7 節）。
  * - H.264 解碼器壞掉、引擎錯誤：結束並告訴使用者，不自動重連。
  */
@@ -44,7 +48,8 @@ class SessionLogic(
 
     /** 一次連線嘗試失敗的原因 */
     sealed class Failure {
-        data class Http(val status: Int) : Failure()
+        /** detail 是主機自己寫的原因，沒有就是空字串 */
+        data class Http(val status: Int, val detail: String = "") : Failure()
 
         /** 連不上、逾時、連線被切斷 */
         data object Network : Failure()
@@ -52,7 +57,10 @@ class SessionLogic(
         /** 主機回的內容讀不懂 */
         data object BadResponse : Failure()
 
-        /** 主機還沒有螢幕錄製或輔助使用的權限 */
+        /** 自動重連前發現主機上已經換成別的裝置 */
+        data object TakenOver : Failure()
+
+        /** Mac 主機還沒有螢幕錄製的權限，沒有畫面可以給 */
         data object HostNotReady : Failure()
         data object NoDisplay : Failure()
 
@@ -73,12 +81,14 @@ class SessionLogic(
 
         /** App 回到前景 */
         data object Foregrounded : Event()
+
+        /** 換了網路，或使用者按了「現在試」：正在等重連就不等了 */
+        data object RetryNow : Event()
         data class ReconnectTimer(val token: Int) : Event()
 
         /**
-         * 使用者要求立刻重連：切換螢幕或改串流模式時用。協定裡螢幕和
-         * fps／碼率都只在 offer 當下決定，沒有已驗證的連線中切換方式，
-         * 所以把目前的工作階段收掉、重新 offer 一次；新的參數由
+         * 立刻重連：使用者換了螢幕或畫質，而主機沒辦法在連線中換
+         * （見 [StreamParams.changeTo]）。把目前的工作階段收掉、重新 offer 一次；新的參數由
          * [SessionController] 在嘗試開始時讀它存的最新選擇。
          * 連線嘗試進行中收到這個事件時先記著，嘗試成功後馬上重連
          * （失敗就照原本的失敗處理，下一次嘗試自然會讀到新參數）。
@@ -99,7 +109,16 @@ class SessionLogic(
     sealed class EndReason {
         /** token 不對或 Cookie 失效（HTTP 401）：回到輸入 token */
         data object NeedToken : EndReason()
-        data class HostRefused(val status: Int) : EndReason()
+        data class HostRefused(val status: Int, val detail: String = "") : EndReason()
+
+        /** 別的裝置接手了這台主機 */
+        data object TakenOver : EndReason()
+
+        /** 主機上的人開始控制別台 */
+        data object DirectionSwitched : EndReason()
+
+        /** HTTP 通、影像（UDP）不通 */
+        data object VideoBlocked : EndReason()
         data object Unreachable : EndReason()
         data object BadResponse : EndReason()
         data object HostNotReady : EndReason()
@@ -135,23 +154,44 @@ class SessionLogic(
 
         /** 使用者選的那台螢幕不在主機清單裡了，這次先用主螢幕 */
         data object PreferredDisplayMissing : Notice()
+
+        /** Mac 主機沒有輔助使用的權限：看得到，不能操作 */
+        data object ViewOnly : Notice()
     }
 
     sealed class Action {
         /**
          * 跑一次連線：（authenticate 時先認證）→ status → 把舊工作階段 DELETE 掉 → prepare → offer → start，
          * 結果用 [Event.AttemptSucceeded] 或 [Event.AttemptFailed] 回報。
-         * allowHevc 是 false 時只能提 H.264。
+         * allowHevc 是 false 時只能提 H.264。automatic 是 true 時（不是使用者要求的）先看是不是被別人接手了。
          */
-        data class StartAttempt(val generation: Int, val authenticate: Boolean, val allowHevc: Boolean) : Action()
+        data class StartAttempt(
+            val generation: Int,
+            val authenticate: Boolean,
+            val allowHevc: Boolean,
+            val automatic: Boolean = false
+        ) : Action()
 
         /** 把這個編號的原生 handle destroy 掉，並記下它在主機上的工作階段等著 DELETE。沒有這個編號就什麼都不做 */
         data class TearDown(val generation: Int) : Action()
         data class ScheduleReconnect(val token: Int, val delayMs: Long) : Action()
         data object CancelReconnect : Action()
         data class RequestKeyframe(val generation: Int) : Action()
+
+        /** 主機的螢幕配置變了：重新讀一次螢幕清單 */
+        data class RefreshDisplays(val generation: Int) : Action()
+
+        /** 問原生那邊主機還在不在，沒有動靜會用 END_NO_ANSWER 結束 */
+        data class CheckAlive(val generation: Int) : Action()
+        data class ApplyCursorShape(val name: String) : Action()
         data class ApplyVideoSize(val width: Int, val height: Int) : Action()
         data class ApplyCursorEmbedded(val embedded: Boolean) : Action()
+
+        /** 主機剪貼簿現在的文字；空的代表裡面沒有文字（例如換成圖片） */
+        data class HostText(val text: String) : Action()
+
+        /** 主機的剪貼簿換了，文字太長或是別的格式：用 `GET /api/clipboard` 拿 */
+        data object FetchHostText : Action()
         data class Report(val status: Status) : Action()
         data class Tell(val notice: Notice) : Action()
     }
@@ -162,8 +202,11 @@ class SessionLogic(
     private var generation = 0
     private var timerToken = 0
 
-    /** 下一次重連是第幾次（從 0 算），真的連上之後歸零 */
+    /** 下一次重連是第幾次（從 0 算），收到畫面之後歸零 */
     private var attempt = 0
+
+    /** 連續幾次 HTTP 通、UDP 不通 */
+    private var blockedInARow = 0
 
     /** 連線中斷過、還沒重新連上 */
     private var reconnecting = false
@@ -184,10 +227,15 @@ class SessionLogic(
             Event.Connect -> if (phase == Phase.IDLE) beginAttempt(authenticate = true) else emptyList()
             Event.Stop -> onStop()
             Event.Foregrounded ->
-                if (phase == Phase.RUNNING) listOf(Action.RequestKeyframe(generation)) else emptyList()
+                if (phase == Phase.RUNNING) {
+                    listOf(Action.CheckAlive(generation), Action.RequestKeyframe(generation))
+                } else {
+                    retryNow()
+                }
+            Event.RetryNow -> retryNow()
             is Event.ReconnectTimer ->
                 if (phase == Phase.WAITING_TO_RECONNECT && event.token == timerToken) {
-                    beginAttempt(authenticate = false)
+                    beginAttempt(authenticate = false, automatic = true)
                 } else {
                     emptyList()
                 }
@@ -200,6 +248,8 @@ class SessionLogic(
             is Event.SessionEnded -> if (isRunning(event.generation)) onSessionEnded(event) else emptyList()
             is Event.VideoSize ->
                 if (isRunning(event.generation) && event.width > 0 && event.height > 0) {
+                    attempt = 0
+                    blockedInARow = 0
                     listOf(Action.ApplyVideoSize(event.width, event.height))
                 } else {
                     emptyList()
@@ -215,15 +265,31 @@ class SessionLogic(
 
     private fun isRunning(eventGeneration: Int) = phase == Phase.RUNNING && eventGeneration == generation
 
-    private fun beginAttempt(authenticate: Boolean, reportConnecting: Boolean = !reconnecting): List<Action> {
+    private fun beginAttempt(
+        authenticate: Boolean,
+        reportConnecting: Boolean = !reconnecting,
+        automatic: Boolean = false
+    ): List<Action> {
         generation += 1
         phase = Phase.CONNECTING
         usesHevc = false
         lastEngineError = ""
-        val start = Action.StartAttempt(generation, authenticate, allowHevc = !h264Only)
+        val start = Action.StartAttempt(generation, authenticate, allowHevc = !h264Only, automatic = automatic)
         // 重連途中畫面上留著「幾秒後重新連線」那一行，不換成「連線中」；
         // 使用者主動要求重連時例外，要讓他看到正在重新連線
         return if (reportConnecting) listOf(Action.Report(Status.Connecting), start) else listOf(start)
+    }
+
+    /** 正在等重連就馬上試；其他時候沒有事要做 */
+    private fun retryNow(): List<Action> {
+        if (phase != Phase.WAITING_TO_RECONNECT) return emptyList()
+        return listOf(Action.CancelReconnect) + reconnectAtOnce()
+    }
+
+    private fun reconnectAtOnce(): List<Action> {
+        reconnecting = true
+        return listOf(Action.Report(Status.Reconnecting(attempt.coerceAtLeast(1), 0))) +
+            beginAttempt(authenticate = false, automatic = true)
     }
 
     /**
@@ -287,14 +353,22 @@ class SessionLogic(
     private fun onConnectionState(connected: Boolean): List<Action> {
         if (!connected) return listOf(Action.Report(Status.Unstable))
         reconnecting = false
-        attempt = 0
         return listOf(Action.Report(Status.Connected))
     }
 
     private fun onHostMessage(event: Event.HostMessage): List<Action> = when (event.kind) {
         NativeBridge.HOST_CURSOR_EMBEDDED -> listOf(Action.ApplyCursorEmbedded(event.detail == "1"))
+        NativeBridge.HOST_CURSOR_SHAPE -> listOf(Action.ApplyCursorShape(event.detail))
         NativeBridge.HOST_SAS_FAIL -> listOf(Action.Tell(Notice.SasFailed))
-        // 游標形狀、螢幕配置改變、SAS 成功：這一版不用處理（畫面大小變了會另外用 onVideoSize 報）
+        NativeBridge.HOST_SESSION_REPLACED -> listOf(Action.TearDown(event.generation)) + end(EndReason.TakenOver)
+        NativeBridge.HOST_DIRECTION_SWITCHED ->
+            listOf(Action.TearDown(event.generation)) + end(EndReason.DirectionSwitched)
+        NativeBridge.HOST_DISPLAY_CHANGED -> listOf(Action.RefreshDisplays(event.generation))
+        NativeBridge.HOST_CLIPBOARD_TEXT -> listOf(Action.HostText(event.detail))
+        // Direct 模式是沒加密的 http：剪貼簿內容不走那條路
+        NativeBridge.HOST_CLIPBOARD_CHANGED ->
+            listOf(if (isDirectMode) Action.HostText("") else Action.FetchHostText)
+        // SAS 成功：看畫面就知道
         else -> emptyList()
     }
 
@@ -324,6 +398,12 @@ class SessionLogic(
                 reconnecting = true
                 listOf(tearDown) + scheduleNextReconnect()
             }
+            NativeBridge.END_NO_ANSWER -> listOf(tearDown) + reconnectAtOnce()
+            NativeBridge.END_NEVER_CONNECTED -> {
+                blockedInARow += 1
+                listOf(tearDown) +
+                    if (blockedInARow >= BLOCKED_LIMIT) end(EndReason.VideoBlocked) else reconnectAtOnce()
+            }
             NativeBridge.END_ENGINE_ERROR -> listOf(tearDown) + end(EndReason.EngineFailed(lastEngineError))
             else -> listOf(tearDown) + end(EndReason.ClosedUnexpectedly)
         }
@@ -347,6 +427,22 @@ class SessionLogic(
     }
 
     companion object {
+        /** HTTP 通、UDP 不通，試幾次才下結論 */
+        private const val BLOCKED_LIMIT = 2
+
+        enum class Access { FULL, VIEW_ONLY, NO_PICTURE }
+
+        /**
+         * Mac 的兩個權限是分開的：沒有螢幕錄製就沒有畫面，沒有輔助使用只是不能操作，還是看得到。
+         * Windows 和 Linux 沒有這兩種權限，欄位寫什麼都當成可以。
+         */
+        fun access(platform: String, screenRecording: Boolean, accessibility: Boolean): Access = when {
+            !platform.equals("macos", ignoreCase = true) -> Access.FULL
+            !screenRecording -> Access.NO_PICTURE
+            !accessibility -> Access.VIEW_ONLY
+            else -> Access.FULL
+        }
+
         /** 真 host 實測過的主機版本（`/api/status` 的 `update.current`） */
         const val VERIFIED_HOST_VERSION = "2.1.0"
 
@@ -383,7 +479,9 @@ class SessionLogic(
         }
 
         fun endReasonFor(failure: Failure): EndReason = when (failure) {
-            is Failure.Http -> if (failure.status == 401) EndReason.NeedToken else EndReason.HostRefused(failure.status)
+            is Failure.Http ->
+                if (failure.status == 401) EndReason.NeedToken else EndReason.HostRefused(failure.status, failure.detail)
+            Failure.TakenOver -> EndReason.TakenOver
             Failure.Network -> EndReason.Unreachable
             Failure.BadResponse -> EndReason.BadResponse
             Failure.HostNotReady -> EndReason.HostNotReady

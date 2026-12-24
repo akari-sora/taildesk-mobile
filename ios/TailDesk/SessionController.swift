@@ -162,6 +162,11 @@ final class NativeSession {
         withHandle { tr_session_request_keyframe($0) }
     }
 
+    /// 看看主機還在不在；1.2 秒內沒有回應就會收到事件 7，detail 是 "no-answer"
+    func checkAlive() {
+        withHandle { tr_session_check_alive($0) }
+    }
+
     func pointerMove(xNorm: Float, yNorm: Float) {
         withHandle { tr_session_pointer_move($0, xNorm, yNorm) }
     }
@@ -259,10 +264,10 @@ final class SessionController: RemoteInputSink {
         case idle
         case connecting
         case connected
-        /// ICE 回報斷線，核心還在等它自己恢復
+        /// 主機沒有回應，核心還在等它自己恢復。這段時間核心不收新的輸入
         case unstable
-        /// 正在等第幾次重連（從 1 算）
-        case reconnecting(attempt: UInt32)
+        /// 第幾次重連（從 1 算）；`waiting` 是還在等時間到，不是正在試
+        case reconnecting(attempt: UInt32, waiting: Bool)
         case failed(String)
     }
 
@@ -276,6 +281,8 @@ final class SessionController: RemoteInputSink {
     /// 最近一次 /api/status 的 LAN 介面與可喚醒裝置（WoL 記 MAC 用）
     private(set) var hostLan: [Discovery.LanInterface] = []
     private(set) var hostWakeablePeers: [Discovery.WakeablePeer] = []
+    /// 上一次停下來是因為另一台裝置接管（畫面用來問要不要拿回來）
+    private(set) var endedByTakeover = false
     var isWindowsHost: Bool { SessionPolicy.isWindowsHost(platform: hostPlatform) }
 
     private weak var canvas: RemoteTouchCanvasView?
@@ -295,7 +302,8 @@ final class SessionController: RemoteInputSink {
     private var api: TailRemoteApiClient?
     private var token: String?
     private var authenticated = false
-    private var versionNoticePosted = false
+    private var viewOnlyPosted = false
+    private var takeover = Takeover()
 
     private var native: NativeSession?
     private var activeStream: UInt64?
@@ -307,6 +315,9 @@ final class SessionController: RemoteInputSink {
     private var everEstablished = false
     private var reconnectAttempt: UInt32 = 0
     private var displayRetryUsed = false
+    /// 目前這個工作階段的影像連線有沒有連上過
+    private var cameUp = false
+    private var linkCount = LinkCount()
     private var forceH264 = false
     private var hevcFallbackUsed = false
 
@@ -380,7 +391,7 @@ final class SessionController: RemoteInputSink {
     // MARK: 對外
 
     /// 開始連線。已經有工作階段的話先收掉。
-    /// `token` 只放在記憶體裡，不寫到任何地方。
+    /// `token` 在這個類別裡只放記憶體；主機接受之後，由 MainViewController 加密存進 Keychain。
     func connect(address: String, token: String?) {
         dispatchPrecondition(condition: .onQueue(.main))
         cancelTimers()
@@ -389,10 +400,13 @@ final class SessionController: RemoteInputSink {
         let trimmedToken = token?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.token = (trimmedToken?.isEmpty == false) ? trimmedToken : nil
         authenticated = false
-        versionNoticePosted = false
+        viewOnlyPosted = false
+        takeover = Takeover()
+        endedByTakeover = false
         everEstablished = false
         reconnectAttempt = 0
         displayRetryUsed = false
+        linkCount = LinkCount()
         forceH264 = false
         hevcFallbackUsed = false
         hostPlatform = "unknown"
@@ -505,6 +519,11 @@ final class SessionController: RemoteInputSink {
             return
         }
         guard gen == generation else { return }
+        // 被另一台裝置接管的話停在這裡：再送 offer 會把對方踢掉
+        if takeover.tookOver(hostVersion: status.hostVersion, listed: status.sessionIds) {
+            attemptFailed(.takenOver)
+            return
+        }
 
         hostPlatform = status.platform
         hostName = status.hostName
@@ -512,13 +531,18 @@ final class SessionController: RemoteInputSink {
         hostLan = status.lan
         hostWakeablePeers = status.wakeablePeers
         delegate?.sessionControllerDidUpdateHost(self)
-        if !versionNoticePosted, let notice = SessionPolicy.hostVersionNotice(status.hostVersion) {
-            versionNoticePosted = true
+        let settings = AppSettings.shared
+        if let notice = HostReport.versionNotice(status.hostVersion, warned: settings.warnedHostVersions) {
+            settings.warnedHostVersions = HostReport.remember(status.hostVersion, warned: settings.warnedHostVersions)
             post(notice)
         }
-        guard status.permissionsReady else {
+        guard status.access != .nothingToSee else {
             attemptFailed(.hostNotReady)
             return
+        }
+        if status.access == .viewOnly, !viewOnlyPosted {
+            viewOnlyPosted = true
+            post(.viewOnly)
         }
         guard !status.displayId.isEmpty else {
             attemptFailed(.noDisplay)
@@ -569,6 +593,7 @@ final class SessionController: RemoteInputSink {
 
         // 5. offer → answer
         let answer: (sessionId: String, answerSdp: String)
+        takeover.offering()
         do {
             answer = try await api.sendOffer(
                 sdp: session.offerSdp,
@@ -581,6 +606,9 @@ final class SessionController: RemoteInputSink {
         } catch {
             session.close()
             guard gen == generation else { return }
+            if error is TailRemoteHttpError {
+                takeover.refused()
+            }
             attemptFailed(SessionController.failure(from: error))
             return
         }
@@ -592,6 +620,7 @@ final class SessionController: RemoteInputSink {
             }
             return
         }
+        takeover.answered(answer.sessionId)
 
         // 6. 啟動。回呼可能在 start 回來之前就開始，所以狀態和 user_data 都先準備好
         streamCounter &+= 1
@@ -613,6 +642,7 @@ final class SessionController: RemoteInputSink {
         remoteSessionId = answer.sessionId
         displayId = status.displayId
         firstFrameSeen = false
+        cameUp = false
         decodeFailuresWithoutPicture = 0
         pipeline.beginStream(stream)
 
@@ -633,7 +663,7 @@ final class SessionController: RemoteInputSink {
 
     private static func failure(from error: Error) -> AttemptFailure {
         if let http = error as? TailRemoteHttpError {
-            return .http(status: http.status, code: http.code)
+            return .http(status: http.status, code: http.code, hostWords: http.hostWords)
         }
         if error is TailRemoteBadResponse {
             return .badResponse
@@ -646,13 +676,17 @@ final class SessionController: RemoteInputSink {
             isDirectMode: !(api?.isTailscaleServe ?? true),
             everEstablished: everEstablished,
             reconnectAttempt: reconnectAttempt,
-            displayRetryUsed: displayRetryUsed
+            displayRetryUsed: displayRetryUsed,
+            sessionsThatNeverCameUp: linkCount.neverCameUp
         )
     }
 
     // MARK: 失敗和結束
 
     private func attemptFailed(_ failure: AttemptFailure) {
+        if failure == .network {
+            linkCount.hostUnreachable()
+        }
         apply(policy.nextStep(after: failure, situation: currentSituation()))
     }
 
@@ -660,11 +694,13 @@ final class SessionController: RemoteInputSink {
         switch step {
         case .retry(let afterMs, let attempt):
             reconnectAttempt = attempt + 1
-            setState(.reconnecting(attempt: attempt + 1))
+            setState(.reconnecting(attempt: attempt + 1, waiting: afterMs > 0))
             generation &+= 1
             let gen = generation
             let work = DispatchWorkItem { [weak self] in
                 guard let self = self, gen == self.generation else { return }
+                self.retryWork = nil
+                self.setState(.reconnecting(attempt: attempt + 1, waiting: false))
                 self.startAttempt()
             }
             retryWork = work
@@ -690,11 +726,13 @@ final class SessionController: RemoteInputSink {
         canvas?.videoPictureSize = nil
         canvas?.resetRemoteCursor()
         authenticated = false
+        endedByTakeover = notice == .takenOver
         setState(.failed(notice.text))
     }
 
     /// 進行中的工作階段沒了（事件 7、事件 -1、或一直等不到畫面）
     private func sessionEnded(_ failure: AttemptFailure) {
+        linkCount.ended(cameUp: cameUp)
         closeCurrentSession()
         attemptFailed(failure)
     }
@@ -740,6 +778,7 @@ final class SessionController: RemoteInputSink {
         guard stream == activeStream else { return }
         switch policy.effect(of: CoreEvent.parse(kind: kind, detail: detail)) {
         case .showConnected:
+            cameUp = true
             setState(.connected)
         case .showUnstable:
             setState(.unstable)
@@ -846,10 +885,23 @@ final class SessionController: RemoteInputSink {
     // MARK: 前景
 
     private func appWillEnterForeground() {
-        guard activeStream != nil else { return }
+        guard activeStream != nil else {
+            // 正在等重連的話不等了
+            tryNow()
+            return
+        }
         // 背景期間硬體解碼器可能被系統收走：丟掉重建，並跟主機要一張關鍵幀
         pipeline.invalidateDecoder()
         native?.requestKeyframe()
+        native?.checkAlive()
+    }
+
+    /// 等待重連時馬上試，次數從頭算。不是在等就什麼都不做
+    func tryNow() {
+        guard let work = retryWork else { return }
+        work.cancel()
+        retryWork = nil
+        apply(.retry(afterMs: 0, attempt: 0))
     }
 
     // MARK: 小工具

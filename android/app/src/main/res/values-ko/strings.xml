@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 連線畫面 -->
-    <string name="connect_subtitle">TailRemote 호스트에 연결</string>
     <string name="host_label">호스트 주소</string>
     <string name="host_hint">https://… 또는 http://LAN 주소:포트</string>
     <string name="token_label">토큰</string>
     <string name="token_hint">없으면 비워 두세요</string>
-    <string name="token_helper">Direct 모드에서만 필요합니다. 이 화면에만 유지되며 휴대폰에 저장되지 않습니다</string>
+    <string name="token_helper">Direct 모드에서만 필요합니다. 연결되면 암호화하여 이 휴대폰에 저장하고, 기기를 잊으면 삭제합니다.</string>
     <string name="connect">연결</string>
     <string name="settings">설정</string>
     <string name="demo_mode">데모 모드</string>
@@ -24,7 +23,7 @@
     <string name="key_enter">Enter</string>
     <string name="key_backspace">백스페이스</string>
     <string name="key_sticky_on">%1$s, 누른 상태</string>
-    <string name="remote_screen_description">원격 화면. 한 손가락으로 움직이면 포인터 이동, 탭하면 왼쪽 클릭, 두 손가락으로 탭하면 오른쪽 클릭, 두 손가락으로 움직이면 스크롤입니다.</string>
+    <string name="remote_screen_description">원격 화면. 한 손가락으로 움직이면 포인터 이동, 탭하면 왼쪽 클릭, 길게 누르거나 두 번 탭한 채 움직이면 드래그, 두 손가락으로 탭하면 오른쪽 클릭, 세 손가락으로 탭하면 가운데 클릭, 두 손가락으로 움직이면 스크롤, 손가락을 벌리거나 오므리면 확대/축소입니다.</string>
 
     <!-- 網址檢查 -->
     <string name="problem_empty">호스트 주소를 입력하세요</string>
@@ -37,7 +36,6 @@
     <string name="status_connected">연결됨</string>
     <string name="status_unstable">연결이 불안정합니다. 복구를 기다리는 중…</string>
     <string name="status_reconnecting">연결이 끊어졌습니다. %1$s초 후 다시 연결합니다(%2$d번째 시도)</string>
-    <string name="status_disconnected">연결이 해제되었습니다</string>
 
     <!-- 上方狀態標示和中間的卡片 -->
     <string name="chip_connecting">연결 중</string>
@@ -48,13 +46,33 @@
     <string name="overlay_reconnecting">다시 연결 중</string>
     <string name="overlay_retry">%1$d번째 시도, %2$s초 후 다시 시도</string>
 
+    <!-- 連線的數字（ConnectionPanel） -->
+    <string name="panel_open_description">연결 세부 정보</string>
+    <string name="panel_path">경로</string>
+    <string name="panel_path_direct">직접 연결</string>
+    <string name="panel_path_relay">Tailscale 중계</string>
+    <string name="panel_path_relay_region">Tailscale 중계(%1$s)</string>
+    <string name="panel_path_not_reported">호스트가 알리지 않음</string>
+    <string name="panel_round_trip">왕복 시간</string>
+    <string name="panel_loss">손실된 패킷</string>
+    <string name="panel_frame_rate">초당 화면 수</string>
+    <string name="panel_bitrate">영상 데이터</string>
+    <string name="panel_picture">화면 크기</string>
+    <string name="panel_decoder">디코더</string>
+    <string name="panel_decode_time">디코딩 시간</string>
+    <string name="panel_shown">표시한 화면</string>
+    <string name="panel_skipped">건너뛴 화면</string>
+    <string name="panel_held">디코더에서 대기 중</string>
+    <string name="panel_keyframes">전체 화면 요청 횟수</string>
+
     <!-- 結束的原因 -->
     <string name="end_need_token">토큰이 올바르지 않거나 만료되었습니다. 다시 입력하세요</string>
     <string name="end_too_many_attempts">시도 횟수가 너무 많습니다. 1분 후에 다시 시도하세요</string>
     <string name="end_host_refused">호스트가 요청을 거부했습니다(HTTP %1$d)</string>
+    <string name="end_host_refused_detail">호스트가 요청을 거부했습니다: %1$s(HTTP %2$d)</string>
     <string name="end_unreachable">호스트에 연결할 수 없습니다. 주소와 네트워크를 확인하세요. https 호스트는 먼저 Tailscale을 켜야 합니다</string>
     <string name="end_bad_response">호스트의 응답을 읽을 수 없습니다</string>
-    <string name="end_host_not_ready">호스트에서 화면 기록 또는 손쉬운 사용 권한이 아직 허용되지 않았습니다</string>
+    <string name="end_host_not_ready">이 Mac에서 TailRemote의 화면 기록이 허용되지 않아 화면을 볼 수 없습니다. Mac에서: 시스템 설정 → 개인정보 보호 및 보안 → 화면 기록.</string>
     <string name="end_no_display">호스트에 사용할 수 있는 디스플레이가 없습니다</string>
     <string name="end_no_local_address">사용할 수 있는 로컬 네트워크 주소를 찾을 수 없습니다. https 호스트는 먼저 Tailscale에 연결해야 합니다</string>
     <string name="end_start_failed">연결을 시작할 수 없습니다(코드 %1$d)</string>
@@ -99,14 +117,14 @@
     <string name="choose_display">디스플레이 선택</string>
     <string name="save_host">호스트 저장</string>
     <string name="saved_hosts">내 기기</string>
-    <string name="saved_hosts_empty">저장된 호스트가 아직 없습니다. 연결한 호스트가 여기에 남습니다(토큰은 저장되지 않음).</string>
-    <string name="saved_host_delete">삭제</string>
-    <string name="host_saved">호스트를 저장했습니다</string>
+    <string name="saved_hosts_empty">아직 기기가 없습니다. 연결한 기기가 여기에 표시되고 토큰은 암호화하여 저장됩니다.</string>
+    <string name="hosts_full">목록이 가득 찼습니다(%1$d대). 추가하려면 먼저 하나를 잊으세요.</string>
+    <string name="refresh">새로 고침</string>
+    <string name="retry">다시 시도</string>
     <string name="host_deleted">호스트를 삭제했습니다</string>
     <string name="host_name_hint">호스트 이름</string>
     <string name="cancel">취소</string>
     <string name="display">디스플레이</string>
-    <string name="display_button_description">디스플레이 또는 스트림 모드 전환. 전환하면 다시 연결됩니다.</string>
     <string name="display_primary">주 디스플레이</string>
     <string name="display_virtual">가상</string>
     <string name="display_switch_reconnecting">디스플레이를 전환하며 다시 연결 중…</string>
@@ -115,8 +133,10 @@
     <string name="settings_stream_mode">스트림 모드</string>
     <string name="stream_data_saver">데이터 절약</string>
     <string name="stream_standard">표준</string>
-    <string name="stream_high">고프레임</string>
-    <string name="stream_mode_caption">데이터 절약 30fps · 표준 60fps · 고프레임 120fps. 다음 연결에 적용되며, 세션 중 변경하면 다시 연결됩니다.</string>
+    <string name="stream_high">고화질</string>
+    <string name="stream_mode_caption">데이터 절약: 30fps, 3Mbps, 작은 화면. 표준: 60fps, 25Mbps. 고화질: 40Mbps, 컴퓨터 디스플레이가 충분히 빠르면 120fps.</string>
+    <string name="settings_host_sound">호스트 소리</string>
+    <string name="host_sound_caption">TailDesk가 화면에 있는 동안 호스트에서 재생되는 소리를 들려줍니다. 다음 연결에 적용됩니다.</string>
     <string name="stream_switch_reconnecting">스트림 모드를 변경하며 다시 연결 중…</string>
     <string name="clipboard_type">클립보드를 키 입력으로 전송</string>
     <string name="clipboard_type_description">클립보드 텍스트를 키 입력으로 전송합니다. 잠금 화면에서도 동작합니다</string>
@@ -124,35 +144,53 @@
     <string name="clipboard_typing">클립보드 문자 %1$d개를 입력 중입니다</string>
     <string name="clipboard_typing_truncated">클립보드 처음 %1$d개 문자를 입력 중입니다(나머지 %2$d개는 전송되지 않음)</string>
     <string name="clipboard_untyped_only">클립보드 텍스트는 키 입력으로 보낼 수 없습니다(문자 %1$d개)</string>
+    <string name="paste">붙여넣기</string>
+    <string name="paste_description">이 휴대폰 클립보드의 텍스트를 호스트로 보내기</string>
+    <string name="host_copied">호스트에서 텍스트를 복사했습니다</string>
+    <string name="copy_to_phone">휴대폰에 복사</string>
+    <string name="copied">이 휴대폰에 복사했습니다</string>
+    <string name="copy_too_long">텍스트가 너무 길어 이 휴대폰 클립보드에 넣을 수 없습니다</string>
     <string name="notice_display_missing">선택한 디스플레이가 없어 주 디스플레이를 사용합니다.</string>
 
     <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
-    <string name="device_connect">연결</string>
-    <string name="device_switch">전환</string>
     <string name="device_probing">확인 중…</string>
     <string name="device_offline">오프라인</string>
+    <string name="device_waiting_tailscale">Tailscale 대기 중</string>
     <string name="device_wake">깨우기</string>
+    <string name="device_waking">깨우는 중…</string>
     <string name="device_wake_sent">%1$s을(를) 통해 깨우기 패킷을 보냈습니다. %1$s이(가) 같은 LAN에 있을 때만 깨어납니다</string>
     <string name="device_wake_no_relay">깨우기 패킷을 보낼 수 있는 온라인 기기가 없습니다. 저장된 기기 중 하나를 먼저 온라인으로 만드세요.</string>
     <string name="device_wake_failed">깨우기 패킷을 보내지 못했습니다</string>
+    <string name="device_wake_no_answer">깨우기 패킷을 보낸 뒤 2분 안에 %1$s에서 응답이 없었습니다</string>
     <string name="device_needs_pairing">온라인? · 확인 불가, 페어링 토큰이 필요할 수 있음</string>
     <string name="device_online_latency">온라인 · %1$d ms</string>
     <string name="device_viewing_latency">연결됨 · %1$d ms</string>
+    <string name="device_rename">이름 변경</string>
+    <string name="device_forget">잊기</string>
+    <string name="device_more">%1$s 추가 옵션</string>
     <string name="device_forget_message">이 기기를 잊을까요? 저장된 토큰도 삭제됩니다.</string>
     <string name="device_add">기기 추가</string>
-    <string name="device_name_hint">기기 이름 (예: mac8)</string>
+    <string name="device_add_by_name">이름으로 추가</string>
+    <string name="device_name_hint">기기 이름 (예: my-mac)</string>
     <string name="device_suffix_hint">Tailnet 접미사 (예: tail1234.ts.net)</string>
     <string name="device_add_message">tailnet에서 이 기기를 탐색합니다. 탐색 중 토큰은 보내지 않습니다.</string>
     <string name="device_tailscale_off_warning">Tailscale이 연결되지 않은 것 같습니다. 기기 이름이 공개 DNS로 유출될 수 있습니다. 먼저 Tailscale을 연결하세요.</string>
     <string name="device_add_invalid">기기 이름과 .ts.net 접미사를 입력하세요</string>
     <string name="device_not_found">기기를 찾을 수 없거나 TailRemote가 실행 중이 아닙니다</string>
+    <string name="found_title">찾은 기기</string>
+    <string name="found_devices">목록에 없는 기기 %1$d대를 찾았습니다</string>
+    <string name="found_choose">선택</string>
+    <string name="found_add">추가</string>
+    <string name="found_select_all">모두 선택</string>
+    <string name="found_none">새 기기를 찾지 못했습니다</string>
+    <string name="devices_added">추가한 기기: %1$d대</string>
     <string name="tailscale_import">Tailscale에서 가져오기</string>
     <string name="tailscale_import_message">Tailscale 관리 콘솔(Settings → Trust credentials)에서 devices:core:read만 부여한 OAuth 클라이언트를 만들고 ID와 secret을 붙여넣으세요. Secret은 이 기기에 암호화되어 저장되며 언제든 폐기할 수 있습니다. 만들려면 tailnet 관리자 권한이 필요합니다.</string>
     <string name="tailscale_client_id_hint">OAuth 클라이언트 ID</string>
     <string name="tailscale_client_secret_hint">OAuth 클라이언트 secret</string>
     <string name="tailscale_import_invalid">클라이언트 ID와 secret을 모두 붙여넣으세요</string>
     <string name="tailscale_importing">Tailscale에서 기기를 가져오는 중…</string>
-    <string name="tailscale_import_done">새 기기 %1$d대를 가져왔습니다</string>
+    <string name="tailscale_import_skipped">%1$d대 제외: 오프라인이거나 TailRemote가 실행 중이 아님</string>
     <string name="tailscale_import_failed">Tailscale 가져오기에 실패했습니다. credential에 devices:core:read가 있는지 확인하세요.</string>
     <string name="device_wake_forbidden">온라인 기기가 이 연결로는 깨우기 패킷을 보낼 수 없습니다. Tailscale로 연결한 뒤 다시 시도하세요.</string>
     <string name="device_wake_bad_mac">저장된 MAC 주소가 올바르지 않아 깨우기 패킷을 보내지 않았습니다.</string>
@@ -161,4 +199,66 @@
     <string name="tailscale_credential_cleared">Tailscale 자격 증명을 지웠습니다</string>
     <string name="tailscale_import_scope_failed">Tailscale 가져오기 실패: devices:core:read가 없습니다. 자격 증명은 유지했습니다. 범위를 고치고 다시 시도하세요.</string>
     <string name="tailscale_credential_save_failed">자격 증명을 안전하게 저장하지 못했습니다</string>
+
+    <!-- 被接手、影像被擋、只能看、離開前再問一次 -->
+    <string name="end_taken_over">다른 기기가 연결을 가져갔습니다</string>
+    <string name="end_taken_over_detail">%1$s 화면은 한 번에 한 기기에서만 볼 수 있습니다.</string>
+    <string name="end_direction_switched">그 컴퓨터에서 다른 컴퓨터를 제어하기 시작하여 연결이 종료되었습니다</string>
+    <string name="end_video_blocked">컴퓨터는 응답하지만 화면이 전달되지 않습니다. 방화벽이나 Tailscale 접근 규칙이 UDP를 막고 있습니다.</string>
+    <string name="take_back">다시 가져오기</string>
+    <string name="try_now">지금 시도</string>
+    <string name="close">닫기</string>
+    <string name="notice_view_only">보기 전용: 이 Mac에서 TailRemote에 손쉬운 사용 권한이 없어 마우스와 키보드가 무시됩니다</string>
+    <string name="press_again_to_leave">뒤로를 한 번 더 누르면 연결이 끊어집니다</string>
+
+    <!-- 工作階段：浮在畫面上的控制列、選單、實體鍵盤和滑鼠 -->
+    <string name="more">더 보기</string>
+    <string name="change_computer">컴퓨터 바꾸기</string>
+    <string name="change_computer_empty">저장된 다른 컴퓨터가 없습니다</string>
+    <string name="show_controls">컨트롤 표시</string>
+    <string name="pin_bar">컨트롤 항상 표시</string>
+    <string name="menu_display">디스플레이 및 화질</string>
+    <string name="menu_shortcuts">단축키</string>
+    <string name="menu_keyboard">키보드 및 마우스</string>
+    <string name="mouse_lock">마우스를 이 컴퓨터에 고정</string>
+    <string name="mouse_lock_detail">게임과 3D 프로그램용. %1$s 또는 핸들로 해제합니다.</string>
+    <string name="mouse_locked">마우스 고정됨 · %1$s</string>
+    <string name="mouse_unlock">마우스 해제</string>
+    <string name="keyboard_ime">이 기기의 입력기로 입력</string>
+    <string name="keyboard_ime_detail">중국어, 일본어, 한국어 입력용. 끄면 모든 키가 컴퓨터로 바로 갑니다.</string>
+    <string name="system_keys">Android 단축키도 컴퓨터로 보내기</string>
+    <string name="system_keys_detail">Win 또는 ⌘ 키. 삼성 기기와 Android 16.1 이상에서 됩니다. Android가 쓰는 키는 ‘단축키’ 목록에 있습니다.</string>
+    <string name="modifiers_title">실제 키보드의 Ctrl, Alt, Win</string>
+    <string name="modifiers_auto">자동: Mac에서는 Ctrl이 ⌘</string>
+    <string name="modifiers_printed">키에 적힌 대로</string>
+    <string name="modifiers_swapped">Ctrl과 Win 또는 ⌘ 항상 바꾸기</string>
+    <string name="notice_ctrl_is_cmd">이 Mac에서는 왼쪽 Ctrl이 ⌘이고 오른쪽은 그대로 Ctrl입니다. ‘더 보기 → 키보드 및 마우스’에서 바꿀 수 있습니다.</string>
+    <string name="full_screen">전체 화면</string>
+    <string name="shortcuts_remote">컴퓨터에서 누르기</string>
+    <string name="shortcuts_app">TailDesk용(실제 키보드)</string>
+    <string name="shortcut_switch_window">창 전환</string>
+    <string name="shortcut_start_menu">시작 메뉴</string>
+    <string name="shortcut_task_view">모든 창</string>
+    <string name="shortcut_show_desktop">바탕 화면 표시</string>
+    <string name="shortcut_files">파일 탐색기</string>
+    <string name="shortcut_task_manager">작업 관리자</string>
+    <string name="shortcut_close_window">창 닫기</string>
+    <string name="shortcut_screenshot">스크린샷</string>
+    <string name="shortcut_screenshot_area">영역 스크린샷</string>
+    <string name="shortcut_search">검색</string>
+    <string name="shortcut_lock">잠금</string>
+    <string name="shortcut_force_quit">강제 종료</string>
+    <string name="shortcut_terminal">터미널</string>
+    <string name="password_mode">비밀번호</string>
+    <string name="password_mode_description">글자를 숨기고 키 입력으로 보내기(비밀번호용)</string>
+    <string name="text_hint_password">컴퓨터 비밀번호</string>
+    <string name="reconnecting_now">%1$d번째 시도</string>
+    <string name="settings_keyboard_mouse">키보드 및 마우스</string>
+    <string name="picture_size">화면 크기</string>
+    <string name="picture_sharp">선명하게</string>
+    <string name="picture_fast">빠르게</string>
+    <string name="quality_applied">변경했습니다</string>
+    <string name="picture_sharp_detail">컴퓨터 원래 크기</string>
+    <string name="picture_fast_detail">이 기기 크기</string>
+    <string name="picture_caption">선명하게: 컴퓨터 원래 크기로 보내므로 확대해도 글자가 또렷합니다. 빠르게: 이 기기 크기로 보내 컴퓨터와 네트워크 부담이 적습니다. 세션 중에 바꾸면 다시 연결됩니다.</string>
 </resources>

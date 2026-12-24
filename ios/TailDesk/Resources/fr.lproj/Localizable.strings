@@ -3,7 +3,7 @@
 "host_hint" = "https://… (Serve) ou http://adresse:port (Direct)";
 "token_label" = "Jeton";
 "token_hint" = "Laisser vide si vous n'en avez pas";
-"token_helper" = "Nécessaire uniquement en mode Direct. Il reste sur cet écran et n'est jamais enregistré sur le téléphone.";
+"token_helper" = "Nécessaire uniquement en mode Direct. Une fois connecté, il est enregistré chiffré dans le Keychain de cet appareil. Il est supprimé quand vous oubliez l'appareil.";
 "connect" = "Se connecter";
 "settings" = "Réglages";
 "demo_mode" = "Mode démo";
@@ -29,6 +29,7 @@
 "overlay_connecting" = "Connexion";
 "overlay_reconnecting" = "Reconnexion";
 "overlay_attempt" = "Tentative %@";
+"try_now" = "Essayer maintenant";
 "demo_exit" = "Quitter la démo";
 "demo_pattern_text" = "Écran de démo";
 "demo_sample_caption" = "Mode démo : message d'exemple";
@@ -60,10 +61,15 @@
 "end_reverse_control" = "L'hôte contrôle un autre ordinateur et ne peut pas accepter de connexion pour le moment";
 "end_host_busy" = "L'hôte n'accepte plus de connexions, ou trop de jetons incorrects ont été saisis. Réessayez plus tard.";
 "end_host_refused" = "L'hôte a refusé la requête (HTTP %@)";
-"end_host_not_ready" = "L'hôte n'a pas encore l'autorisation d'enregistrement de l'écran ou d'accessibilité. Accordez-la d'abord sur l'hôte.";
+"end_host_said" = "L'hôte indique : %@";
+"end_host_not_ready" = "Ce Mac n'a pas encore accordé à TailRemote l'autorisation d'enregistrement de l'écran. Activez-la sur ce Mac dans Réglages Système, Confidentialité et sécurité.";
 "end_no_display" = "L'hôte n'a aucun écran disponible";
 "end_cannot_decode" = "Cet appareil ne peut pas décoder la vidéo de l'hôte";
 "end_gave_up" = "La reconnexion a échoué à plusieurs reprises, les tentatives ont cessé. Vérifiez le réseau puis reconnectez-vous.";
+"end_video_blocked" = "L'hôte répond, mais sa vidéo n'arrive pas. Un pare-feu ou une règle d'accès Tailscale la bloque (UDP).";
+"end_taken_over" = "Un autre appareil a pris le relais sur cet ordinateur";
+"take_back" = "Reprendre";
+"end_direction_switched" = "Le contrôle est passé à l'autre ordinateur";
 "end_connect_failed" = "Échec de la connexion";
 "end_connect_failed_detail" = "Échec de la connexion : %@";
 "end_no_tailscale_address" = "Aucune adresse Tailscale trouvée. Vérifiez que Tailscale est connecté sur cet appareil.";
@@ -72,6 +78,7 @@
 "notice_text_not_typed_some" = "Certains caractères n'ont pas pu être envoyés en touches (le mode touches ne peut saisir que les caractères présents sur un clavier américain)";
 "notice_sas_sent" = "Ctrl+Alt+Del envoyé";
 "notice_sas_failed" = "L'hôte n'a pas envoyé Ctrl+Alt+Del";
+"notice_view_only" = "Affichage seul : ce Mac n'a pas accordé à TailRemote l'autorisation Accessibilité, la souris et le clavier n'ont aucun effet";
 "notice_fallback_h264" = "Échec du décodage HEVC. Reconnexion en H.264.";
 "notice_unverified_host" = "La version %@ de l'hôte n'a pas été vérifiée et peut ne pas être entièrement compatible";
 "notice_protocol_checked_host" = "Version %@ de l'hôte : protocole vérifié, pas encore testé sur un hôte réel";
@@ -85,6 +92,7 @@
 /* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
 "saved_hosts" = "Mes appareils";
 "saved_hosts_empty" = "Aucun appareil pour le moment. Les appareils connectés apparaissent ici et sont vérifiés automatiquement.";
+"hosts_full" = "La liste est pleine (%@ appareils). Oubliez-en un avant d'en ajouter un autre.";
 "saved_host_delete" = "Supprimer";
 "cancel" = "Annuler";
 "device_connect" = "Se connecter";
@@ -100,7 +108,7 @@
 "device_viewing_latency" = "Connecté · %@ ms";
 "device_forget_message" = "Oublier cet appareil ? Son jeton enregistré sera aussi supprimé.";
 "device_add" = "Ajouter un appareil";
-"device_name_hint" = "Nom de l'appareil (ex. mac8)";
+"device_name_hint" = "Nom de l'appareil (ex. my-mac)";
 "device_suffix_hint" = "Suffixe du tailnet (ex. tail1234.ts.net)";
 "device_add_message" = "Rechercher cet appareil sur votre tailnet. Aucun jeton n'est envoyé pendant la recherche.";
 "device_tailscale_off_warning" = "Tailscale ne semble pas connecté. Le nom de l'appareil pourrait fuiter vers le DNS public. Connectez d'abord Tailscale.";
@@ -112,6 +120,7 @@
 "tailscale_client_secret_hint" = "Secret du client OAuth";
 "tailscale_import_invalid" = "Collez l'ID et le secret du client";
 "tailscale_importing" = "Importation des appareils depuis Tailscale…";
+"tailscale_import_skipped" = "%@ ignoré(s) : hors ligne ou sans TailRemote";
 "tailscale_import_done" = "%@ nouvel(s) appareil(s) importé(s)";
 "tailscale_import_failed" = "Échec de l'import Tailscale. Vérifiez que le credential a devices:core:read.";
 "device_wake_forbidden" = "L’appareil en ligne ne peut pas envoyer de paquet de réveil via cette connexion. Connectez-vous via Tailscale et réessayez.";

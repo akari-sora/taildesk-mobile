@@ -15,6 +15,9 @@ object ClipboardTyping {
     /** 一次最多打幾個字元；剪貼簿再長也只打前面這段，剩下的在回報裡講清楚 */
     const val MAX_CHARS = 4096
 
+    /** 「貼上」是整段文字送，不是一鍵一鍵打，可以長一點 */
+    const val PASTE_MAX_CHARS = 16_384
+
     data class Plan(
         /** 真正要送出去的文字（已正規化換行、去掉結尾換行、截到上限） */
         val text: String,
@@ -22,7 +25,7 @@ object ClipboardTyping {
         val typeable: Int,
         /** [text] 裡打不出去的字元數（原生會跳過並回報這個數量） */
         val untypeable: Int,
-        /** 因為超過 [MAX_CHARS] 沒送的字元數 */
+        /** 因為超過上限沒送的字元數 */
         val truncated: Int
     ) {
         val isEmpty: Boolean get() = text.isEmpty()
@@ -36,7 +39,7 @@ object ClipboardTyping {
      * - NUL 去掉（原生遇到 NUL 會整段不送）
      * 字元數以 Unicode code point 算，和原生那邊數 char 的方式一致。
      */
-    fun plan(raw: String?): Plan {
+    fun plan(raw: String?, maxChars: Int = MAX_CHARS): Plan {
         if (raw.isNullOrEmpty()) return Plan("", 0, 0, 0)
         val normalized = raw
             .replace("\r\n", "\n")
@@ -54,7 +57,7 @@ object ClipboardTyping {
         while (index < normalized.length) {
             val codePoint = normalized.codePointAt(index)
             index += Character.charCount(codePoint)
-            if (kept >= MAX_CHARS) {
+            if (kept >= maxChars) {
                 truncated += 1
                 continue
             }

@@ -1,8 +1,10 @@
 //! JNI 那一層裡不需要 JNI 型別的部分：Listener 的方法名稱和簽名、Java 整數的換算。
 //! 所有平台都會編譯，在桌面主機上用單元測試檢查。
 
+use std::time::Duration;
 use tr_proto::signaling::VALID_HEVC_LEVELS;
 use tr_proto::viewport::{video_rect_in_view, view_point_to_video};
+use tr_rtc::engine::SessionStats;
 
 /// `com.taildesk.mobile.NativeBridge.Listener` 的方法：(名稱, JNI 簽名)。
 /// Kotlin 那邊的介面要和這裡一字不差，不然呼叫時會找不到方法（錯誤會被吃掉，只留一行例外紀錄）。
@@ -19,15 +21,39 @@ pub mod listener {
     pub const ON_VIDEO_SIZE: (&str, &str) = ("onVideoSize", "(II)V");
     /// `fun onTextNotSent(count: Int)`
     pub const ON_TEXT_NOT_SENT: (&str, &str) = ("onTextNotSent", "(I)V");
+    /// `fun onStats(roundTripMs: Int, framesPerSecond: Int, kilobitsPerSecond: Int, lossPermille: Int, decodeTenthsMs: Int)`，
+    /// 還沒量到的是 -1
+    pub const ON_STATS: (&str, &str) = ("onStats", "(IIIII)V");
+    /// `fun onDecoderStats(queued: Int, shown: Int, skipped: Int, held: Int, keyframeRequests: Int, decoder: String)`，
+    /// 整個工作階段的累計，跟在 `onStats` 後面
+    pub const ON_DECODER_STATS: (&str, &str) = ("onDecoderStats", "(IIIIILjava/lang/String;)V");
 
-    pub const ALL: [(&str, &str); 6] = [
+    /// `fun onSound(opus: ByteArray)`：一個 Opus 封包，只有 `prepareSession` 要了聲音才會來
+    pub const ON_SOUND: (&str, &str) = ("onSound", "([B)V");
+
+    pub const ALL: [(&str, &str); 9] = [
         ON_CONNECTION_STATE,
         ON_HOST_MESSAGE,
         ON_ERROR,
         ON_SESSION_ENDED,
         ON_VIDEO_SIZE,
         ON_TEXT_NOT_SENT,
+        ON_STATS,
+        ON_DECODER_STATS,
+        ON_SOUND,
     ];
+}
+
+/// `onStats` 的五個整數，順序照那個方法的參數。沒量到的是 -1
+pub fn stats_for_java(stats: &SessionStats, decode: Option<Duration>) -> [i32; 5] {
+    let ms = |d: Duration, scale: f32| (d.as_secs_f32() * 1_000.0 * scale).round() as i32;
+    [
+        stats.round_trip.map_or(-1, |d| ms(d, 1.0)),
+        stats.frames_per_second.round() as i32,
+        (stats.video_bits_per_second / 1_000.0).round() as i32,
+        stats.loss.map_or(-1, |share| (share * 1_000.0).round() as i32),
+        decode.map_or(-1, |d| ms(d, 10.0)),
+    ]
 }
 
 /// Java 的 int 換成重連次數；負數當成 0
@@ -89,6 +115,19 @@ mod tests {
             assert!(sig.starts_with('(') && sig.ends_with(")V"), "{name}: {sig}");
             assert!(listener::ALL[..i].iter().all(|(other, _)| other != name), "{name} twice");
         }
+    }
+
+    #[test]
+    fn stats_become_whole_numbers_and_unknown_is_minus_one() {
+        let stats = SessionStats {
+            round_trip: Some(Duration::from_micros(23_600)),
+            frames_per_second: 59.7,
+            video_bits_per_second: 8_250_400.0,
+            loss: Some(0.0125),
+            ..SessionStats::default()
+        };
+        assert_eq!(stats_for_java(&stats, Some(Duration::from_micros(7_260))), [24, 60, 8_250, 13, 73]);
+        assert_eq!(stats_for_java(&SessionStats::default(), None), [-1, 0, 0, -1, -1]);
     }
 
     #[test]

@@ -56,6 +56,9 @@ class SecureStore(context: Context) {
         }.getOrNull()
     }
 
+    /** 有沒有存過，不解密 */
+    fun has(key: String): Boolean = prefs.contains(key)
+
     fun remove(key: String) {
         prefs.edit().remove(key).apply()
     }

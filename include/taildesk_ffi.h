@@ -31,16 +31,23 @@ typedef void (*TrEventCallback)(
 // event_kind 的值。1 到 6 和 -1 是原本就有的，7 之後是後來加的。
 #define TR_EVENT_ERROR (-1)          // 引擎錯誤，工作階段已經結束；detail 是錯誤訊息
 #define TR_EVENT_CONNECTED 1         // 連上了，或斷線後在寬限時間內恢復
-#define TR_EVENT_DISCONNECTED 2      // ICE 回報斷線，可能自己恢復；工作階段還在
+#define TR_EVENT_DISCONNECTED 2      // 主機沒有回應（2 秒沒有封包，或 ICE 回報斷線），可能自己恢復；工作階段還在，但不收新的輸入
 #define TR_EVENT_CURSOR_SHAPE 3      // detail 是游標名稱
 #define TR_EVENT_DISPLAY_CHANGED 4
 #define TR_EVENT_SAS_OK 5
 #define TR_EVENT_SAS_FAIL 6
 #define TR_EVENT_CONNECTION_LOST 7   // 連線沒了，工作階段已經結束（斷線超過寬限時間，或對方關閉）。
-                                     // 要重連就 destroy 這個 handle，照 tr_reconnect_delay_ms 等過之後重新 prepare
+                                     // 要重連就 destroy 這個 handle，照 tr_reconnect_delay_ms 等過之後重新 prepare。
+                                     // detail 是 "no-answer"：tr_session_check_alive 問出來的，不用等就能重連；
+                                     // "never-connected"：HTTP 通、UDP 一包都沒有，多半被防火牆擋住；其他是 "connection-lost"
 #define TR_EVENT_TEXT_NOT_SENT 8     // 有字元送不出去（主機是 Linux，字元對不到按鍵）；detail 是十進位的字元數
 #define TR_EVENT_VIDEO_SIZE 9        // 畫面大小（從關鍵幀的 SPS 讀到，第一次和每次改變時）；detail 是 "寬x高"
 #define TR_EVENT_CURSOR_EMBEDDED 10  // 主機有沒有把游標畫進畫面；detail 是 "1" 或 "0"
+#define TR_EVENT_STATS 11            // 每秒一次；detail 是 "來回毫秒,每秒張數,每秒千位元,掉包千分比"，沒量到的是 -1
+#define TR_EVENT_CLIPBOARD_TEXT 12   // 主機上複製了文字；detail 是內容，可能是密碼，不要寫紀錄
+#define TR_EVENT_CLIPBOARD_CHANGED 13 // 主機的剪貼簿換了，但內容太大或不是純文字：要用 GET /api/clipboard 去拿
+#define TR_EVENT_SESSION_REPLACED 14   // 另一台裝置接管了，主機接著就關線。不要自己重連，會把對方踢掉
+#define TR_EVENT_DIRECTION_SWITCHED 15 // 對面那台反過來控制，主機接著就關線。不要自己重連
 
 // M0 網卡探針：回傳 JSON 字串，呼叫端須以 tr_free_string 釋放
 char *tr_probe_interfaces_json(void);
@@ -73,9 +80,15 @@ int32_t tr_session_start_ios(
 
 void tr_session_notify_first_frame_decoded(TrSessionHandle *handle);
 void tr_session_request_keyframe(TrSessionHandle *handle);
+// App 回到前景時呼叫：看看主機還在不在。1.2 秒內沒有新的封包就會收到 TR_EVENT_CONNECTION_LOST
+void tr_session_check_alive(TrSessionHandle *handle);
+// 放開所有還按著的滑鼠鍵和按鍵，修飾鍵歸零；工作階段照常
+void tr_session_release_held(TrSessionHandle *handle);
 void tr_session_pointer_move(TrSessionHandle *handle, float x_norm, float y_norm);
 void tr_session_mouse_button(TrSessionHandle *handle, bool down, uint8_t button, float x_norm, float y_norm);
 void tr_session_wheel(TrSessionHandle *handle, float dx, float dy, bool pixel_units);
+// 觸控板的縮放手勢，只有 Mac 主機收。phase：0 開始、1 進行、2 結束；amount 是這一步的比例，0.1 是放大一成
+void tr_session_magnify(TrSessionHandle *handle, int32_t phase, float amount);
 void tr_session_key(TrSessionHandle *handle, bool down, bool repeat, const char *w3c_code_utf8);
 void tr_session_set_modifiers(TrSessionHandle *handle, uint8_t mods);
 // 文字怎麼送由模式決定（見 tr_session_set_text_input_mode）：文字模式整段用 JSON text；

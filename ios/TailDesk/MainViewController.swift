@@ -27,6 +27,9 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         L("saved_hosts_empty"), font: Theme.Font.caption, color: Theme.Color.textTertiary, lines: 0
     )
     private var probeResults: [String: Discovery.ProbeResult] = [:]
+    /// 最近一次問到在線的裝置；新的一輪還沒回來時清單的順序不會跳
+    private var knownOnline: Set<String> = []
+    private var lastProbeAt: Date?
     private var probeStatusLabels: [String: UILabel] = [:]
     private var probeConnectButtons: [String: UIButton] = [:]
     private var discoveryGeneration = 0
@@ -36,8 +39,6 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     private var lastSavedHostSignature = ""
     /// 工作階段期間裝置清單有變，回連線頁再 refresh
     private var devicesDirty = false
-    /// 已存憑證自動匯入每個 process 只跑一次
-    private var autoImportAttempted = false
     /// 這次連線用的 token（參數傳遞，不進輸入框）
     private var sessionToken = ""
     private let settingsButton: PressableButton = Theme.makeQuietButton(title: L("settings"))
@@ -76,6 +77,11 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         textColor: Theme.Color.danger,
         background: Theme.Color.surfaceHigh
     )
+    private let overlayTryNowButton: PressableButton = Theme.makePillButton(
+        title: L("try_now"),
+        textColor: Theme.Color.textPrimary,
+        background: Theme.Color.surfaceHigh
+    )
     private let toastLabel = PaddedLabel()
     private let bottomPanel = UIView()
     private let panelUnderlay = UIView()
@@ -112,6 +118,9 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     private var dotPulsing = false
     private var appearedOnce = false
     private var openSettingsOnAppear = false
+
+    /// 離開超過這麼久再回來，清單就重新問一次
+    private static let probeStaleSeconds: TimeInterval = 15
 
     /// 一則訊息在畫面上留幾秒
     private static let noticeSeconds: TimeInterval = 8
@@ -156,7 +165,6 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         center.addObserver(self, selector: #selector(settingsChanged), name: AppSettings.didChange, object: nil)
 
         refreshDevices()
-        maybeAutoImportTailscale()
         if let first = SavedDevices.all.first {
             addressField.text = first.address
         }
@@ -236,7 +244,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
 
         let cardStack = UIStackView(arrangedSubviews: [
             addressLabel, addressField, tokenLabel, tokenField, tokenHelper,
-            errorLabel, sampleCaptionLabel, connectNoticeLabel, connectButton,
+            errorLabel, sampleCaptionLabel, connectButton,
         ])
         cardStack.axis = .vertical
         cardStack.spacing = 8
@@ -244,7 +252,6 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         cardStack.setCustomSpacing(16, after: tokenHelper)
         cardStack.setCustomSpacing(4, after: errorLabel)
         cardStack.setCustomSpacing(16, after: sampleCaptionLabel)
-        cardStack.setCustomSpacing(16, after: connectNoticeLabel)
         cardStack.translatesAutoresizingMaskIntoConstraints = false
 
         let card = UIView()
@@ -266,7 +273,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         discoveryRow.distribution = .fillEqually
         discoveryRow.spacing = 8
         let devicesCardStack = UIStackView(arrangedSubviews: [
-            devicesTitle, devicesEmptyLabel, devicesStack, discoveryRow,
+            devicesTitle, connectNoticeLabel, devicesEmptyLabel, devicesStack, discoveryRow,
         ])
         devicesCardStack.axis = .vertical
         devicesCardStack.spacing = 8
@@ -295,13 +302,13 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         )
         footer.textAlignment = .center
 
-        let content = UIStackView(arrangedSubviews: [wordmark, subtitle, card, devicesCard, quietRow, footer])
+        let content = UIStackView(arrangedSubviews: [wordmark, subtitle, devicesCard, card, quietRow, footer])
         content.axis = .vertical
         content.spacing = 8
         content.setCustomSpacing(4, after: wordmark)
         content.setCustomSpacing(24, after: subtitle)
-        content.setCustomSpacing(12, after: card)
-        content.setCustomSpacing(8, after: devicesCard)
+        content.setCustomSpacing(12, after: devicesCard)
+        content.setCustomSpacing(8, after: card)
         content.setCustomSpacing(16, after: quietRow)
         content.translatesAutoresizingMaskIntoConstraints = false
         connectScroll.addSubview(content)
@@ -421,7 +428,10 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         overlayDetail.textAlignment = .center
         overlayDetail.lineBreakMode = .byTruncatingMiddle
         overlayStopButton.addTarget(self, action: #selector(disconnectTapped), for: .touchUpInside)
-        let overlayStack = UIStackView(arrangedSubviews: [overlaySpinner, overlayTitle, overlayDetail, overlayStopButton])
+        overlayTryNowButton.addTarget(self, action: #selector(tryNowTapped), for: .touchUpInside)
+        let overlayStack = UIStackView(arrangedSubviews: [
+            overlaySpinner, overlayTitle, overlayDetail, overlayTryNowButton, overlayStopButton,
+        ])
         overlayStack.axis = .vertical
         overlayStack.alignment = .center
         overlayStack.spacing = 8
@@ -612,6 +622,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             overlayDetail.text = hostText
             overlayDetail.isHidden = hostText.isEmpty
             overlayStopButton.isHidden = true
+            overlayTryNowButton.isHidden = true
         case .connected:
             active = true
             chipText = L("chip_connected")
@@ -619,7 +630,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         case .unstable:
             active = true
             chipText = L("chip_unstable")
-        case .reconnecting(let attempt):
+        case .reconnecting(let attempt, let waiting):
             active = true
             chipText = L("chip_reconnecting")
             pulsing = true
@@ -628,6 +639,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             overlayDetail.text = L("overlay_attempt", String(attempt))
             overlayDetail.isHidden = false
             overlayStopButton.isHidden = false
+            overlayTryNowButton.isHidden = !waiting
         case .failed(let message):
             active = false
             setError(message)
@@ -814,7 +826,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     }
 
     private func keyTapped(code: String) {
-        guard inputAllowed else { return }
+        guard inputAllowed, displayState != .unstable else { return }
         let events: [StickyModifiers.KeyEvent] = sticky.tap(code: code)
         dispatchKeys(events)
         refreshStickyKeys()
@@ -827,7 +839,8 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     private func sendTypedText() {
         // 輸入法還在組字（注音、倉頡選字中）時不送，等使用者確定
         guard textField.markedTextRange == nil else { return }
-        guard inputAllowed else { return }
+        // 主機沒有回應時核心不收輸入，字留在輸入列裡
+        guard inputAllowed, displayState != .unstable else { return }
         let text: String = textField.text ?? ""
         if text.isEmpty {
             if sticky.isEmpty {
@@ -858,6 +871,10 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         connect(tokenOverride: nil)
     }
 
+    @objc private func tryNowTapped() {
+        controller?.tryNow()
+    }
+
     private func connect(tokenOverride: String?) {
         guard let controller = controller, demo == nil else { return }
         let address: String = (addressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -870,6 +887,9 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         clearNotice()
         hostText = address
         lastSavedHostSignature = ""
+        // 連線時不探測：還沒回來的答案作廢，回到清單再問
+        discoveryGeneration += 1
+        devicesDirty = true
         // token 優先序：參數（已存裝置）> 輸入框 > 位址 query 裡的
         // 拆成具型別的區域變數，避免編譯器對串接的 ?? / flatMap 型別推斷逾時
         let overrideToken: String = (tokenOverride ?? "")
@@ -892,7 +912,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     private func refreshDevices(probe: Bool = true) {
         // 重新探測前先把舊結果標未知，免得用上一輪狀態決定喚醒按鈕/relay
         if probe { probeResults = [:] }
-        let devices = SavedDevices.all
+        let devices = Discovery.onlineFirst(SavedDevices.all, online: knownOnline)
         devicesEmptyLabel.isHidden = !devices.isEmpty
         for view in devicesStack.arrangedSubviews {
             devicesStack.removeArrangedSubview(view)
@@ -924,8 +944,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                 let wake = Theme.makeQuietButton(title: L("device_wake"))
                 wake.accessibilityLabel = "\(L("device_wake")) \(device.name)"
                 wake.isEnabled = !wakingAddresses.contains(device.address)
-                wake.addTarget(self, action: #selector(deviceWakeTapped(_:)), for: .touchUpInside)
-                wake.tag = devices.firstIndex(of: device) ?? 0
+                wake.addAction(UIAction { [weak self] _ in self?.wake(device) }, for: .touchUpInside)
                 rowSubviews.append(wake)
             }
             rowSubviews.append(connect)
@@ -942,10 +961,9 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             )
             longPress.device = device
             row.addGestureRecognizer(longPress)
-            connect.addTarget(
-                self, action: #selector(deviceConnectTapped(_:)), for: .touchUpInside
+            connect.addAction(
+                UIAction { [weak self] _ in self?.connectToSavedDevice(device) }, for: .touchUpInside
             )
-            connect.tag = devices.firstIndex(of: device) ?? 0
             probeConnectButtons[device.address] = connect
             devicesStack.addArrangedSubview(row)
         }
@@ -965,55 +983,57 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     /// 平行探測全部已存裝置（不帶 token）；世代編號擋晚到結果
     private func probeDevices(_ devices: [SavedDevice]) {
         guard !devices.isEmpty, demo == nil else { return }
+        guard !showingSession else {
+            devicesDirty = true
+            return
+        }
+        lastProbeAt = Date()
         discoveryGeneration += 1
         let generation = discoveryGeneration
-        var pending = devices.count
-        for device in devices {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let result: Discovery.ProbeResult
-                if let api = try? TailRemoteApiClient(rawUrl: device.address) {
-                    result = await api.probeDevice()
-                } else {
-                    result = Discovery.ProbeResult(online: false)
+        Task { @MainActor [weak self] in
+            await Discovery.probeAll(devices.map(\.address), probe: { address in
+                guard let api = try? TailRemoteApiClient(rawUrl: address) else {
+                    return Discovery.ProbeResult(online: false)
                 }
-                guard generation == self.discoveryGeneration else { return }
-                self.probeResults[device.address] = result
-                self.probeStatusLabels[device.address]?.text = self.probeStatusText(result)
-                // 探測順便學 WoL 資訊：離線後才有 MAC 可喚醒
-                if let target = Discovery.wakeTarget(lan: result.lan) {
-                    SavedDevices.updateWolInfo(
-                        address: device.address, mac: target.mac,
-                        broadcast: target.broadcast, subnet: target.subnet
-                    )
-                }
-                self.probeConnectButtons[device.address]?.setTitle(
-                    result.viewing ? L("device_switch") : L("device_connect"),
-                    for: .normal
-                )
-                if result.online, !result.deviceName.isEmpty,
-                   device.name == SavedDevices.defaultName(for: device.address),
-                   result.deviceName != device.name {
-                    SavedDevices.upsert(name: result.deviceName, address: device.address)
-                }
-                pending -= 1
-                // 全部探完重建一次，讓喚醒按鈕依結果出現（不再探測，避免迴圈）
-                if pending == 0 { self.refreshDevices(probe: false) }
-            }
+                return await api.probeDevice()
+            }, onResult: { address, result in
+                guard let self, generation == self.discoveryGeneration else { return }
+                self.showProbe(result, of: address)
+            })
+            // 全部探完重建一次，讓喚醒按鈕依結果出現（不再探測，避免迴圈）
+            guard let self, generation == self.discoveryGeneration else { return }
+            self.refreshDevices(probe: false)
+        }
+    }
+
+    private func showProbe(_ result: Discovery.ProbeResult, of address: String) {
+        probeResults[address] = result
+        if result.online { knownOnline.insert(address) } else { knownOnline.remove(address) }
+        probeStatusLabels[address]?.text = probeStatusText(result)
+        probeConnectButtons[address]?.setTitle(
+            result.viewing ? L("device_switch") : L("device_connect"), for: .normal
+        )
+        // 探測順便學 WoL 資訊：離線後才有 MAC 可喚醒
+        if let target = Discovery.wakeTarget(lan: result.lan) {
+            SavedDevices.updateWolInfo(
+                address: address, mac: target.mac,
+                broadcast: target.broadcast, subnet: target.subnet
+            )
+        }
+        let name = SavedDevices.all.first { $0.address == address }?.name
+        if result.online, !result.deviceName.isEmpty, name == SavedDevices.defaultName(for: address) {
+            SavedDevices.rename(address: address, to: result.deviceName)
         }
     }
 
     /// 喚醒離線裝置：依同 LAN 把握排序試 relay，失敗換下一台。
     /// 400（MAC 格式）換台也沒用直接停。送出只代表封包離開 relay，
     /// 不保證到得了目標 LAN，文案不宣稱已喚醒。
-    @objc private func deviceWakeTapped(_ sender: UIButton) {
-        let devices = SavedDevices.all
-        guard devices.indices.contains(sender.tag) else { return }
-        let device = devices[sender.tag]
+    private func wake(_ device: SavedDevice) {
         guard let mac = device.mac,
               !wakingAddresses.contains(device.address) else { return }
         let relays = Discovery.pickRelayHosts(
-            devices: devices, results: probeResults, target: device
+            devices: SavedDevices.all, results: probeResults, target: device
         )
         guard !relays.isEmpty else {
             showNotice(L("device_wake_no_relay"))
@@ -1062,12 +1082,6 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     @objc private func deviceRowTapped(_ gesture: DeviceTapGesture) {
         guard let device = gesture.device else { return }
         connectToSavedDevice(device)
-    }
-
-    @objc private func deviceConnectTapped(_ sender: UIButton) {
-        let devices = SavedDevices.all
-        guard devices.indices.contains(sender.tag) else { return }
-        connectToSavedDevice(devices[sender.tag])
     }
 
     @objc private func deviceRowLongPressed(_ gesture: DeviceLongPressGesture) {
@@ -1137,7 +1151,9 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                     result = Discovery.ProbeResult(online: false)
                 }
                 // needsPairing（401/403 未確認）也允許加入：連線時再配對
-                if result.online {
+                if result.online, SavedDevices.isFull(for: origin) {
+                    self.setError(L("hosts_full", String(SavedDevices.maxDevices)))
+                } else if result.online {
                     SavedDevices.upsert(
                         name: result.deviceName.isEmpty
                             ? name.trimmingCharacters(in: .whitespaces)
@@ -1170,8 +1186,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         alert.addAction(UIAlertAction(title: L("tailscale_import"), style: .default) {
             [weak self] _ in
             self?.runTailscaleImport(
-                clientId: existingId, clientSecret: existingSecret,
-                saveOnSuccess: false, silent: false
+                clientId: existingId, clientSecret: existingSecret, saveOnSuccess: false
             )
         })
         alert.addAction(UIAlertAction(title: L("tailscale_replace_credential"), style: .default) {
@@ -1216,39 +1231,19 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                 return
             }
             // 先驗證，成功才存：貼錯不會把舊的可用憑證蓋掉
-            self.runTailscaleImport(
-                clientId: id, clientSecret: secret,
-                saveOnSuccess: true, silent: false
-            )
+            self.runTailscaleImport(clientId: id, clientSecret: secret, saveOnSuccess: true)
         })
         alert.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
         present(alert, animated: true)
     }
 
-    /// 開 App 時有已存憑證就自動匯入一次；失敗不吵、也不清憑證
-    private func maybeAutoImportTailscale() {
-        guard !autoImportAttempted, demo == nil else { return }
-        autoImportAttempted = true
-        guard let id = SecureStore.get(SecureStore.tailscaleClientId),
-              let secret = SecureStore.get(SecureStore.tailscaleClientSecret),
-              !id.isEmpty, !secret.isEmpty
-        else { return }
-        runTailscaleImport(
-            clientId: id, clientSecret: secret,
-            saveOnSuccess: false, silent: true
-        )
-    }
-
     private func runTailscaleImport(
         clientId: String,
         clientSecret: String,
-        saveOnSuccess: Bool,
-        silent: Bool
+        saveOnSuccess: Bool
     ) {
-        if !silent {
-            setError(nil)
-            showNotice(L("tailscale_importing"))
-        }
+        setError(nil)
+        showNotice(L("tailscale_importing"))
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -1257,20 +1252,15 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                 )
                 // 先探測，只把確認是 TailRemote 的併進清單，不灌滿上限
                 var confirmed = Set<String>()
-                await withTaskGroup(of: String?.self) { group in
-                    for device in Discovery.desktopCandidates(devices) {
-                        guard let origin = device.probeOrigin else { continue }
-                        group.addTask {
-                            guard let api = try? TailRemoteApiClient(rawUrl: origin)
-                            else { return nil }
-                            let result = await api.probeDevice()
-                            return (result.online && !result.needsPairing) ? origin : nil
-                        }
+                let origins = Discovery.desktopCandidates(devices).compactMap(\.probeOrigin)
+                await Discovery.probeAll(origins, probe: { origin in
+                    guard let api = try? TailRemoteApiClient(rawUrl: origin) else {
+                        return Discovery.ProbeResult(online: false)
                     }
-                    for await origin in group {
-                        if let origin { confirmed.insert(origin) }
-                    }
-                }
+                    return await api.probeDevice()
+                }, onResult: { origin, result in
+                    if result.online, !result.needsPairing { confirmed.insert(origin) }
+                })
                 if saveOnSuccess {
                     let savedId = SecureStore.put(
                         clientId, for: SecureStore.tailscaleClientId
@@ -1289,28 +1279,36 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                 } else {
                     self.refreshDevices()
                 }
-                if !silent {
-                    self.showNotice(
-                        L("tailscale_import_done", String(SavedDevices.all.count - before))
-                    )
+                var notes = [L("tailscale_import_done", String(SavedDevices.all.count - before))]
+                let skipped = Discovery.desktopCandidates(devices).count - confirmed.count
+                if skipped > 0 { notes.append(L("tailscale_import_skipped", String(skipped))) }
+                if confirmed.contains(where: { SavedDevices.isFull(for: $0) }) {
+                    notes.append(L("hosts_full", String(SavedDevices.maxDevices)))
                 }
+                self.showNotice(notes.joined(separator: "\n"))
             } catch let error as TailscaleApiClient.ApiError
                 where [400, 401].contains(error.status) {
-                // 憑證本身錯才清；錯誤訊息不含 secret
-                if !silent {
+                // 貼錯的那一組被拒絕時，存著的另一組不動；錯誤訊息不含 secret
+                if Discovery.shouldClearCredential(
+                    status: error.status,
+                    used: (id: clientId, secret: clientSecret),
+                    stored: (
+                        id: SecureStore.get(SecureStore.tailscaleClientId),
+                        secret: SecureStore.get(SecureStore.tailscaleClientSecret)
+                    )
+                ) {
                     SecureStore.remove(SecureStore.tailscaleClientId)
                     SecureStore.remove(SecureStore.tailscaleClientSecret)
-                    self.setError(L("tailscale_import_failed"))
                 }
+                self.clearNotice()
+                self.setError(L("tailscale_import_failed"))
             } catch let error as TailscaleApiClient.ApiError where error.status == 403 {
                 // 403 多半是 scope 不足，保留憑證讓使用者改 scope
-                if !silent {
-                    self.setError(L("tailscale_import_scope_failed"))
-                }
+                self.clearNotice()
+                self.setError(L("tailscale_import_scope_failed"))
             } catch {
-                if !silent {
-                    self.setError(L("tailscale_import_failed"))
-                }
+                self.clearNotice()
+                self.setError(L("tailscale_import_failed"))
             }
         }
     }
@@ -1523,6 +1521,11 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         if overlayVisible {
             overlaySpinner.startAnimating()
         }
+        // 剛打開 App 時 viewDidLoad 已經問過了；離開一陣子再回來才重問
+        if !showingSession, let last = lastProbeAt,
+           Date().timeIntervalSince(last) >= Self.probeStaleSeconds {
+            refreshDevices()
+        }
     }
 
     @objc private func settingsChanged() {
@@ -1579,9 +1582,23 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             canvas.isDemo = false
         }
         render(state, animated: true)
+        if isFailed(state), controller.endedByTakeover {
+            askToTakeBack()
+        }
         #if DEBUG
         sendLaunchTextIfConnected(state)
         #endif
+    }
+
+    /// 被另一台裝置接管之後問一句要不要拿回來。只有使用者自己按才會再連
+    private func askToTakeBack() {
+        let token = sessionToken
+        let alert = UIAlertController(title: nil, message: L("end_taken_over"), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("take_back"), style: .default) { [weak self] _ in
+            self?.connect(tokenOverride: token)
+        })
+        alert.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
+        (presentedViewController ?? self).present(alert, animated: true)
     }
 
     func sessionController(_ controller: SessionController, didPost notice: String) {
@@ -1617,11 +1634,16 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         let existing = SavedDevices.all.first {
             $0.address == SavedDevices.identity(hostText)
         }
+        let isFull = SavedDevices.isFull(for: hostText)
+        if isFull {
+            showNotice(L("hosts_full", String(SavedDevices.maxDevices)))
+        }
         SavedDevices.upsert(
             name: existing?.name ?? controller.hostName,
             address: hostText
         )
-        if !sessionToken.isEmpty,
+        // 沒進清單的不存 token：之後沒有「忘記」可以按，會一直留著
+        if !sessionToken.isEmpty, !isFull,
            !SecureStore.put(sessionToken, for: SecureStore.hostTokenKey(address: hostText)) {
             showNotice(L("tailscale_credential_save_failed"))
         }
@@ -1638,7 +1660,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             guard let match = Discovery.wakeablePeerMatch(
                 saved: SavedDevices.all, peers: controller.hostWakeablePeers,
                 peer: peer,
-                excludeAddress: SavedDevices.stripToken(hostText)
+                excludeAddress: SavedDevices.identity(hostText)
             ) else { continue }
             SavedDevices.updateWolInfo(
                 address: match.address, mac: peer.mac, broadcast: peer.broadcast,
@@ -1665,6 +1687,12 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         errorLabel.text = message
         errorLabel.isHidden = message.isEmpty
         sampleCaptionLabel.isHidden = message.isEmpty || !isSample
+        guard !message.isEmpty else { return }
+        // 表單在清單下面：訊息要捲到看得見的地方
+        connectScroll.layoutIfNeeded()
+        connectScroll.scrollRectToVisible(
+            errorLabel.convert(errorLabel.bounds, to: connectScroll).insetBy(dx: 0, dy: -24), animated: true
+        )
     }
 
     /// SessionController 發的提示：連線頁顯示在卡片裡，工作階段頁顯示在頂端列下面。幾秒後自己消失

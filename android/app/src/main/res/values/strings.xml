@@ -3,12 +3,11 @@
     <string name="app_name" translatable="false">TailDesk</string>
 
     <!-- 連線畫面 -->
-    <string name="connect_subtitle">Connect to a TailRemote host</string>
     <string name="host_label">Host address</string>
     <string name="host_hint">https://… or http://LAN address:port</string>
     <string name="token_label">Token</string>
     <string name="token_hint">Leave empty if you have none</string>
-    <string name="token_helper">Only needed in Direct mode. It stays on this screen and is never saved to your phone.</string>
+    <string name="token_helper">Only needed in Direct mode. Once connected, it is stored encrypted on this phone. It is deleted when you forget the device.</string>
     <string name="connect">Connect</string>
     <string name="settings">Settings</string>
     <string name="demo_mode">Demo mode</string>
@@ -40,7 +39,6 @@
     <string name="status_connected">Connected</string>
     <string name="status_unstable">Connection unstable, waiting for it to recover…</string>
     <string name="status_reconnecting">Connection lost. Reconnecting in %1$s s (attempt %2$d)</string>
-    <string name="status_disconnected">Disconnected</string>
 
     <!-- 上方狀態標示和中間的卡片 -->
     <string name="chip_connecting">Connecting</string>
@@ -51,13 +49,33 @@
     <string name="overlay_reconnecting">Reconnecting</string>
     <string name="overlay_retry">Attempt %1$d, retrying in %2$s s</string>
 
+    <!-- 連線的數字（ConnectionPanel） -->
+    <string name="panel_open_description">Connection details</string>
+    <string name="panel_path">Path</string>
+    <string name="panel_path_direct">Direct</string>
+    <string name="panel_path_relay">Relayed by Tailscale</string>
+    <string name="panel_path_relay_region">Relayed by Tailscale (%1$s)</string>
+    <string name="panel_path_not_reported">Not reported by the host</string>
+    <string name="panel_round_trip">Round trip</string>
+    <string name="panel_loss">Lost packets</string>
+    <string name="panel_frame_rate">Pictures per second</string>
+    <string name="panel_bitrate">Video data</string>
+    <string name="panel_picture">Picture size</string>
+    <string name="panel_decoder">Decoder</string>
+    <string name="panel_decode_time">Decoding time</string>
+    <string name="panel_shown">Pictures shown</string>
+    <string name="panel_skipped">Pictures skipped</string>
+    <string name="panel_held">Waiting in the decoder</string>
+    <string name="panel_keyframes">Full pictures requested</string>
+
     <!-- 結束的原因 -->
     <string name="end_need_token">The token is wrong or has expired. Enter it again.</string>
     <string name="end_too_many_attempts">Too many attempts. Try again in a minute.</string>
     <string name="end_host_refused">The host refused the request (HTTP %1$d)</string>
+    <string name="end_host_refused_detail">The host refused the request: %1$s (HTTP %2$d)</string>
     <string name="end_unreachable">Can\'t reach the host. Check the address and your network. For an https host, turn on Tailscale first.</string>
     <string name="end_bad_response">Couldn\'t read the host\'s response</string>
-    <string name="end_host_not_ready">The host hasn\'t been given Screen Recording or Accessibility permission yet</string>
+    <string name="end_host_not_ready">This Mac hasn\'t allowed TailRemote to record the screen, so there is no picture. On the Mac: System Settings → Privacy &amp; Security → Screen Recording.</string>
     <string name="end_no_display">The host has no display to show</string>
     <string name="end_no_local_address">No usable local network address found. For an https host, connect to Tailscale first.</string>
     <string name="end_start_failed">Couldn\'t start the connection (code %1$d)</string>
@@ -103,14 +121,14 @@
     <string name="choose_display">Choose display</string>
     <string name="save_host">Save host</string>
     <string name="saved_hosts">My devices</string>
-    <string name="saved_hosts_empty">No saved hosts yet. Hosts you connect to are remembered here (without the token).</string>
-    <string name="saved_host_delete">Delete</string>
-    <string name="host_saved">Host saved</string>
+    <string name="saved_hosts_empty">No devices yet. Devices you connect to appear here, with their token stored encrypted.</string>
+    <string name="hosts_full">The list is full (%1$d devices). Forget one before adding another.</string>
+    <string name="refresh">Refresh</string>
+    <string name="retry">Retry</string>
     <string name="host_deleted">Host deleted</string>
     <string name="host_name_hint">Host name</string>
     <string name="cancel">Cancel</string>
     <string name="display">Display</string>
-    <string name="display_button_description">Switch display or stream mode. Switching reconnects.</string>
     <string name="display_primary">Primary</string>
     <string name="display_virtual">Virtual</string>
     <string name="display_switch_reconnecting">Switching display — reconnecting…</string>
@@ -119,8 +137,10 @@
     <string name="settings_stream_mode">Stream mode</string>
     <string name="stream_data_saver">Data saver</string>
     <string name="stream_standard">Standard</string>
-    <string name="stream_high">High frame rate</string>
-    <string name="stream_mode_caption">Data saver 30 fps · Standard 60 fps · High 120 fps. Applies on the next connection; changing it during a session reconnects.</string>
+    <string name="stream_high">High quality</string>
+    <string name="stream_mode_caption">Data saver: 30 fps, 3 Mbps, smaller picture. Standard: 60 fps, 25 Mbps. High quality: 40 Mbps, and 120 fps where the computer\'s display is fast enough.</string>
+    <string name="settings_host_sound">Sound from the host</string>
+    <string name="host_sound_caption">Plays what the host plays while TailDesk is on screen. Applies on the next connection.</string>
     <string name="stream_switch_reconnecting">Changing stream mode — reconnecting…</string>
     <string name="clipboard_type">Type clipboard as keystrokes</string>
     <string name="clipboard_type_description">Type the clipboard text as keystrokes, so it works on lock screens</string>
@@ -128,35 +148,53 @@
     <string name="clipboard_typing">Typing %1$d characters from clipboard</string>
     <string name="clipboard_typing_truncated">Typing %1$d characters from clipboard (%2$d more were not sent)</string>
     <string name="clipboard_untyped_only">Clipboard text can\'t be typed as keystrokes (%1$d characters)</string>
+    <string name="paste">Paste</string>
+    <string name="paste_description">Send the text in this phone\'s clipboard to the host</string>
+    <string name="host_copied">Text copied on the host</string>
+    <string name="copy_to_phone">Copy to phone</string>
+    <string name="copied">Copied to this phone</string>
+    <string name="copy_too_long">That text is too long for this phone\'s clipboard</string>
     <string name="notice_display_missing">The display you chose is no longer available. Using the primary display.</string>
 
     <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
-    <string name="device_connect">Connect</string>
-    <string name="device_switch">Switch</string>
     <string name="device_probing">Checking…</string>
     <string name="device_offline">Offline</string>
+    <string name="device_waiting_tailscale">Waiting for Tailscale</string>
     <string name="device_wake">Wake</string>
+    <string name="device_waking">Waking…</string>
     <string name="device_wake_sent">Wake packet sent via %1$s; it only wakes the device if %1$s is on the same LAN</string>
     <string name="device_wake_no_relay">No online device can send the wake packet. Bring any saved device online first.</string>
     <string name="device_wake_failed">Could not send the wake packet</string>
+    <string name="device_wake_no_answer">%1$s didn\'t answer within 2 minutes of the wake packet</string>
     <string name="device_needs_pairing">Online? · couldn\'t confirm, may need pairing token</string>
     <string name="device_online_latency">Online · %1$d ms</string>
     <string name="device_viewing_latency">Connected · %1$d ms</string>
+    <string name="device_rename">Rename</string>
+    <string name="device_forget">Forget</string>
+    <string name="device_more">More options for %1$s</string>
     <string name="device_forget_message">Forget this device? Its saved token is deleted too.</string>
     <string name="device_add">Add device</string>
-    <string name="device_name_hint">Device name (e.g. mac8)</string>
+    <string name="device_add_by_name">Add by name</string>
+    <string name="device_name_hint">Device name (e.g. my-mac)</string>
     <string name="device_suffix_hint">Tailnet suffix (e.g. tail1234.ts.net)</string>
     <string name="device_add_message">Probe this device on your tailnet. No token is sent while probing.</string>
     <string name="device_tailscale_off_warning">Tailscale does not look connected. The device name may leak to public DNS. Connect Tailscale first, then add the device.</string>
     <string name="device_add_invalid">Enter a device name and a .ts.net suffix</string>
     <string name="device_not_found">Device not found or not running TailRemote</string>
+    <string name="found_title">Devices found</string>
+    <string name="found_devices">Found %1$d not in your list</string>
+    <string name="found_choose">Choose</string>
+    <string name="found_add">Add</string>
+    <string name="found_select_all">Select all</string>
+    <string name="found_none">No new devices found</string>
+    <string name="devices_added">Devices added: %1$d</string>
     <string name="tailscale_import">Import from Tailscale</string>
     <string name="tailscale_import_message">Create an OAuth client in the Tailscale admin console (Settings → Trust credentials) with only the devices:core:read scope, then paste its ID and secret. The secret is stored encrypted on this device and can be revoked anytime. You need tailnet admin access to create it.</string>
     <string name="tailscale_client_id_hint">OAuth client ID</string>
     <string name="tailscale_client_secret_hint">OAuth client secret</string>
     <string name="tailscale_import_invalid">Paste both the client ID and secret</string>
     <string name="tailscale_importing">Importing devices from Tailscale…</string>
-    <string name="tailscale_import_done">Imported %1$d new device(s)</string>
+    <string name="tailscale_import_skipped">Left out %1$d: offline or not running TailRemote</string>
     <string name="tailscale_import_failed">Tailscale import failed. Check the credential has devices:core:read.</string>
     <string name="device_wake_forbidden">The online device cannot send wake packets over this connection. Connect via Tailscale and try again.</string>
     <string name="device_wake_bad_mac">The saved MAC address is invalid, so no wake packet was sent.</string>
@@ -165,4 +203,66 @@
     <string name="tailscale_credential_cleared">Tailscale credential cleared</string>
     <string name="tailscale_import_scope_failed">Tailscale import failed: the credential lacks devices:core:read. It was kept; fix the scope and try again.</string>
     <string name="tailscale_credential_save_failed">Couldn\'t save the credential securely on this device</string>
+
+    <!-- 被接手、影像被擋、只能看、離開前再問一次 -->
+    <string name="end_taken_over">Another device took over</string>
+    <string name="end_taken_over_detail">%1$s shows its screen to one device at a time.</string>
+    <string name="end_direction_switched">Someone at that computer started controlling another one, so the connection was closed</string>
+    <string name="end_video_blocked">The computer answers, but its picture can\'t get through. A firewall or a Tailscale access rule is blocking UDP.</string>
+    <string name="take_back">Take back</string>
+    <string name="try_now">Try now</string>
+    <string name="close">Close</string>
+    <string name="notice_view_only">View only: this Mac hasn\'t given TailRemote Accessibility permission, so it ignores mouse and keyboard</string>
+    <string name="press_again_to_leave">Press Back again to disconnect</string>
+
+    <!-- 工作階段：浮在畫面上的控制列、選單、實體鍵盤和滑鼠 -->
+    <string name="more">More</string>
+    <string name="change_computer">Change computer</string>
+    <string name="change_computer_empty">No other computer is saved yet</string>
+    <string name="show_controls">Show controls</string>
+    <string name="pin_bar">Keep the controls on screen</string>
+    <string name="menu_display">Display and quality</string>
+    <string name="menu_shortcuts">Shortcuts</string>
+    <string name="menu_keyboard">Keyboard and mouse</string>
+    <string name="mouse_lock">Lock the mouse to this computer</string>
+    <string name="mouse_lock_detail">For games and 3D programs. %1$s or the handle releases it.</string>
+    <string name="mouse_locked">Mouse locked · %1$s</string>
+    <string name="mouse_unlock">Release the mouse</string>
+    <string name="keyboard_ime">Type through this device\'s input method</string>
+    <string name="keyboard_ime_detail">For Chinese, Japanese and Korean. Off: every key goes straight to the computer.</string>
+    <string name="system_keys">Send Android\'s shortcuts to the computer</string>
+    <string name="system_keys_detail">Win or ⌘ key, on Samsung and on Android 16.1 or later. Android may keep some for itself; the Shortcuts list has those.</string>
+    <string name="modifiers_title">Ctrl, Alt and Win on a real keyboard</string>
+    <string name="modifiers_auto">Automatic: Ctrl is ⌘ on a Mac</string>
+    <string name="modifiers_printed">As printed on the keys</string>
+    <string name="modifiers_swapped">Always swap Ctrl and Win or ⌘</string>
+    <string name="notice_ctrl_is_cmd">On this Mac your left Ctrl key works as ⌘, the right one stays Ctrl. More → Keyboard and mouse changes it.</string>
+    <string name="full_screen">Full screen</string>
+    <string name="shortcuts_remote">Press on the computer</string>
+    <string name="shortcuts_app">In TailDesk, on a real keyboard</string>
+    <string name="shortcut_switch_window">Switch window</string>
+    <string name="shortcut_start_menu">Start menu</string>
+    <string name="shortcut_task_view">All windows</string>
+    <string name="shortcut_show_desktop">Show desktop</string>
+    <string name="shortcut_files">Files</string>
+    <string name="shortcut_task_manager">Task manager</string>
+    <string name="shortcut_close_window">Close window</string>
+    <string name="shortcut_screenshot">Screenshot</string>
+    <string name="shortcut_screenshot_area">Screenshot of an area</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_lock">Lock</string>
+    <string name="shortcut_force_quit">Force quit</string>
+    <string name="shortcut_terminal">Terminal</string>
+    <string name="password_mode">Password</string>
+    <string name="password_mode_description">Hide the text and send it as keystrokes, for passwords</string>
+    <string name="text_hint_password">Password for the computer</string>
+    <string name="reconnecting_now">Attempt %1$d</string>
+    <string name="settings_keyboard_mouse">Keyboard and mouse</string>
+    <string name="picture_size">Picture size</string>
+    <string name="picture_sharp">Sharp</string>
+    <string name="picture_fast">Fast</string>
+    <string name="quality_applied">Changed</string>
+    <string name="picture_sharp_detail">The computer\'s own size</string>
+    <string name="picture_fast_detail">This device\'s size</string>
+    <string name="picture_caption">Sharp sends the computer\'s own size, so text stays clear when you zoom in. Fast sends this device\'s size and is lighter for the computer and the network. Changing it during a session reconnects.</string>
 </resources>

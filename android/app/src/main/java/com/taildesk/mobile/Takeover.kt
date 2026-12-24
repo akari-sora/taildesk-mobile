@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package com.taildesk.mobile
+
+/**
+ * 重連之前看看是不是被另一台裝置接管了。
+ *
+ * 2.3.0 起的主機只留最後連進來的那台裝置：先送 `session-replaced` 再關掉其他的。它送完馬上關線，
+ * 那句話可能沒到，這邊就只看到斷線。這時自己重連會把對方踢掉，對方又踢回來，永遠不停。
+ * 所以每次重連前比對 `/api/status` 的 `sessions[].id`：自己的不見了、又有別人的，就是被接管。
+ *
+ * 一個 [SessionController] 用一個，固定在它的工作執行緒上用。沒有 `android.*` 的匯入，可以在桌面的 JVM 上測。
+ */
+class Takeover {
+    /** 這次連線期間主機給過的編號。舊的可能還沒從主機上消失，所以全部留著 */
+    private val own = HashSet<String>()
+    private var current: String? = null
+
+    /** 有一個 offer 送出去了但沒收到回應：主機上可能多了一個編號不明、但其實是自己的工作階段 */
+    private var unanswered = false
+
+    fun offering() {
+        unanswered = true
+    }
+
+    /** 主機明確拒絕了，沒有建立工作階段 */
+    fun refused() {
+        unanswered = false
+    }
+
+    fun answered(sessionId: String) {
+        own += sessionId
+        current = sessionId
+        unanswered = false
+    }
+
+    /** @param listed `/api/status` 列出的全部工作階段 */
+    fun tookOver(hostVersion: String, listed: List<String>): Boolean {
+        val mine = current ?: return false
+        if (!replacesOtherViewers(hostVersion)) return false
+        if (unanswered) {
+            // 分不出是誰的，寧可當成自己的：猜錯頂多多搶一次，下一次就看得出來
+            own += listed
+            unanswered = false
+            return false
+        }
+        return mine !in listed && listed.any { it !in own }
+    }
+
+    companion object {
+        /** 2.3.0 起主機只留一台裝置；更早的讓好幾台一起看，那裡有別人不代表被接管。看不懂的版本當成舊的 */
+        fun replacesOtherViewers(version: String): Boolean {
+            val parts = version.trim().removePrefix("v").removePrefix("V").split('.')
+            val major = parts[0].toIntOrNull() ?: return false
+            val minor = parts.getOrNull(1)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
+            return major > 2 || (major == 2 && minor >= 3)
+        }
+    }
+}

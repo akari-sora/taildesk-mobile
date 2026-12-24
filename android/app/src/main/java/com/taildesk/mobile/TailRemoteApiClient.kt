@@ -7,9 +7,10 @@ import java.net.URL
 
 /**
  * 主機回了 200 以外的狀態碼。呼叫端看 [status] 決定怎麼辦：401 回到輸入 token，
- * 其他 4xx 不自動重試，5xx 可以退避後再試。訊息裡只有路徑和狀態碼，沒有網址、token 或回應內文。
+ * 其他 4xx 不自動重試，5xx 可以退避後再試。訊息裡只有路徑和狀態碼，沒有網址、token 或回應內文；
+ * [detail] 是主機給人看的說明（回應的 `error`），只拿來顯示，不寫紀錄。
  */
-class HttpStatusException(val path: String, val status: Int) :
+class HttpStatusException(val path: String, val status: Int, val detail: String = "") :
     IllegalStateException("$path HTTP $status")
 
 /** /api/wake 失敗種類：403 Direct 路徑、400 MAC 格式、200 但 ok:false、其他 */
@@ -19,6 +20,15 @@ class WakeException(val kind: WakeErrorKind) :
     IllegalStateException("wake failed: $kind")
 
 class TailRemoteApiClient(rawUrl: String) {
+    private companion object {
+        /** 主機的說明最多顯示幾個字 */
+        const val MAX_ERROR_LENGTH = 200
+        const val CHANGE_TIMEOUT_MS = 10_000
+
+        /** 主機自己的上限是 2 MB 的文字；多留一點給 JSON 的跳脫字元 */
+        const val MAX_CLIPBOARD_JSON = 4 * 1024 * 1024
+    }
+
     val originHeader: String
     val baseUrl: String
     val isTailscaleServe: Boolean
@@ -51,7 +61,9 @@ class TailRemoteApiClient(rawUrl: String) {
         val displays: List<HostDisplay>,
         val supportsHevc: Boolean,
         val hostVersion: String,
-        val permissionsReady: Boolean,
+        val access: SessionLogic.Companion.Access,
+        /** 主機上現在的工作階段，用來看是不是被別的裝置接手了 */
+        val sessionIds: List<String> = emptyList(),
         /** 主機自己的 Serve 網址，裝置發現用它學 tailnet suffix；沒有是空字串 */
         val statusUrl: String = "",
         /** 主機自己的 LAN 介面（Tailnet 路徑才有），WoL 記 MAC 用 */
@@ -64,7 +76,7 @@ class TailRemoteApiClient(rawUrl: String) {
             get() = Displays.choose(displays, null)?.id ?: ""
     }
 
-    private fun openWithOrigin(path: String, method: String, sendCookies: Boolean = true): HttpURLConnection {
+    internal fun openWithOrigin(path: String, method: String, sendCookies: Boolean = true): HttpURLConnection {
         val conn = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 5_000
@@ -87,6 +99,16 @@ class TailRemoteApiClient(rawUrl: String) {
             }
         }
         return conn
+    }
+
+    /** 主機拒絕時會用 JSON 的 error 說原因（例如「另一個檢視端正在使用」），帶回去給使用者看 */
+    private fun refused(path: String, status: Int, conn: HttpURLConnection): HttpStatusException {
+        val detail = runCatching {
+            JSONObject(conn.errorStream.bufferedReader().use { it.readText() }).optString("error")
+        }.getOrDefault("")
+        return HttpStatusException(
+            path, status, detail.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(MAX_ERROR_LENGTH)
+        )
     }
 
     /** 收下回應的 Set-Cookie（只取 name=value，屬性不管）；值等同 token，不寫 log */
@@ -115,7 +137,7 @@ class TailRemoteApiClient(rawUrl: String) {
             // 成功與否只看 200，不解析內文；Set-Cookie 自己收下，之後這個 client 的請求自己帶回去
             val code = conn.responseCode
             collectCookies(conn)
-            if (code != 200) throw HttpStatusException("/api/auth", code)
+            if (code != 200) throw refused("/api/auth", code, conn)
         } finally {
             conn.disconnect()
         }
@@ -126,7 +148,7 @@ class TailRemoteApiClient(rawUrl: String) {
         val json = try {
             val code = conn.responseCode
             collectCookies(conn)
-            if (code != 200) throw HttpStatusException("/api/status", code)
+            if (code != 200) throw refused("/api/status", code, conn)
             JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally {
             conn.disconnect()
@@ -145,7 +167,10 @@ class TailRemoteApiClient(rawUrl: String) {
                     width = d.optInt("width", 0),
                     height = d.optInt("height", 0),
                     primary = d.optBoolean("primary", false),
-                    isVirtual = d.optBoolean("isVirtual", false)
+                    isVirtual = d.optBoolean("isVirtual", false),
+                    pixelWidth = d.optInt("pixelWidth", 0),
+                    pixelHeight = d.optInt("pixelHeight", 0),
+                    refreshRate = d.optDouble("refreshRate", 0.0)
                 )
             }
         }
@@ -159,13 +184,19 @@ class TailRemoteApiClient(rawUrl: String) {
         val rec = json.optBoolean("screenRecording", true)
         val acc = json.optBoolean("accessibility", true)
         val ver = json.optJSONObject("update")?.optString("current") ?: ""
+        val platform = json.optString("platform", "unknown")
+        val sessions = json.optJSONArray("sessions")
+        val sessionIds = (0 until (sessions?.length() ?: 0)).mapNotNull { i ->
+            sessions?.optJSONObject(i)?.optString("id")?.takeIf { it.isNotEmpty() }
+        }
         return HostStatus(
-            platform = json.optString("platform", "unknown"),
+            platform = platform,
             hostName = json.optString("name", "").trim(),
             displays = Displays.parse(rawDisplays),
             supportsHevc = hevc,
             hostVersion = ver,
-            permissionsReady = rec && acc,
+            access = SessionLogic.access(platform, screenRecording = rec, accessibility = acc),
+            sessionIds = sessionIds,
             statusUrl = json.optString("url", "").trim(),
             lan = parseLan(json.optJSONArray("lan")),
             wakeablePeers = parseWakeablePeers(json.optJSONArray("wakeablePeers"))
@@ -180,6 +211,7 @@ class TailRemoteApiClient(rawUrl: String) {
      */
     fun probeDevice(): Discovery.ProbeResult {
         val started = System.nanoTime()
+        fun elapsedMs() = (System.nanoTime() - started) / 1_000_000
         val conn = openWithOrigin("/api/device", "GET", sendCookies = false)
         conn.connectTimeout = 3_000
         conn.readTimeout = 3_000
@@ -192,7 +224,7 @@ class TailRemoteApiClient(rawUrl: String) {
                     } else {
                         Discovery.ProbeResult(
                             online = true,
-                            latencyMs = (System.nanoTime() - started) / 1_000_000,
+                            latencyMs = elapsedMs(),
                             viewing = json.optBoolean("viewing", false),
                             deviceName = json.optString("name").trim(),
                             deviceType = json.optString("deviceType").trim(),
@@ -200,7 +232,7 @@ class TailRemoteApiClient(rawUrl: String) {
                         )
                     }
                 }
-                401, 403 -> Discovery.ProbeResult(online = true, needsPairing = true)
+                401, 403 -> Discovery.ProbeResult(online = true, latencyMs = elapsedMs(), needsPairing = true)
                 else -> Discovery.ProbeResult(online = false)
             }
         } catch (e: Exception) {
@@ -269,26 +301,49 @@ class TailRemoteApiClient(rawUrl: String) {
         }
     }
 
+    /**
+     * 主機剪貼簿的文字；裡面不是文字、或長到不合理時回空字串。
+     * 內容可能是密碼：只在 https 上呼叫（[SessionLogic] 決定），不寫紀錄。
+     */
+    fun fetchClipboard(): String {
+        val conn = openWithOrigin("/api/clipboard", "GET")
+        try {
+            val code = conn.responseCode
+            if (code != 200) throw refused("/api/clipboard", code, conn)
+            val out = StringBuilder()
+            conn.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8192)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    out.append(buffer, 0, count)
+                    if (out.length > MAX_CLIPBOARD_JSON) return ""
+                }
+            }
+            return JSONObject(out.toString()).optString("text")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun sendOffer(
         sdp: String,
-        displayId: String,
-        streamMode: StreamMode,
+        params: StreamParams,
         hevcLevel: Int,
-        maxW: Int,
-        maxH: Int,
-        clientId: String = ""
+        clientId: String = "",
+        sound: Boolean = false
     ): Pair<String, String> {
         val payload = JSONObject().apply {
             put("sdp", sdp)
-            put("displayID", displayId)
-            put("fps", streamMode.fps)
-            put("audio", false)
+            put("displayID", params.displayId)
+            put("fps", params.fps)
+            put("audio", sound)
             put("showCursor", false)
-            put("maxBitrateMbps", streamMode.maxBitrateMbps)
+            put("maxBitrateMbps", params.maxBitrateMbps)
             // v2.3.0 起的穩定裝置 ID；舊主機忽略未知欄位
             if (ClientId.isValid(clientId)) put("clientId", clientId)
-            put("maxWidth", (maxW / 2) * 2)
-            put("maxHeight", (maxH / 2) * 2)
+            put("maxWidth", params.size.width)
+            put("maxHeight", params.size.height)
             if (hevcLevel > 0) {
                 put("preferredCodec", "H265")
                 put("hevcLevel", hevcLevel)
@@ -301,12 +356,55 @@ class TailRemoteApiClient(rawUrl: String) {
             conn.outputStream.use { it.write(payload.toString().toByteArray()) }
             val code = conn.responseCode
             collectCookies(conn)
-            if (code != 200) throw HttpStatusException("/api/offer", code)
+            if (code != 200) throw refused("/api/offer", code, conn)
             JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally {
             conn.disconnect()
         }
         return ans.getString("sessionID") to ans.getString("sdp")
+    }
+
+    /**
+     * 不重連就換螢幕（[StreamChange.DISPLAY]）或只換幀率和碼率（[StreamChange.STREAM]）。
+     * 主機要等擷取和編碼都換好才回，所以等久一點。
+     */
+    fun changeStream(sessionId: String, change: StreamChange, params: StreamParams) {
+        val switchesDisplay = change == StreamChange.DISPLAY
+        val payload = JSONObject().apply {
+            if (switchesDisplay) put("displayId", params.displayId)
+            put("fps", params.fps)
+            put("maxBitrateMbps", params.maxBitrateMbps)
+            // 沒有這個，主機會忽略碼率
+            put("updateBitrate", true)
+            put("showCursor", false)
+        }
+        val path = "/api/sessions/$sessionId/${if (switchesDisplay) "display" else "stream"}"
+        val conn = openWithOrigin(path, "POST")
+        conn.readTimeout = CHANGE_TIMEOUT_MS
+        try {
+            conn.outputStream.use { it.write(payload.toString().toByteArray()) }
+            val code = conn.responseCode
+            collectCookies(conn)
+            if (code != 200) throw refused("/api/sessions/…", code, conn)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * 主機看到的連線路徑（`GET /api/sessions/{id}/stats` 的 `networkPath`）。主機沒報是 null，
+     * Direct 模式一定沒有。連線面板開著時才會呼叫
+     */
+    fun fetchNetworkPath(sessionId: String): String? {
+        val conn = openWithOrigin("/api/sessions/$sessionId/stats", "GET")
+        try {
+            val code = conn.responseCode
+            if (code != 200) throw refused("/api/sessions/stats", code, conn)
+            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            return if (json.isNull("networkPath")) null else json.optString("networkPath")
+        } finally {
+            conn.disconnect()
+        }
     }
 
     fun deleteSessionBestEffort(sessionId: String) {

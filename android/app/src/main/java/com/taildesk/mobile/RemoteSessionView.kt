@@ -6,13 +6,20 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PointerIcon
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewConfiguration
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import kotlin.math.abs
 import kotlin.math.min
@@ -22,7 +29,7 @@ import kotlin.math.roundToInt
  * 遠端畫面加觸控板。所有方法都在主執行緒上用。
  *
  * 畫面：解碼器把影像拉滿整個 Surface，所以這裡把 [surfaceView] 排進「畫面矩形」
- * （影像等比例縮放後置中的那一塊，由 [NativeBridge.videoRectInView] 算），四周留黑邊。
+ * （影像等比例縮放後置中的那一塊），四周留黑邊。
  * 還不知道影像大小之前，畫面矩形就是整個 View，跟以前一樣。
  *
  * 縮放和平移不用重新排版：[surfaceView] 和示範圖永遠排在沒有縮放的畫面矩形
@@ -94,7 +101,33 @@ class RemoteSessionView @JvmOverloads constructor(
     private var panFractionY = 0f
 
     /** 主機自己把游標畫進影像時，本地就不畫 */
+    private var streamFrameRate = 0
     private var cursorEmbedded = false
+
+    /** 游標由誰指：手指和鎖住的滑鼠看我們畫的箭頭，沒鎖住的滑鼠看系統的指標。同一時間只有一個 */
+    private enum class Pointing { FINGER, MOUSE, LOCKED_MOUSE }
+
+    private var pointing = Pointing.FINGER
+
+    /** 主機的游標形狀，換成系統指標的種類 */
+    private var hostCursorType = CursorShapes.TYPE_ARROW
+
+    /** 實體鍵盤、滑鼠、觸控板和輸入法 */
+    val hardware = HardwareInput(this)
+
+    /** 螢幕上黏著的修飾鍵（[StickyModifiers]），和實體鍵盤的合在一起送 */
+    var stickyMask = 0
+
+    /** 螢幕鍵盤和按鍵列蓋住的高度，像素。畫面往上移，不重排、不換 Surface */
+    var coveredBottom = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            onZoomChanged()
+        }
+
+    /** 現在往上移了多少像素（正值） */
+    private var liftPx = 0f
 
     private var cursorX = 0.5f
     private var cursorY = 0.5f
@@ -115,6 +148,12 @@ class RemoteSessionView @JvmOverloads constructor(
         doubleTapSlopPx = GestureLogic.DOUBLE_TAP_SLOP_DP * resources.displayMetrics.density
     )
 
+    /** 鎖住滑鼠時觸控板報的是原始的手指位置，用同一套手勢，另外一份狀態 */
+    private val padGesture = GestureLogic(
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat() / 2f,
+        doubleTapSlopPx = GestureLogic.DOUBLE_TAP_SLOP_DP * resources.displayMetrics.density
+    )
+
     private val longPressRunnable = Runnable {
         execute(gesture.handle(GestureLogic.Event.LongPressTimer(SystemClock.uptimeMillis())))
     }
@@ -126,6 +165,7 @@ class RemoteSessionView @JvmOverloads constructor(
         get() = gesture.pointerGainMultiplier
         set(value) {
             gesture.pointerGainMultiplier = value
+            padGesture.pointerGainMultiplier = value
         }
 
     /** 這一次觸控送了幾次游標移動、其中幾次有送進工作階段。只給 [DebugLog] 用 */
@@ -137,6 +177,7 @@ class RemoteSessionView @JvmOverloads constructor(
         get() = gesture.reverseScroll
         set(value) {
             gesture.reverseScroll = value
+            padGesture.reverseScroll = value
         }
 
     /** 輕點、右鍵、開始拖曳時要不要震一下 */
@@ -187,6 +228,15 @@ class RemoteSessionView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    private val composingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = context.getColor(R.color.text_primary)
+        textSize = 17f * resources.displayMetrics.scaledDensity
+    }
+    private val composingBackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = context.getColor(R.color.surface_high)
+        style = Paint.Style.FILL
+    }
+
     /** 0 = 沒有，1 = 左鍵（一圈），2 = 右鍵（兩圈）。位置存游標比例，畫的時候才換像素，縮放中也不偏 */
     private var rippleKind = RIPPLE_NONE
     private var rippleStartMs = 0L
@@ -204,6 +254,10 @@ class RemoteSessionView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
+        // 實體鍵盤的按鍵送給有焦點的 View
+        isFocusable = true
+        isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
         // 影像四周的邊，用頁面的底色
         setBackgroundColor(context.getColor(R.color.bg))
         addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -223,6 +277,7 @@ class RemoteSessionView @JvmOverloads constructor(
 
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
+                applyFrameRate()
                 session?.use { NativeBridge.attachSurface(it, holder.surface) }
             }
 
@@ -252,22 +307,51 @@ class RemoteSessionView @JvmOverloads constructor(
         session = handle
         DebugLog.d { "bindSession bound=${handle != null}" }
         if (handle == null) {
-            videoWidth = if (demoMode) DEMO_VIDEO_WIDTH else 0
-            videoHeight = if (demoMode) DEMO_VIDEO_HEIGHT else 0
+            // 影像大小留著：最後一張畫面還在後面，歸零會把它拉滿整頁。下一個工作階段的第一張會換掉
             cursorEmbedded = false
-            cursorX = 0.5f
-            cursorY = 0.5f
-            zoomScale = 1f
-            panFractionX = 0f
-            panFractionY = 0f
-            requestLayout()
+            hostCursorType = CursorShapes.TYPE_ARROW
+            updatePointerIcon()
+            resetPosition()
+            wantEveryPointerEvent(false)
         } else {
+            wantEveryPointerEvent(true)
             val surface = surfaceView.holder.surface
             if (surface != null && surface.isValid) {
                 handle.use { NativeBridge.attachSurface(it, surface) }
             }
         }
         invalidate()
+    }
+
+    /** 換了一台螢幕：游標回中央、縮放歸零，不要把上一台的位置帶過去 */
+    fun resetPosition() {
+        cursorX = 0.5f
+        cursorY = 0.5f
+        zoomScale = 1f
+        panFractionX = 0f
+        panFractionY = 0f
+        requestLayout()
+        invalidate()
+    }
+
+    /** 主機每秒給幾張。超過 60 才跟系統要快一點的更新率；其他時候讓系統自己決定，手指在動時它會調快 */
+    fun setStreamFrameRate(fps: Int) {
+        if (streamFrameRate == fps) return
+        streamFrameRate = fps
+        applyFrameRate()
+    }
+
+    private fun applyFrameRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val surface = surfaceView.holder.surface ?: return
+        if (!surface.isValid) return
+        // 剛好被系統收掉的 Surface 會丟 IllegalStateException
+        runCatching {
+            surface.setFrameRate(
+                if (streamFrameRate > 60) streamFrameRate.toFloat() else 0f,
+                Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+            )
+        }
     }
 
     /** 主機回報的影像大小（[NativeBridge.Listener.onVideoSize]，已經轉到主執行緒） */
@@ -285,7 +369,20 @@ class RemoteSessionView @JvmOverloads constructor(
         if (cursorEmbedded == embedded) return
         cursorEmbedded = embedded
         DebugLog.d { "cursorEmbedded=$embedded" }
+        updatePointerIcon()
         invalidate()
+    }
+
+    /** 主機的游標形狀（CSS 名稱）。只有系統指標會換形狀 */
+    fun setCursorShape(name: String) {
+        hostCursorType = CursorShapes.iconType(name)
+        updatePointerIcon()
+    }
+
+    private fun updatePointerIcon() {
+        // 主機已經把游標畫進影像：系統的指標藏起來，不然會有兩個
+        val type = if (cursorEmbedded) CursorShapes.TYPE_NULL else hostCursorType
+        pointerIcon = PointerIcon.getSystemIcon(context, type)
     }
 
     /**
@@ -299,6 +396,8 @@ class RemoteSessionView @JvmOverloads constructor(
         ignoredStylusPointerId = -1
         swallowFingersUntilAllLifted = false
         execute(gesture.invalidateGesture())
+        execute(padGesture.invalidateGesture(), fromPad = true)
+        hardware.releaseAll()
         invalidate()
     }
 
@@ -360,29 +459,12 @@ class RemoteSessionView @JvmOverloads constructor(
         var top = 0
         var width = viewWidth
         var height = viewHeight
-        if (demoMode && session == null) {
-            // 示範模式不碰原生函式庫，等比例縮放置中在這裡自己算
-            if (videoWidth > 0 && videoHeight > 0 && viewWidth > 0 && viewHeight > 0) {
-                val scale = min(viewWidth.toFloat() / videoWidth, viewHeight.toFloat() / videoHeight)
-                width = (videoWidth * scale).roundToInt().coerceIn(1, viewWidth)
-                height = (videoHeight * scale).roundToInt().coerceIn(1, viewHeight)
-                left = (viewWidth - width) / 2
-                top = (viewHeight - height) / 2
-            }
-        } else if (videoWidth > 0 && videoHeight > 0 && viewWidth > 0 && viewHeight > 0) {
-            // 只有收過 onVideoSize 才會走到這裡，那時原生函式庫一定已經載入
-            val rect = NativeBridge.videoRectInView(
-                videoWidth,
-                videoHeight,
-                viewWidth.toFloat(),
-                viewHeight.toFloat()
-            )
-            if (rect != null && rect.size >= 4) {
-                width = rect[2].roundToInt().coerceIn(1, viewWidth)
-                height = rect[3].roundToInt().coerceIn(1, viewHeight)
-                left = rect[0].roundToInt().coerceIn(0, viewWidth - width)
-                top = rect[1].roundToInt().coerceIn(0, viewHeight - height)
-            }
+        if (videoWidth > 0 && videoHeight > 0 && viewWidth > 0 && viewHeight > 0) {
+            val scale = min(viewWidth.toFloat() / videoWidth, viewHeight.toFloat() / videoHeight)
+            width = (videoWidth * scale).roundToInt().coerceIn(1, viewWidth)
+            height = (videoHeight * scale).roundToInt().coerceIn(1, viewHeight)
+            left = (viewWidth - width) / 2
+            top = (viewHeight - height) / 2
         }
         basePicture.set(left, top, left + width, top + height)
         applyZoomTransform()
@@ -397,14 +479,23 @@ class RemoteSessionView @JvmOverloads constructor(
      */
     private fun applyZoomTransform() {
         zoomScale = ZoomMath.clampZoom(zoomScale)
-        panFractionX = ZoomMath.clampPanFraction(panFractionX, zoomScale)
-        panFractionY = ZoomMath.clampPanFraction(panFractionY, zoomScale)
+        panFractionX = ZoomMath.clampPanFraction(panFractionX, zoomScale, roomX)
+        panFractionY = ZoomMath.clampPanFraction(panFractionY, zoomScale, roomY)
         val width = basePicture.width() * zoomScale
         val height = basePicture.height() * zoomScale
         val panX = ZoomMath.panPxFromFraction(panFractionX, basePicture.width().toFloat())
         val panY = ZoomMath.panPxFromFraction(panFractionY, basePicture.height().toFloat())
         val picLeft = basePicture.exactCenterX() + panX - width / 2f
-        val picTop = basePicture.exactCenterY() + panY - height / 2f
+        var picTop = basePicture.exactCenterY() + panY - height / 2f
+        liftPx = if (coveredBottom > 0) {
+            ZoomMath.shiftAboveKeyboard(
+                picTop, picTop + height, picTop + cursorY * height,
+                (measuredHeight - coveredBottom).toFloat(), ZoomMath.CURSOR_FOLLOW_MARGIN_DP * density
+            )
+        } else {
+            0f
+        }
+        picTop -= liftPx
         picture.set(
             picLeft.roundToInt(),
             picTop.roundToInt(),
@@ -413,6 +504,11 @@ class RemoteSessionView @JvmOverloads constructor(
         )
     }
 
+    private val roomX: Float
+        get() = ZoomMath.room(measuredWidth.toFloat(), basePicture.width().toFloat())
+    private val roomY: Float
+        get() = ZoomMath.room(measuredHeight.toFloat(), basePicture.height().toFloat())
+
     /**
      * 把縮放和平移套到子 View 的變換上，不重新排版：
      * 子 View 排在 [basePicture]、中心就是 base 中心，scale 以中心為軸放大，
@@ -420,7 +516,7 @@ class RemoteSessionView @JvmOverloads constructor(
      */
     private fun applyChildTransform() {
         val panX = ZoomMath.panPxFromFraction(panFractionX, basePicture.width().toFloat())
-        val panY = ZoomMath.panPxFromFraction(panFractionY, basePicture.height().toFloat())
+        val panY = ZoomMath.panPxFromFraction(panFractionY, basePicture.height().toFloat()) - liftPx
         surfaceView.scaleX = zoomScale
         surfaceView.scaleY = zoomScale
         surfaceView.translationX = panX
@@ -519,8 +615,9 @@ class RemoteSessionView @JvmOverloads constructor(
             if (scrollIndicatorShown) drawScrollIndicator(canvas, fade.coerceIn(0f, 1f))
         }
 
-        // 本地畫游標，不用等影像（offer 裡 showCursor = false）；主機自己畫進影像時就不畫
-        if (!cursorEmbedded) {
+        // 本地畫游標，不用等影像（offer 裡 showCursor = false）。主機自己畫進影像時不畫，
+        // 滑鼠沒鎖住時系統已經有一個指標，也不畫
+        if (!cursorEmbedded && pointing != Pointing.MOUSE) {
             canvas.save()
             canvas.translate(px, py)
             canvas.drawPath(cursorPath, cursorOutlinePaint)
@@ -528,7 +625,23 @@ class RemoteSessionView @JvmOverloads constructor(
             canvas.restore()
         }
 
+        hardware.composing?.let { drawComposing(canvas, it, px, py) }
+
         if (animating) postInvalidateOnAnimation()
+    }
+
+    /** 輸入法還沒送出的字，畫在游標旁邊；遠端看不到，要讓打字的人看得到 */
+    private fun drawComposing(canvas: Canvas, text: String, px: Float, py: Float) {
+        val pad = 8f * density
+        val textWidth = composingPaint.measureText(text)
+        val boxHeight = composingPaint.textSize + pad * 1.5f
+        val left = (px + 4f * density).coerceIn(0f, (width - textWidth - pad * 2).coerceAtLeast(0f))
+        val limit = (height - coveredBottom - boxHeight).coerceAtLeast(0f)
+        val top = (py + 24f * density).coerceIn(0f, limit)
+        canvas.drawRoundRect(left, top, left + textWidth + pad * 2, top + boxHeight, pad, pad, composingBackPaint)
+        val baseline = top + pad * 0.5f + composingPaint.textSize
+        canvas.drawText(text, left + pad, baseline, composingPaint)
+        canvas.drawRect(left + pad, baseline + 3f * density, left + pad + textWidth, baseline + 4.5f * density, composingPaint)
     }
 
     /** 畫面矩形的右邊（直的捲動）或下邊（橫的捲動）一條短短的軌道，裡面那一段往捲動的方向偏 */
@@ -591,7 +704,7 @@ class RemoteSessionView @JvmOverloads constructor(
      * 執行 [GestureLogic] 回傳的動作，照順序：先把輸入送出去，再更新回饋。
      * 一批動作只要求重畫一次。
      */
-    private fun execute(actions: List<GestureLogic.Action>) {
+    private fun execute(actions: List<GestureLogic.Action>, fromPad: Boolean = false) {
         if (actions.isEmpty()) return
         for (action in actions) {
             when (action) {
@@ -628,11 +741,12 @@ class RemoteSessionView @JvmOverloads constructor(
                     haptic(HapticFeedbackConstants.CONTEXT_CLICK)
                 }
                 GestureLogic.Action.SnapZoom -> snapZoomIfNeeded()
-                is GestureLogic.Action.ScheduleLongPress -> {
+                // 手指擱在觸控板上不動很平常，不能當成按住
+                is GestureLogic.Action.ScheduleLongPress -> if (!fromPad) {
                     removeCallbacks(longPressRunnable)
                     postDelayed(longPressRunnable, action.delayMs)
                 }
-                GestureLogic.Action.CancelLongPress -> removeCallbacks(longPressRunnable)
+                GestureLogic.Action.CancelLongPress -> if (!fromPad) removeCallbacks(longPressRunnable)
                 GestureLogic.Action.EndScrollIndicator -> endScrollIndicator()
             }
         }
@@ -657,19 +771,23 @@ class RemoteSessionView @JvmOverloads constructor(
      * 邊距取 56dp 與可視寬高 12% 的較大者、最多可視的 25%（[ZoomMath.followMargin]）。
      */
     private fun followCursorIfNeeded() {
+        // 鍵盤開著時畫面跟著游標上下移
+        if (coveredBottom > 0) onZoomChanged()
         if (zoomScale <= 1f) return
         val baseWidth = basePicture.width().toFloat()
         val baseHeight = basePicture.height().toFloat()
         if (baseWidth <= 0f || baseHeight <= 0f) return
-        val marginX = ZoomMath.followMargin(baseWidth, ZoomMath.CURSOR_FOLLOW_MARGIN_DP * density)
-        val marginY = ZoomMath.followMargin(baseHeight, ZoomMath.CURSOR_FOLLOW_MARGIN_DP * density)
+        val viewWidth = width.toFloat()
+        val viewHeight = (height - coveredBottom).toFloat()
+        val marginX = ZoomMath.followMargin(viewWidth, ZoomMath.CURSOR_FOLLOW_MARGIN_DP * density)
+        val marginY = ZoomMath.followMargin(viewHeight, ZoomMath.CURSOR_FOLLOW_MARGIN_DP * density)
         val px = picture.left + cursorX * picture.width()
         val py = picture.top + cursorY * picture.height()
         val shiftX = ZoomMath.followShift(
-            px, basePicture.left.toFloat(), basePicture.right.toFloat(), marginX, zoomScale
+            px, 0f, viewWidth, marginX, zoomScale
         )
         val shiftY = ZoomMath.followShift(
-            py, basePicture.top.toFloat(), basePicture.bottom.toFloat(), marginY, zoomScale
+            py, 0f, viewHeight, marginY, zoomScale
         )
         if (shiftX == 0f && shiftY == 0f) return
         panFractionX += ZoomMath.panFractionFromPx(shiftX, baseWidth)
@@ -717,7 +835,9 @@ class RemoteSessionView @JvmOverloads constructor(
      */
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (session == null && !demoMode) return false
+        if (hardware.isMouse(event)) return hardware.onMouseMotion(event)
         if (!StylusLogic.isStylus(event.getToolType(0))) return super.onHoverEvent(event)
+        pointWith(Pointing.FINGER)
         // 手指拖曳中懸停不搶游標；ENTER 和 MOVE 都移，進場第一點就跟上
         if (StylusLogic.hoverShouldMove(stylusButton >= 0, gesture.isGestureActive) &&
             (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE ||
@@ -840,6 +960,9 @@ class RemoteSessionView @JvmOverloads constructor(
             clearStylusState()
             return false
         }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) takeFocus()
+        if (hardware.isMouse(event)) return hardware.onMouseTouch(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) pointWith(Pointing.FINGER)
         if (handleStylusEvent(event)) return true
         if (swallowFingersUntilAllLifted) {
             if (event.actionMasked == MotionEvent.ACTION_UP ||
@@ -847,6 +970,13 @@ class RemoteSessionView @JvmOverloads constructor(
             ) swallowFingersUntilAllLifted = false
             return true
         }
+        fingerEvent(event, gesture, fromPad = false)
+        return true
+    }
+
+    /** 手指的觸控，和鎖住滑鼠時觸控板上的手指，走同一套手勢 */
+    private fun fingerEvent(event: MotionEvent, gesture: GestureLogic, fromPad: Boolean) {
+        fun execute(actions: List<GestureLogic.Action>) = this.execute(actions, fromPad)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 debugMoves = 0
@@ -917,7 +1047,138 @@ class RemoteSessionView @JvmOverloads constructor(
                 execute(gesture.handle(GestureLogic.Event.Cancel(event.eventTime)))
             }
         }
-        return true
+    }
+
+    // ---- 實體鍵盤、滑鼠、觸控板（判斷在 [HardwareInput]，這裡只送出和更新畫面） ----
+
+    override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean =
+        hardware.onKeyBeforeInputMethod(event) || super.dispatchKeyEventPreIme(event)
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = hardware.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if ((session != null || demoMode) && hardware.isMouse(event)) return hardware.onMouseMotion(event)
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onCapturedPointerEvent(event: MotionEvent): Boolean = hardware.onLockedPointer(event)
+
+    override fun onPointerCaptureChange(hasCapture: Boolean) {
+        super.onPointerCaptureChange(hasCapture)
+        pointWith(if (hasCapture) Pointing.LOCKED_MOUSE else Pointing.FINGER)
+        hardware.onLockChanged(hasCapture)
+    }
+
+    override fun onCheckIsTextEditor(): Boolean = hardware.usesInputMethod
+
+    override fun onCreateInputConnection(info: EditorInfo): InputConnection? = hardware.createInputConnection(info)
+
+    /** 螢幕鍵盤正開著給輸入框用：點畫面不能把焦點拿走，不然它會收起來 */
+    var softKeyboardOpen = false
+
+    fun takeFocus() {
+        if (!softKeyboardOpen && !isFocused) requestFocus()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        hardware.onWindowFocus(hasWindowFocus)
+    }
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        // 之後的「放開」會送到別的地方
+        if (!gainFocus) hardware.releaseAll()
+    }
+
+    /** 有工作階段（或示範）時才收實體鍵盤和滑鼠 */
+    val acceptsInput: Boolean get() = session != null || demoMode
+
+    private fun pointWith(what: Pointing) {
+        if (pointing == what) return
+        pointing = what
+        invalidate()
+    }
+
+    /** 滑鼠在 View 的 ([viewX], [viewY])：主機的游標直接到那裡，放大時畫面跟著平移 */
+    fun pointAt(viewX: Float, viewY: Float) {
+        pointWith(Pointing.MOUSE)
+        val x = MouseMath.hostFraction(viewX, width.toFloat(), picture.left.toFloat(), picture.width().toFloat())
+        val y = MouseMath.hostFraction(viewY, height.toFloat(), picture.top.toFloat(), picture.height().toFloat())
+        cursorX = x
+        cursorY = y
+        if (zoomScale > 1f) {
+            panFractionX = MouseMath.panForPointer(x, zoomScale, roomX)
+            panFractionY = MouseMath.panForPointer(y, zoomScale, roomY)
+            onZoomChanged()
+        }
+        session?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
+    }
+
+    /** 鎖住的滑鼠移動了幾個像素 */
+    fun nudge(dxPx: Float, dyPx: Float) {
+        if (picture.width() <= 0 || picture.height() <= 0) return
+        val gain = pointerGainMultiplier
+        moveCursor(dxPx * gain / picture.width(), dyPx * gain / picture.height())
+        postInvalidateOnAnimation()
+    }
+
+    fun mouseButton(button: Int, down: Boolean) {
+        session?.use { NativeBridge.mouseButton(it, down, button, cursorX, cursorY) }
+    }
+
+    /** dy 正值往下捲。捲動指示只給手指看，滑鼠不用 */
+    fun wheel(dx: Float, dy: Float) {
+        session?.use { NativeBridge.wheel(it, dx, dy, true) }
+    }
+
+    fun magnifyHost(phase: Int, amount: Float) {
+        session?.use { NativeBridge.magnify(it, phase, amount) }
+    }
+
+    /** 本機放大，游標底下的那一點不動 */
+    fun zoomAtCursor(factor: Float) {
+        val px = picture.left + cursorX * picture.width()
+        val py = picture.top + cursorY * picture.height()
+        applyPinch(GestureLogic.Action.Pinch(px, py, px, py, span = factor, lastSpan = 1f))
+        if (pointing == Pointing.MOUSE) {
+            panFractionX = MouseMath.panForPointer(cursorX, zoomScale, roomX)
+            panFractionY = MouseMath.panForPointer(cursorY, zoomScale, roomY)
+            onZoomChanged()
+        }
+    }
+
+    fun endZoom() = snapZoomIfNeeded()
+
+    fun sendKeys(ops: List<HardwareKeyboard.Op>) {
+        if (ops.isEmpty()) return
+        session?.use {
+            for (op in ops) when (op) {
+                is HardwareKeyboard.Op.Mask -> NativeBridge.setModifiers(it, op.mods or stickyMask)
+                is HardwareKeyboard.Op.Key -> NativeBridge.sendKey(it, op.down, op.repeat, op.code)
+            }
+        }
+    }
+
+    fun sendText(text: String) {
+        val clean = text.replace("\u0000", "")
+        if (clean.isNotEmpty()) session?.use { NativeBridge.sendText(it, clean) }
+    }
+
+    /** 鎖住滑鼠時觸控板的原始手指，座標已經換成畫面像素 */
+    fun padFingers(event: MotionEvent) = fingerEvent(event, padGesture, fromPad = true)
+
+    fun forgetPadFingers() = execute(padGesture.invalidateGesture(), fromPad = true)
+
+    /** 目前游標在 View 上的位置，給輸入法的候選字視窗用 */
+    val cursorViewX: Float get() = picture.left + cursorX * picture.width()
+    val cursorViewY: Float get() = picture.top + cursorY * picture.height()
+
+    /** 每個指標事件到了就給，不等下一幀：滑鼠和觸控都少等最多一幀 */
+    fun wantEveryPointerEvent(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            requestUnbufferedDispatch(if (on) InputDevice.SOURCE_CLASS_POINTER else InputDevice.SOURCE_CLASS_NONE)
+        }
     }
 
     private fun pointersOf(event: MotionEvent): List<GestureLogic.Pointer> {

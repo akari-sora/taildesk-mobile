@@ -13,6 +13,7 @@ tr-proto = { path = "../tr-proto" }
 tr-input = { path = "../tr-input" }
 tr-rtc = { path = "../tr-rtc" }
 serde_json.workspace = true
+libc.workspace = true
 
 [dev-dependencies]
 # 測試用本機的 str0m 實例產生 answer、用 mio 綁回送位址。兩個都是工作區原本就有的依賴

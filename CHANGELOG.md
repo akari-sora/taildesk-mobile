@@ -1,0 +1,45 @@
+# Changelog
+
+## 0.3.0 (24 December 2026)
+
+### New on Android
+
+- The start page is the list of your computers, the ones that answer on top, in columns on a tablet. Adding one is behind *+*. There is room for 100; until 0.2.1 the 13th pushed the oldest out without a word.
+- *Paste* sends the text in the phone's clipboard. Text that you copied on the computer comes to the phone with *Copy to phone*. Nothing is copied without a tap.
+- Sound of the computer. It is off at first; the switch is in the settings.
+- A tap on the coloured dot shows the numbers of the connection: direct or through a relay, delay, pictures per second, lost packets, decoder.
+- After a connection over `https` to TailRemote 2.4.0 or later, the app offers the other computers of your Tailscale network. You choose which ones to add.
+- The remote picture fills the screen. The buttons float over it and hide after 3 seconds; a small handle brings them back. *More → Keep the controls on screen* keeps them.
+- Real keyboard, mouse and touchpad. On a Mac, the left Ctrl key of a PC keyboard works as ⌘; *Keyboard and mouse* changes that. The mouse can be locked to the computer, for games and 3D programs.
+- Keyboards for Chinese, Japanese and Korean can go through the input method of the device.
+- A list of shortcuts that Android would keep for itself, such as switching windows, taking a screenshot or locking the computer.
+- A password mode that hides the text and sends it key by key.
+- *Change computer* switches to another saved computer without going back to the start page.
+- Picture size: *Sharp* asks for the full size of the computer's display, so that text stays clear when you zoom in. Until 0.2.1 the app always asked for the size of the phone. That is still the setting at the start (*Fast*).
+- Display, frame rate and data rate change without a new connection, if the computer has TailRemote 2.2.0 or later.
+
+### Faults repaired
+
+- **Android: the picture was always one step behind.** Every picture appeared only when the next one arrived. On a desktop where nothing moved, the last change could stay invisible for up to 3 seconds. On a Galaxy Note9, a key press was visible after 300 ms in 0 of 15 tries with 0.2.1 and in 15 of 15 with 0.3.0.
+- **The pointer moved in jumps on a slow connection.** The app sent the next position only after the last one had been confirmed. Now it sends them by time: in a test with 120 ms of delay, about 230 positions per second instead of 5.
+- **A dead connection still said "Connected".** For more than 20 seconds the picture stood still and everything you typed or clicked was lost. The app now says so after 2 seconds, stops taking input, and reconnects after 6.
+- **Keys could stay pressed on the computer**, for example Ctrl after you left the app. Android now releases everything when the app goes to the background, the connection drops or a keyboard is unplugged.
+- **Two devices could throw each other out again and again.** When another device takes over the computer, Android now stops and asks whether you want it back.
+- **A Mac without the Accessibility permission** could not be seen on Android at all, although only control needs that permission. Now you see the picture and a note that you can only watch.
+- **"Import from Tailscale" did nothing** since 0.2.0. It works again, and only when you tap it.
+- If a firewall lets the sign-in through but blocks the video, Android says so instead of trying without end.
+- iPhone and iPad have the same repairs for the dead connection, the takeover and the Mac without Accessibility, and room for 100 computers.
+
+### Changed inside
+
+- The Android decoder gives out pictures on a thread of its own.
+- `tools/test-host` stands in for a TailRemote computer, with a poor network if wanted. The app can be tested without a real computer.
+- `scripts/check.sh` runs all checks on your own computer. Release builds stop without the right signing key, and when the library is not aligned for 16 KB memory pages.
+- The documents were written anew, and the building guide starts from an empty computer. Several statements in the old ones were no longer true. The most important: some said that the token is kept only in memory. It is stored, encrypted, once a computer has accepted it.
+
+### Updating
+
+- From 0.1.5 to 0.2.1: install the new APK over the old one. The signature is the same; your computers and tokens stay.
+- From an older version: Android refuses the update because the signature is another one. Uninstall the old app first. This deletes the list of computers.
+- Going back to an older version means uninstalling, too.
+- iPhone and iPad: build the app again. The bundle identifier in Xcode has to be the same as before, otherwise it is a second, empty app.

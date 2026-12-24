@@ -1,12 +1,12 @@
 pub mod text_keys;
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 use tr_proto::signaling::HostPlatform;
 use tr_proto::wire::{
-    MOD_CAPS_LOCK, MOD_SHIFT, MouseButton, OP_MOUSE_MOVE, next_monotonic_seq, pack_key,
-    pack_mouse_button, pack_mouse_move, pack_sas_json, pack_sas_plain, pack_text_binary_chunks,
-    pack_text_chunks, pack_wheel,
+    MOD_CAPS_LOCK, MOD_SHIFT, MouseButton, OP_KEY_UP, OP_MOUSE_MOVE, OP_MOUSE_UP, next_monotonic_seq, pack_key,
+    pack_magnify, pack_magnify_json, pack_mouse_button, pack_mouse_move, pack_sas_json, pack_sas_plain,
+    pack_text_binary_chunks, pack_text_chunks, pack_wheel,
 };
 
 /// 文字輸入的送法。使用者沒選過時不套用這個值，改依主機平台決定（見
@@ -36,6 +36,25 @@ impl TextInputMode {
         match self {
             Self::Text => 0,
             Self::Keys => 1,
+        }
+    }
+}
+
+/// 雙指捏合的階段，數值和主機協定的 0x08 封包一樣
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MagnifyPhase {
+    Begin = 0,
+    Change = 1,
+    End = 2,
+}
+
+impl MagnifyPhase {
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Begin),
+            1 => Some(Self::Change),
+            2 => Some(Self::End),
+            _ => None,
         }
     }
 }
@@ -165,11 +184,13 @@ impl InputGateway {
     }
 
     fn push_or_coalesce_reliable_move(&mut self, pkt: &[u8; 10]) {
-        if let Some(back) = self.reliable_queue.back_mut() {
-            if back.is_binary && back.bytes.len() == 10 && back.bytes[0] == OP_MOUSE_MOVE {
-                back.bytes.copy_from_slice(pkt);
-                return;
-            }
+        if let Some(back) = self.reliable_queue.back_mut()
+            && back.is_binary
+            && back.bytes.len() == 10
+            && back.bytes[0] == OP_MOUSE_MOVE
+        {
+            back.bytes.copy_from_slice(pkt);
+            return;
         }
         self.reliable_queue.push_back(ReliablePacket {
             is_binary: true,
@@ -198,13 +219,13 @@ impl InputGateway {
     }
 
     fn flush_pending_wheel_now(&mut self) {
-        if let Some(pw) = self.pending_wheel.take() {
-            if let Some(pkt) = pack_wheel(pw.mods, pw.pixel_units, pw.coords, pw.dx, pw.dy) {
-                self.reliable_queue.push_back(ReliablePacket {
-                    is_binary: true,
-                    bytes: pkt.to_vec(),
-                });
-            }
+        if let Some(pw) = self.pending_wheel.take()
+            && let Some(pkt) = pack_wheel(pw.mods, pw.pixel_units, pw.coords, pw.dx, pw.dy)
+        {
+            self.reliable_queue.push_back(ReliablePacket {
+                is_binary: true,
+                bytes: pkt.to_vec(),
+            });
         }
     }
 
@@ -241,16 +262,15 @@ impl InputGateway {
         self.emit_move_barrier_if_needed();
         let coords = if with_cursor { Some(self.last_cursor) } else { None };
 
-        if let Some(pw) = self.pending_wheel.as_mut() {
-            if pw.mods == self.active_mods
-                && pw.pixel_units == pixel_units
-                && now.saturating_duration_since(pw.queued_at) < Self::WHEEL_COALESCE_WINDOW
-            {
-                pw.dx += dx;
-                pw.dy += dy;
-                pw.coords = coords;
-                return;
-            }
+        if let Some(pw) = self.pending_wheel.as_mut()
+            && pw.mods == self.active_mods
+            && pw.pixel_units == pixel_units
+            && now.saturating_duration_since(pw.queued_at) < Self::WHEEL_COALESCE_WINDOW
+        {
+            pw.dx += dx;
+            pw.dy += dy;
+            pw.coords = coords;
+            return;
         }
         self.flush_pending_wheel_now();
         self.pending_wheel = Some(PendingWheel {
@@ -261,6 +281,21 @@ impl InputGateway {
             dy,
             queued_at: now,
         });
+    }
+
+    /// 雙指捏合。`amount` 是這一步放大了多少（0.1 是放大一成，負的是縮小），開始和結束時是 0。
+    /// v2.4.0 的主機只認二進位、舊的只認 JSON，兩種都送
+    pub fn on_magnify(&mut self, phase: MagnifyPhase, amount: f32) {
+        self.flush_pending_wheel_now();
+        self.emit_move_barrier_if_needed();
+        let at = self.last_cursor;
+        if let Some(pkt) = pack_magnify(phase as u8, Some(at), amount) {
+            self.reliable_queue.push_back(ReliablePacket { is_binary: true, bytes: pkt.to_vec() });
+            self.reliable_queue.push_back(ReliablePacket {
+                is_binary: false,
+                bytes: pack_magnify_json(phase as u8, at, amount).into_bytes(),
+            });
+        }
     }
 
     /// 實體／虛擬按鍵：自動沖刷滾輪與 Move Barrier
@@ -397,15 +432,15 @@ impl InputGateway {
 
     /// 週期定時推進：到期的滾輪與停手後的最終座標可靠確認（防最後一包 Unreliable 遺失）
     pub fn poll_timers(&mut self, now: Instant) {
-        if let Some(pw) = &self.pending_wheel {
-            if now.saturating_duration_since(pw.queued_at) >= Self::WHEEL_COALESCE_WINDOW {
-                self.flush_pending_wheel_now();
-            }
+        if let Some(pw) = &self.pending_wheel
+            && now.saturating_duration_since(pw.queued_at) >= Self::WHEEL_COALESCE_WINDOW
+        {
+            self.flush_pending_wheel_now();
         }
-        if let Some(deadline) = self.settle_deadline {
-            if now >= deadline {
-                self.emit_move_barrier_if_needed();
-            }
+        if let Some(deadline) = self.settle_deadline
+            && now >= deadline
+        {
+            self.emit_move_barrier_if_needed();
         }
     }
 
@@ -422,6 +457,35 @@ impl InputGateway {
         }
     }
 
+    /// 連線安靜下來了：還沒送出去的輸入全部丟掉。過了幾秒才到的點擊只會按錯地方。
+    /// 按著的鍵和滑鼠鍵還記著，恢復之後用 `release_all_held` 放開。
+    ///
+    /// 「放開」的封包留著：它的「按下」可能早就送出去了，而這裡已經不記得它（`on_key` 收到放開就
+    /// 忘掉，打字的合成按鍵從來沒記過），丟掉的話主機上那個鍵會一直按著。每個鍵留最後一個就夠。
+    pub fn drop_unsent(&mut self) {
+        self.unreliable_move_slot = None;
+        self.unreliable_since_reliable_pos = false;
+        self.settle_deadline = None;
+        self.pending_wheel = None;
+        let mut released = HashSet::new();
+        let mut kept: Vec<ReliablePacket> = Vec::new();
+        for packet in std::mem::take(&mut self.reliable_queue).into_iter().rev() {
+            let keep = match (packet.is_binary, packet.bytes.first()) {
+                // 這兩句不是輸入：主機要靠它們開始送畫面
+                (false, _) => packet.bytes == b"video-ready" || packet.bytes == b"request-keyframe",
+                // 位元組 3 起是鍵的名稱；滑鼠的位元組 2 是哪一個鍵
+                (true, Some(&OP_KEY_UP)) => released.insert(packet.bytes[3..].to_vec()),
+                (true, Some(&OP_MOUSE_UP)) => released.insert(vec![packet.bytes[2]]),
+                _ => false,
+            };
+            if keep {
+                kept.push(packet);
+            }
+        }
+        kept.reverse();
+        self.reliable_queue.extend(kept);
+    }
+
     /// 優雅退背景或斷線前呼叫：盡力將所有按住的滑鼠鍵與鍵盤鍵補送 Up 封包（註：網路硬斷時仍依賴 Host 端回收）
     pub fn release_all_held(&mut self) {
         self.unreliable_move_slot = None;
@@ -430,22 +494,22 @@ impl InputGateway {
 
         for btn_idx in 0..=4u8 {
             let bit = 1u8 << btn_idx;
-            if (self.pressed_buttons_mask & bit) != 0 {
-                if let Some(btn) = MouseButton::from_u8(btn_idx) {
-                    let seq = next_monotonic_seq(&mut self.seq);
-                    let pkt = pack_mouse_button(
-                        false,
-                        0,
-                        btn,
-                        self.last_cursor.0,
-                        self.last_cursor.1,
-                        seq,
-                    );
-                    self.reliable_queue.push_back(ReliablePacket {
-                        is_binary: true,
-                        bytes: pkt.to_vec(),
-                    });
-                }
+            if (self.pressed_buttons_mask & bit) != 0
+                && let Some(btn) = MouseButton::from_u8(btn_idx)
+            {
+                let seq = next_monotonic_seq(&mut self.seq);
+                let pkt = pack_mouse_button(
+                    false,
+                    0,
+                    btn,
+                    self.last_cursor.0,
+                    self.last_cursor.1,
+                    seq,
+                );
+                self.reliable_queue.push_back(ReliablePacket {
+                    is_binary: true,
+                    bytes: pkt.to_vec(),
+                });
             }
         }
         self.pressed_buttons_mask = 0;
@@ -467,7 +531,76 @@ impl InputGateway {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tr_proto::wire::{MOD_CTRL, OP_KEY_DOWN, OP_KEY_UP, OP_MOUSE_UP, is_seq_newer};
+    use tr_proto::wire::{MOD_CTRL, OP_KEY_DOWN, is_seq_newer};
+
+    #[test]
+    fn input_that_waited_out_a_dead_link_is_dropped_but_held_keys_are_released() {
+        let now = Instant::now();
+        let mut gw = InputGateway::new();
+        gw.on_key(true, false, "KeyA");
+        gw.reliable_queue.clear();
+        gw.reliable_queue.push_back(ReliablePacket { is_binary: false, bytes: b"request-keyframe".to_vec() });
+        gw.on_mouse_button(true, MouseButton::Left, 0.1, 0.2);
+        gw.on_text_input("late");
+        gw.on_wheel(0.0, 120.0, true, true, now);
+        gw.on_pointer_move(0.3, 0.3, false, now);
+        gw.drop_unsent();
+        assert_eq!(gw.reliable_queue.len(), 1);
+        assert_eq!(gw.reliable_queue[0].bytes, b"request-keyframe");
+        assert!(gw.unreliable_move_slot.is_none());
+        assert_eq!(gw.next_timer_deadline(), None);
+
+        gw.release_all_held();
+        assert_eq!(key_events(&gw), vec![(false, 0, "KeyA".to_string())]);
+        assert!(gw.reliable_queue.iter().any(|p| p.bytes[0] == OP_MOUSE_UP));
+    }
+
+    /// 連線在一長串字打到一半時安靜下來：「按下」已經送到主機的鍵，「放開」不能跟著丟掉
+    #[test]
+    fn a_key_whose_press_was_already_sent_is_released_after_a_dead_link() {
+        let text = "Hello, hello world".repeat(20);
+        let mut typed = InputGateway::new();
+        typed.set_host_platform(HostPlatform::Linux);
+        assert_eq!(typed.on_text_input(&text), 0);
+        for sent in 0..typed.reliable_queue.len() {
+            let mut gw = InputGateway::new();
+            gw.set_host_platform(HostPlatform::Linux);
+            gw.on_text_input(&text);
+            let mut on_host = BTreeSet::new();
+            let arrive = |gw: &InputGateway, on_host: &mut BTreeSet<String>| {
+                for (down, _, code) in key_events(gw) {
+                    if down {
+                        on_host.insert(code);
+                    } else {
+                        on_host.remove(&code);
+                    }
+                }
+            };
+            let rest = gw.reliable_queue.split_off(sent);
+            arrive(&gw, &mut on_host);
+            gw.reliable_queue = rest;
+            gw.drop_unsent();
+            // 每個鍵最多留一個放開，不是整串
+            assert!(gw.reliable_queue.len() < 20, "{} packets left", gw.reliable_queue.len());
+            assert!(key_events(&gw).iter().all(|(down, ..)| !down));
+            gw.release_all_held();
+            arrive(&gw, &mut on_host);
+            assert!(on_host.is_empty(), "still held after {sent} packets: {on_host:?}");
+        }
+    }
+
+    #[test]
+    fn a_released_key_or_button_is_not_forgotten_when_the_link_goes_quiet() {
+        let mut gw = InputGateway::new();
+        gw.on_key(true, false, "KeyA");
+        gw.on_mouse_button(true, MouseButton::Left, 0.1, 0.2);
+        gw.reliable_queue.clear(); // 送到主機了
+        gw.on_key(false, false, "KeyA");
+        gw.on_mouse_button(false, MouseButton::Left, 0.1, 0.2);
+        gw.drop_unsent();
+        assert_eq!(key_events(&gw), vec![(false, 0, "KeyA".to_string())]);
+        assert!(gw.reliable_queue.iter().any(|p| p.bytes[0] == OP_MOUSE_UP && p.bytes[2] == 0));
+    }
 
     /// 把佇列裡的按鍵封包讀回 (按下?, 修飾鍵, code)
     fn key_events(gw: &InputGateway) -> Vec<(bool, u8, String)> {
@@ -691,6 +824,27 @@ mod tests {
         assert_eq!(TextInputMode::from_code(-1), None);
         assert_eq!(TextInputMode::Text.code(), 0);
         assert_eq!(TextInputMode::Keys.code(), 1);
+    }
+
+    #[test]
+    fn magnify_goes_out_at_the_pointer_in_both_formats() {
+        let mut gw = InputGateway::new();
+        gw.on_pointer_move(0.25, 0.75, true, Instant::now());
+        gw.on_magnify(MagnifyPhase::Change, 0.5);
+        // 先補可靠的位置，再送捏合
+        assert_eq!(gw.reliable_queue[0].bytes[0], OP_MOUSE_MOVE);
+        assert_eq!(gw.reliable_queue[1].bytes[..3], [0x08, 1, 1]);
+        assert!(!gw.reliable_queue[2].is_binary);
+        let json: serde_json::Value = serde_json::from_slice(&gw.reliable_queue[2].bytes).unwrap();
+        assert_eq!(json["type"], "magnify");
+        assert_eq!(json["phase"], "change");
+        assert_eq!(json["x"], 0.25);
+        assert_eq!(json["amount"], 0.5);
+        gw.reliable_queue.clear();
+        gw.on_magnify(MagnifyPhase::Change, f32::NAN);
+        assert!(gw.reliable_queue.is_empty());
+        assert_eq!(MagnifyPhase::from_code(2), Some(MagnifyPhase::End));
+        assert_eq!(MagnifyPhase::from_code(3), None);
     }
 
     #[test]

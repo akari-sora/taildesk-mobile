@@ -167,10 +167,10 @@ pub fn pack_text_chunks(text: &str) -> Vec<String> {
             count = 0;
         }
     }
-    if !chunk.is_empty() {
-        if let Ok(s) = serde_json::to_string(&TextMessage { kind: "text", text: &chunk }) {
-            out.push(s);
-        }
+    if !chunk.is_empty()
+        && let Ok(s) = serde_json::to_string(&TextMessage { kind: "text", text: &chunk })
+    {
+        out.push(s);
     }
     out
 }
@@ -194,7 +194,7 @@ pub fn pack_text_binary_chunks(text: &str) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     let mut chunk = String::new();
     let mut count = 0usize;
-    let mut flush = |chunk: &mut String, out: &mut Vec<Vec<u8>>| {
+    let flush = |chunk: &mut String, out: &mut Vec<Vec<u8>>| {
         if chunk.is_empty() {
             return;
         }
@@ -236,6 +236,16 @@ pub fn pack_magnify(phase: u8, coords: Option<(f32, f32)>, amount: f32) -> Optio
     b[5..7].copy_from_slice(&uy.to_le_bytes());
     b[7..11].copy_from_slice(&amount.to_le_bytes());
     Some(b)
+}
+
+/// v2.4.0 之前的主機認的捏合訊息（JSON 文字）
+pub fn pack_magnify_json(phase: u8, at: (f32, f32), amount: f32) -> String {
+    let phase = match phase {
+        0 => "begin",
+        1 => "change",
+        _ => "end",
+    };
+    serde_json::json!({"type": "magnify", "phase": phase, "x": at.0, "y": at.1, "amount": amount}).to_string()
 }
 
 #[cfg(test)]

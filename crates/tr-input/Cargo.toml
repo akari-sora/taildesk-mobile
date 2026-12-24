@@ -7,3 +7,6 @@ license.workspace = true
 
 [dependencies]
 tr-proto = { path = "../tr-proto" }
+
+[dev-dependencies]
+serde_json.workspace = true

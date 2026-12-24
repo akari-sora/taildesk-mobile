@@ -17,6 +17,8 @@ enum SmokeEvent {
     Keyframe { codec: String, bytes: usize, has_params: bool },
     Frame { bytes: usize },
     HostMsg(InboundHostMessage),
+    /// 一個聲音封包：到達時間、大小、Opus 的第一個位元組
+    Sound { at: Instant, bytes: usize, toc: u8 },
     Error(String),
     ConnectionLost,
 }
@@ -29,6 +31,8 @@ const EXIT_ENGINE_ERROR: u8 = 2;
 const EXIT_NO_KEYFRAME: u8 = 3;
 /// 連線在觀察時間內中斷
 const EXIT_CONNECTION_LOST: u8 = 4;
+/// `sound` 模式：畫面有來，聲音沒有
+const EXIT_NO_SOUND: u8 = 5;
 
 const MODE_TWO_MOVES: &str = "two-moves";
 /// 舊名稱。這個模式從來沒有送出亂序的封包，只是依序送兩個移動
@@ -36,6 +40,47 @@ const MODE_TWO_MOVES_OLD_NAME: &str = "out-of-order-hover";
 
 /// 指標對照測試：一步一步送移動、點擊、拖曳，每一步之後跑一次 hook 去讀主機那邊的狀態
 const MODE_POINTER_CHECK: &str = "pointer-check";
+
+/// 邀請裡要主機的聲音，數到了幾個 Opus 封包。主機上要有東西在播
+const MODE_SOUND: &str = "sound";
+
+/// 到目前為止收到的聲音。`sound` 以外的模式沒有要求，一直是零
+#[derive(Default)]
+struct SoundCount {
+    packets: u32,
+    bytes: usize,
+    toc: u8,
+    first: Option<Instant>,
+    last: Option<Instant>,
+    longest_gap: Duration,
+}
+
+impl SoundCount {
+    fn add(&mut self, at: Instant, bytes: usize, toc: u8) {
+        self.packets += 1;
+        self.bytes += bytes;
+        self.toc = toc;
+        self.first.get_or_insert(at);
+        if let Some(last) = self.last {
+            self.longest_gap = self.longest_gap.max(at.saturating_duration_since(last));
+        }
+        self.last = Some(at);
+    }
+
+    fn summary(&self) -> String {
+        let (Some(first), Some(last)) = (self.first, self.last) else { return "none".to_string() };
+        let span = last.saturating_duration_since(first).as_secs_f64();
+        // Opus 的第一個位元組：第 2 位是立體聲
+        let channels = if self.toc & 4 != 0 { "stereo" } else { "mono" };
+        let kbps = if span > 0.0 { self.bytes as f64 * 8.0 / 1000.0 / span } else { 0.0 };
+        format!(
+            "{} Opus packets in {span:.1} s ({channels}, TOC 0x{:02X}, {kbps:.0} kbit/s), longest gap {:.0} ms",
+            self.packets,
+            self.toc,
+            self.longest_gap.as_secs_f64() * 1000.0
+        )
+    }
+}
 
 /// 一步裡的一個動作，以及送出後要等多久（毫秒）
 struct PointerAction {
@@ -182,22 +227,25 @@ fn resolve_mode(arg: &str) -> (&str, bool) {
     }
 }
 
-fn exit_code(keyframes: usize, engine_error: bool, connection_lost: bool) -> u8 {
+/// `silent`：要了聲音卻一個封包都沒有
+fn exit_code(keyframes: usize, engine_error: bool, connection_lost: bool, silent: bool) -> u8 {
     if engine_error {
         EXIT_ENGINE_ERROR
     } else if connection_lost {
         EXIT_CONNECTION_LOST
     } else if keyframes == 0 {
         EXIT_NO_KEYFRAME
+    } else if silent {
+        EXIT_NO_SOUND
     } else {
         EXIT_OK
     }
 }
 
-/// 觀察幾秒：預設 8，TAILDESK_SMOKE_SECS 可以改成 1 到 120
+/// 觀察幾秒：預設 8，TAILDESK_SMOKE_SECS 可以改成 1 到 900
 fn observe_secs(raw: Option<&str>) -> u64 {
     raw.and_then(|v| v.trim().parse::<u64>().ok())
-        .filter(|v| (1..=120).contains(v))
+        .filter(|v| (1..=900).contains(v))
         .unwrap_or(8)
 }
 
@@ -241,6 +289,10 @@ impl SessionCallbacks for SmokeCallbacks {
     fn on_error(&mut self, reason: String) {
         let _ = self.tx.send(SmokeEvent::Error(reason));
     }
+    fn on_sound(&mut self, opus: &[u8]) {
+        let toc = opus.first().copied().unwrap_or(0);
+        let _ = self.tx.send(SmokeEvent::Sound { at: Instant::now(), bytes: opus.len(), toc });
+    }
     fn on_session_ended(&mut self, reason: SessionEndReason) {
         // 引擎錯誤已經由 on_error 送過了
         if reason == SessionEndReason::ConnectionLost {
@@ -250,19 +302,21 @@ impl SessionCallbacks for SmokeCallbacks {
 }
 
 /// 用法：
-/// cargo run -p desktop-smoke -- <url> [normal|hold-video-ready|two-moves|kill-held-input|pointer-check]
+/// cargo run -p desktop-smoke -- <url> [normal|hold-video-ready|two-moves|kill-held-input|pointer-check|sound]
 ///
 /// 環境變數：TAILDESK_DUMP_ANNEXB=<檔案> 把收到的影像原樣存下來（可以用 ffmpeg 解成圖）；
 /// TAILDESK_SMOKE_SECS=<秒> 改觀察時間；
 /// TAILDESK_SMOKE_HOOK=<JSON 字串陣列> 給 `pointer-check` 用：每一步之後跑這個程式，步驟名稱接在參數最後面，
 /// 它印的東西會原樣印出來（在主機那台上用它讀游標位置和前景視窗）。
 ///
-/// 結束碼：0 至少收到一張關鍵幀；1 連線前的步驟失敗；2 引擎錯誤；3 沒有關鍵幀；4 連線中斷。
+/// `sound` 在邀請裡要主機的聲音，最後印出收到幾個 Opus 封包。其他模式的邀請和以前一樣，不要聲音。
+///
+/// 結束碼：0 至少收到一張關鍵幀；1 連線前的步驟失敗；2 引擎錯誤；3 沒有關鍵幀；4 連線中斷；5 要了聲音但沒有收到。
 /// `kill-held-input` 是故意硬結束的，固定回 0。
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
-        eprintln!("Usage: desktop-smoke <http(s)://host:port/?token=...> [normal|hold-video-ready|two-moves|kill-held-input|pointer-check]");
+        eprintln!("Usage: desktop-smoke <http(s)://host:port/?token=...> [normal|hold-video-ready|two-moves|kill-held-input|pointer-check|sound]");
         std::process::exit(1);
     }
     let endpoint = NormalizedEndpoint::parse(&args[1])?;
@@ -301,17 +355,17 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut raw_cookie: Option<String> = None;
 
     // 1. Direct 模式認證：POST /api/auth 原樣存 Set-Cookie，帶小寫 Origin
-    if !endpoint.is_tailscale_serve {
-        if let Some(tok) = &endpoint.extracted_token {
-            let resp = agent
-                .post(&format!("{}/api/auth", endpoint.base_url))
-                .set("Origin", &endpoint.origin_header)
-                .send_json(serde_json::to_value(AuthRequest { token: tok })?)?;
-            if let Some(sc) = resp.header("Set-Cookie") {
-                let cookie_kv = sc.split(';').next().unwrap_or("").to_string();
-                println!("[M0] Auth 200 OK, captured Cookie header prefix: {}...", cookie_kv.split('=').next().unwrap_or(""));
-                raw_cookie = Some(cookie_kv);
-            }
+    if !endpoint.is_tailscale_serve
+        && let Some(tok) = &endpoint.extracted_token
+    {
+        let resp = agent
+            .post(&format!("{}/api/auth", endpoint.base_url))
+            .set("Origin", &endpoint.origin_header)
+            .send_json(serde_json::to_value(AuthRequest { token: tok })?)?;
+        if let Some(sc) = resp.header("Set-Cookie") {
+            let cookie_kv = sc.split(';').next().unwrap_or("").to_string();
+            println!("[M0] Auth 200 OK, captured Cookie header prefix: {}...", cookie_kv.split('=').next().unwrap_or(""));
+            raw_cookie = Some(cookie_kv);
         }
     }
 
@@ -344,7 +398,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     println!("[M0] Bound UDP candidates: {:?}", candidates);
 
     let hevc_lvl = if status.supports_hevc() { Some(153) } else { None };
-    let mut prepared = PreparedRtcSession::create(udp_sock, &candidates, hevc_lvl, false)?;
+    let mut prepared = PreparedRtcSession::create(udp_sock, &candidates, hevc_lvl, mode == MODE_SOUND)?;
     if mode == "hold-video-ready" {
         prepared.hold_video_ready = true;
         println!("[M0] Mode=hold-video-ready: Suppressing 'video-ready' to inspect host keyframe resend cadence");
@@ -354,7 +408,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         prepared.offer_sdp.clone(),
         disp.id.clone(),
         60,
-        false,
+        mode == MODE_SOUND,
         false,
         25,
         false,
@@ -397,6 +451,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
 
     let start = Instant::now();
     let mut keyframe_count = 0usize;
+    let mut sound = SoundCount::default();
     let mut did_mode_action = false;
     let mut engine_error = false;
     let mut connection_lost = false;
@@ -486,6 +541,12 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
                     }
                 }
                 SmokeEvent::HostMsg(m) => println!("[+{:?}] Host DC msg: {:?}", start.elapsed(), m),
+                SmokeEvent::Sound { at, bytes, toc } => {
+                    sound.add(at, bytes, toc);
+                    if sound.packets == 1 {
+                        println!("[+{:?}] First Opus packet ({bytes} bytes)", start.elapsed());
+                    }
+                }
                 SmokeEvent::Error(e) => {
                     eprintln!("[M0] Engine error: {e}");
                     engine_error = true;
@@ -509,11 +570,15 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     }
     let deleted = del_req.call().is_ok();
     println!("[M0] Session DELETE {}. Keyframes received: {}", if deleted { "ok" } else { "failed" }, keyframe_count);
-    let code = exit_code(keyframe_count, engine_error, connection_lost);
+    if mode == MODE_SOUND {
+        println!("[M0] Sound received: {}", sound.summary());
+    }
+    let code = exit_code(keyframe_count, engine_error, connection_lost, mode == MODE_SOUND && sound.packets == 0);
     match code {
         EXIT_OK => {}
         EXIT_ENGINE_ERROR => eprintln!("[M0] FAILED: engine error (exit {code})"),
         EXIT_CONNECTION_LOST => eprintln!("[M0] FAILED: connection lost (exit {code})"),
+        EXIT_NO_SOUND => eprintln!("[M0] FAILED: asked for sound, none received (exit {code})"),
         _ => eprintln!("[M0] FAILED: no keyframe received (exit {code})"),
     }
     Ok(ExitCode::from(code))
@@ -525,15 +590,27 @@ mod tests {
 
     #[test]
     fn success_needs_at_least_one_keyframe_and_no_failure() {
-        assert_eq!(exit_code(1, false, false), EXIT_OK);
-        assert_eq!(exit_code(0, false, false), EXIT_NO_KEYFRAME);
-        assert_eq!(exit_code(5, true, false), EXIT_ENGINE_ERROR);
-        assert_eq!(exit_code(5, false, true), EXIT_CONNECTION_LOST);
+        assert_eq!(exit_code(1, false, false, false), EXIT_OK);
+        assert_eq!(exit_code(0, false, false, false), EXIT_NO_KEYFRAME);
+        assert_eq!(exit_code(5, true, false, false), EXIT_ENGINE_ERROR);
+        assert_eq!(exit_code(5, false, true, false), EXIT_CONNECTION_LOST);
+        assert_eq!(exit_code(1, false, false, true), EXIT_NO_SOUND);
         // 引擎錯誤優先於其他原因
-        assert_eq!(exit_code(0, true, true), EXIT_ENGINE_ERROR);
+        assert_eq!(exit_code(0, true, true, false), EXIT_ENGINE_ERROR);
         for code in [EXIT_ENGINE_ERROR, EXIT_NO_KEYFRAME, EXIT_CONNECTION_LOST] {
             assert_ne!(code, 0);
         }
+    }
+
+    #[test]
+    fn the_sound_summary_says_how_much_came_and_the_longest_gap() {
+        let mut sound = SoundCount::default();
+        assert_eq!(sound.summary(), "none");
+        let start = Instant::now();
+        for ms in [0, 20, 40, 100, 120] {
+            sound.add(start + Duration::from_millis(ms), 320, 0xFC);
+        }
+        assert_eq!(sound.summary(), "5 Opus packets in 0.1 s (stereo, TOC 0xFC, 107 kbit/s), longest gap 60 ms");
     }
 
     #[test]

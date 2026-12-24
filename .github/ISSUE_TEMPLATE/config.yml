@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A problem of the program on the computer
+    url: https://github.com/LewisOrton/tailremote/issues
+    about: TailRemote is a separate project. If its own web viewer has the same problem, report it there.

@@ -7,7 +7,6 @@ import android.view.Surface
  *
  * 每一個 external 的名稱、參數型別和順序都要和 `crates/tr-ffi/src/android_jni.rs` 一字不差，
  * [Listener] 的方法要和 `crates/tr-ffi/src/jni_logic.rs` 的 `listener` 模組一字不差。
- * 這個檔案沒有編譯過，也沒有在裝置上載入過。
  *
  * 執行緒規則（見 `include/taildesk_ffi.h`）：
  * - 除了 [destroySession] 以外，同一個 handle 的函式可以從任何執行緒同時呼叫。
@@ -42,7 +41,7 @@ object NativeBridge {
 
     const val START_PANIC = -99
 
-    // ---- Listener.onHostMessage 的 kind（Rust 的 event_kind，只會出現這五個）----
+    // ---- Listener.onHostMessage 的 kind（Rust 的 event_kind，只會出現這幾個）----
 
     /** detail 是游標名稱（CSS 游標名稱，例如 default、text、pointer） */
     const val HOST_CURSOR_SHAPE = 3
@@ -58,6 +57,18 @@ object NativeBridge {
 
     /** 主機有沒有把游標畫進畫面；detail 是 "1" 或 "0" */
     const val HOST_CURSOR_EMBEDDED = 10
+
+    /** 主機的剪貼簿換了文字；detail 是內容 */
+    const val HOST_CLIPBOARD_TEXT = 12
+
+    /** 主機的剪貼簿換了，但內容太大或不是純文字：要用 `GET /api/clipboard` 去拿 */
+    const val HOST_CLIPBOARD_CHANGED = 13
+
+    /** 別的裝置連上這台主機，這個工作階段馬上會被主機關掉（主機 2.3.0 起） */
+    const val HOST_SESSION_REPLACED = 14
+
+    /** 主機上的人開始控制別台，這個工作階段馬上會被主機關掉 */
+    const val HOST_DIRECTION_SWITCHED = 15
 
     // ---- Listener.onError 的 kind（Rust 的 decoder_logic::error_kind）----
 
@@ -81,6 +92,12 @@ object NativeBridge {
     /** 引擎錯誤（錯誤訊息已經先用 onError(ERROR_ENGINE, …) 報過） */
     const val END_ENGINE_ERROR = 2
 
+    /** 從來沒連上：HTTP 通、UDP 一包都沒有，多半被防火牆或 Tailscale 的規則擋住 */
+    const val END_NEVER_CONNECTED = 3
+
+    /** [checkAlive] 之後主機沒有動靜。可以馬上重連 */
+    const val END_NO_ANSWER = 4
+
     // ---- setModifiers 的位元 ----
 
     const val MOD_SHIFT = 1
@@ -94,9 +111,17 @@ object NativeBridge {
     const val BUTTON_LEFT = 0
     const val BUTTON_MIDDLE = 1
     const val BUTTON_RIGHT = 2
+    const val BUTTON_BACK = 3
+    const val BUTTON_FORWARD = 4
+
+    // ---- magnify 的階段 ----
+
+    const val MAGNIFY_BEGIN = 0
+    const val MAGNIFY_CHANGE = 1
+    const val MAGNIFY_END = 2
 
     /**
-     * 工作階段的回呼。全部在函式庫自己的 IO 執行緒上被呼叫：
+     * 工作階段的回呼。全部在函式庫自己的執行緒上被呼叫（網路一條、畫面輸出一條）：
      * 不能在裡面等東西、不能碰 View，也不能呼叫 [destroySession]。
      *
      * Rust 用方法名稱加 JNI 簽名來找這些方法，括號裡是它要的簽名。
@@ -108,13 +133,13 @@ object NativeBridge {
         /** `(Z)V`：true 連上了或在寬限時間內恢復；false ICE 回報斷線（可能自己恢復，工作階段還在） */
         fun onConnectionState(connected: Boolean)
 
-        /** `(ILjava/lang/String;)V`：kind 是 HOST_*（3、4、5、6、10） */
+        /** `(ILjava/lang/String;)V`：kind 是 HOST_* */
         fun onHostMessage(kind: Int, detail: String)
 
         /** `(ILjava/lang/String;)V`：kind 是 ERROR_*（1、2、3） */
         fun onError(kind: Int, message: String)
 
-        /** `(I)V`：reason 是 END_*（0、1、2）。之後這個工作階段不會再有回呼 */
+        /** `(I)V`：reason 是 END_*（0 到 4）。之後這個工作階段不會再有回呼 */
         fun onSessionEnded(reason: Int)
 
         /** `(II)V`：畫面大小，第一次和每次改變時 */
@@ -122,6 +147,21 @@ object NativeBridge {
 
         /** `(I)V`：有 count 個字元送不出去（主機是 Linux，字元對不到按鍵） */
         fun onTextNotSent(count: Int)
+
+        /**
+         * `(IIIII)V`：大約每秒一次。依序是和主機來回的毫秒數、每秒畫面數、影像每秒千位元、
+         * 掉包的千分比、每張畫面解碼時間的中位數（十分之一毫秒）。還沒量到的是 -1
+         */
+        fun onStats(roundTripMs: Int, framesPerSecond: Int, kilobitsPerSecond: Int, lossPermille: Int, decodeTenthsMs: Int)
+
+        /**
+         * `(IIIIILjava/lang/String;)V`：跟在 [onStats] 後面，整個工作階段的累計：交給解碼器、顯示、跳過、
+         * 還在解碼器裡的畫面（畫面靜止時要是 0）、要了幾次關鍵幀，最後是解碼器的名稱
+         */
+        fun onDecoderStats(queued: Int, shown: Int, skipped: Int, held: Int, keyframeRequests: Int, decoder: String)
+
+        /** `([B)V`：主機的聲音，一個 Opus 封包。只有 [prepareSession] 要了聲音才會來，每秒大約 50 次 */
+        fun onSound(opus: ByteArray)
     }
 
     /** 本機網路介面的 JSON 陣列；建不出字串時是 null */
@@ -141,9 +181,12 @@ object NativeBridge {
      * @param hintIp 平台查到的本機位址，補進候選位址；沒有就傳 null 或空字串
      * @param hevcLevel HEVC 的 level_id（93、120、123、150、153、156…）；0 代表只用 H.264。
      *   不在有效清單裡的值（包括負數和超過 255 的數）也當成 0
+     * @param sound 邀請裡要不要主機的聲音；要了才會有 [Listener.onSound]
      */
     @JvmStatic
-    external fun prepareSession(requireTs: Boolean, explicitBind: Boolean, hintIp: String?, hevcLevel: Int): String?
+    external fun prepareSession(
+        requireTs: Boolean, explicitBind: Boolean, hintIp: String?, hevcLevel: Int, sound: Boolean
+    ): String?
 
     /** surface 傳 null 代表 Surface 沒了：解碼器會被放掉，下次接上之後從關鍵幀重新開始 */
     @JvmStatic
@@ -180,6 +223,18 @@ object NativeBridge {
     /** code 是 W3C KeyboardEvent.code，例如 "KeyA"、"Enter"、"Backspace" */
     @JvmStatic
     external fun sendKey(handle: Long, down: Boolean, repeat: Boolean, code: String)
+
+    /** 雙指捏合，位置是目前的游標。phase 是 MAGNIFY_*；amount 是這一步放大多少（0.1 是一成，負的是縮小） */
+    @JvmStatic
+    external fun magnify(handle: Long, phase: Int, amount: Float)
+
+    /** 放開所有還按著的滑鼠鍵和按鍵，修飾鍵歸零；工作階段照常 */
+    @JvmStatic
+    external fun releaseHeld(handle: Long)
+
+    /** App 回到前景：主機 1.2 秒內沒有動靜就用 [Listener.onSessionEnded]（END_NO_ANSWER）結束 */
+    @JvmStatic
+    external fun checkAlive(handle: Long)
 
     /** mods 是 MOD_* 的組合，只取低 8 位元 */
     @JvmStatic

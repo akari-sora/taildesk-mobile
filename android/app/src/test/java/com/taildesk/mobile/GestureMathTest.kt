@@ -229,4 +229,31 @@ class GestureMathTest {
         assertFalse(GestureMath.isTap(100L, 11f, 10f, 400L))
         assertTrue(GestureMath.isTap(100L, 5f, 10f, 400L))
     }
+
+    @Test
+    fun aPictureWithBarsFillsTheViewBeforeItPans() {
+        // 直拿 1080x2340 看 1920x1080：畫面高 607.5，View 高是它的 3.85 倍
+        val room = ZoomMath.room(2340f, 607.5f)
+        for (zoom in listOf(1f, 2f, 3.37f, 3.8f)) {
+            assertFloat(0f, ZoomMath.clampPanFraction(0.7f, zoom, room))
+            // 整個畫面都在 View 裡，沒有內容被推出去
+            assertTrue(607.5f * zoom <= 2340f)
+        }
+        // 4 倍時比 View 高，平移到底剛好貼齊，不露黑邊
+        val limit = ZoomMath.clampPanFraction(9f, 4f, room)
+        val top = 1170f + limit * 607.5f - 607.5f * 2f
+        assertEquals(0f, top, 0.01f)
+    }
+
+    @Test
+    fun theKeyboardLiftsThePictureOnlyAsFarAsNeeded() {
+        // 沒蓋到
+        assertFloat(0f, ZoomMath.shiftAboveKeyboard(0f, 500f, 400f, 600f, 50f))
+        // 放得下：整個移到鍵盤上面
+        assertFloat(300f, ZoomMath.shiftAboveKeyboard(400f, 900f, 450f, 600f, 50f))
+        // 放不下：移到游標看得見為止，最多到底部
+        assertFloat(0f, ZoomMath.shiftAboveKeyboard(0f, 1000f, 200f, 400f, 50f))
+        assertFloat(250f, ZoomMath.shiftAboveKeyboard(0f, 1000f, 600f, 400f, 50f))
+        assertFloat(600f, ZoomMath.shiftAboveKeyboard(0f, 1000f, 1000f, 400f, 50f))
+    }
 }

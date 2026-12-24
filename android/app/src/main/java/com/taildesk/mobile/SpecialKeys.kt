@@ -28,24 +28,23 @@ object SpecialKeys {
     const val REPEAT_INTERVAL_MS = 50L
 
     /**
-     * 第一列：固定不捲動、等寬排滿，全部不用找就按得到。
-     * Enter 和 Backspace 在這裡，密碼欄送出和刪字不用先捲動。
+     * 最常用的，排在最前面不用捲動就按得到：Enter、Backspace、Esc、Tab、修飾鍵。
      */
     val PRIMARY_ROW: List<Key> = listOf(
         Key("⏎", "Enter"),
+        Key("⌫", "Backspace"),
         Key("Esc", "Escape"),
         Key("Tab", "Tab"),
         Key("Ctrl", StickyModifiers.Modifier.CTRL.code, StickyModifiers.Modifier.CTRL),
         Key("Alt", StickyModifiers.Modifier.ALT.code, StickyModifiers.Modifier.ALT),
         Key("Shift", StickyModifiers.Modifier.SHIFT.code, StickyModifiers.Modifier.SHIFT),
-        Key("Meta", StickyModifiers.Modifier.META.code, StickyModifiers.Modifier.META),
-        Key("⌫", "Backspace")
+        Key("Meta", StickyModifiers.Modifier.META.code, StickyModifiers.Modifier.META)
     )
 
-    /** 第二列：方向鍵和功能鍵，可以橫向捲動 */
+    /** 方向鍵和功能鍵，往右捲動 */
     val SECONDARY_ROW: List<Key> = buildSecondaryRow()
 
-    /** 兩列合起來（測試和需要全部鍵的地方用） */
+    /** 按鍵列，從左到右 */
     val ROW: List<Key> = PRIMARY_ROW + SECONDARY_ROW
 
     private fun buildSecondaryRow(): List<Key> {
@@ -61,6 +60,14 @@ object SpecialKeys {
         keys.add(Key("Del", "Delete"))
         for (n in 1..12) keys.add(Key("F$n", "F$n"))
         return keys
+    }
+
+    /** Meta 鍵在那台電腦上叫什麼 */
+    fun metaLabel(platform: String?): String = when (platform?.lowercase()) {
+        "macos" -> "⌘"
+        "windows" -> "Win"
+        "linux" -> "Super"
+        else -> "Meta"
     }
 
     /**
@@ -108,6 +115,7 @@ enum class PointerSpeed(val id: String, val multiplier: Float) {
  */
 enum class DemoState(val id: String) {
     CONNECT("connect"),
+    COMPUTERS("computers"),
     ERROR("error"),
     CONNECTING("connecting"),
     RECONNECTING("reconnecting"),

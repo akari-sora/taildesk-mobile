@@ -5,7 +5,7 @@ final class DiscoveryTests: XCTestCase {
 
     func testSuffixLearnedOnlyFromTsNetStatusUrl() {
         XCTAssertEqual(
-            Discovery.tailnetSuffix(fromStatusUrl: "https://mac8.tail1234.ts.net:7443"),
+            Discovery.tailnetSuffix(fromStatusUrl: "https://desk1.tail1234.ts.net:7443"),
             "tail1234.ts.net"
         )
         XCTAssertNil(Discovery.tailnetSuffix(fromStatusUrl: "https://example.com:7443"))
@@ -14,30 +14,30 @@ final class DiscoveryTests: XCTestCase {
 
     func testCandidateOriginValidatesShortName() {
         XCTAssertEqual(
-            Discovery.candidateOrigin(shortName: "Mac9", suffix: "tail1234.ts.net"),
-            "https://mac9.tail1234.ts.net:7443"
+            Discovery.candidateOrigin(shortName: "Desk2", suffix: "tail1234.ts.net"),
+            "https://desk2.tail1234.ts.net:7443"
         )
         XCTAssertNil(Discovery.candidateOrigin(shortName: "a.b", suffix: "tail1234.ts.net"))
         XCTAssertNil(Discovery.candidateOrigin(shortName: "-bad", suffix: "tail1234.ts.net"))
-        XCTAssertNil(Discovery.candidateOrigin(shortName: "mac9", suffix: "example.com"))
-        XCTAssertNil(Discovery.candidateOrigin(shortName: "mac9", suffix: "tail..ts.net"))
-        XCTAssertNil(Discovery.candidateOrigin(shortName: "mac9", suffix: "-tail.ts.net"))
-        XCTAssertNil(Discovery.candidateOrigin(shortName: "mac9", suffix: "tail-.ts.net"))
+        XCTAssertNil(Discovery.candidateOrigin(shortName: "desk2", suffix: "example.com"))
+        XCTAssertNil(Discovery.candidateOrigin(shortName: "desk2", suffix: "tail..ts.net"))
+        XCTAssertNil(Discovery.candidateOrigin(shortName: "desk2", suffix: "-tail.ts.net"))
+        XCTAssertNil(Discovery.candidateOrigin(shortName: "desk2", suffix: "tail-.ts.net"))
     }
 
     func testNormalizeOriginDedupesSameHost() {
-        let expected = "https://mac8.tail1234.ts.net:7443"
+        let expected = "https://desk1.tail1234.ts.net:7443"
         XCTAssertEqual(
-            Discovery.normalizeOrigin("https://MAC8.tail1234.ts.net:7443/"), expected
+            Discovery.normalizeOrigin("https://DESK1.tail1234.ts.net:7443/"), expected
         )
         XCTAssertEqual(
-            Discovery.normalizeOrigin("https://mac8.tail1234.ts.net:7443/?token=secret"),
+            Discovery.normalizeOrigin("https://desk1.tail1234.ts.net:7443/?token=secret"),
             expected
         )
-        XCTAssertEqual(Discovery.normalizeOrigin("mac8.tail1234.ts.net:7443"), expected)
+        XCTAssertEqual(Discovery.normalizeOrigin("desk1.tail1234.ts.net:7443"), expected)
         XCTAssertEqual(
-            Discovery.normalizeOrigin("https://mac8.tail1234.ts.net:443"),
-            "https://mac8.tail1234.ts.net"
+            Discovery.normalizeOrigin("https://desk1.tail1234.ts.net:443"),
+            "https://desk1.tail1234.ts.net"
         )
         XCTAssertEqual(
             Discovery.normalizeOrigin("192.168.1.10:7444/"),
@@ -55,18 +55,106 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(
             Discovery.extractToken("http://192.168.1.10:7444/?x=1&token=t&y=2"), "t"
         )
-        XCTAssertNil(Discovery.extractToken("https://mac8.tail1234.ts.net:7443"))
+        XCTAssertNil(Discovery.extractToken("https://desk1.tail1234.ts.net:7443"))
         XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/?token="))
     }
 
+    override func setUp() {
+        super.setUp()
+        SavedDevices.all = []
+    }
+
+    override func tearDown() {
+        SavedDevices.all = []
+        super.tearDown()
+    }
+
+    private func address(_ n: Int) -> String { "https://host\(n).tail1234.ts.net:7443" }
+
+    func testFifteenComputersAllStay() {
+        for n in 1...15 { SavedDevices.upsert(name: "Mac \(n)", address: address(n)) }
+        XCTAssertEqual(SavedDevices.all.count, 15)
+        XCTAssertEqual(SavedDevices.all.last?.name, "Mac 1")
+    }
+
+    func testAFullListRefusesANewComputerAndKeepsTheOldOnes() {
+        SavedDevices.all = (1...SavedDevices.maxDevices).map {
+            SavedDevice(name: "Mac \($0)", address: address($0))
+        }
+        XCTAssertTrue(SavedDevices.isFull(for: address(500)))
+        XCTAssertFalse(SavedDevices.isFull(for: address(1)))
+        SavedDevices.upsert(name: "New", address: address(500))
+        XCTAssertEqual(SavedDevices.all.count, SavedDevices.maxDevices)
+        XCTAssertEqual(SavedDevices.all.first?.name, "Mac 1")
+        SavedDevices.upsert(name: "", address: address(100))
+        XCTAssertEqual(SavedDevices.all.first?.name, "Mac 100")
+        XCTAssertEqual(SavedDevices.all.count, SavedDevices.maxDevices)
+    }
+
+    /// 喚醒要用的位址以前每次讀清單都掉了，再存一次就永遠不見
+    func testTheWakeAddressSurvivesASecondSave() {
+        SavedDevices.upsert(name: "Mac 1", address: address(1))
+        SavedDevices.updateWolInfo(
+            address: "HTTPS://HOST1.tail1234.ts.net:7443/?token=secret", mac: "3c:22:fb:aa:bb:02",
+            broadcast: "192.168.1.255", subnet: "192.168.1.9/24"
+        )
+        SavedDevices.upsert(name: "Mac 2", address: address(2))
+        SavedDevices.upsert(name: "Mac 1", address: address(1))
+        SavedDevices.rename(address: address(1), to: "Studio")
+        XCTAssertEqual(SavedDevices.all.first, SavedDevice(
+            name: "Studio", address: address(1), mac: "3C:22:FB:AA:BB:02",
+            broadcast: "192.168.1.255", subnet: "192.168.1.0/24"
+        ))
+    }
+
+    func testOnlineComputersComeFirstInTheirOldOrder() {
+        let devices = (1...4).map { SavedDevice(name: "\($0)", address: address($0)) }
+        XCTAssertEqual(
+            Discovery.onlineFirst(devices, online: [address(4), address(2)]).map(\.name),
+            ["2", "4", "1", "3"]
+        )
+    }
+
+    func testOnlyTheRefusedCredentialIsCleared() {
+        let used = (id: "id", secret: "new")
+        for status in [400, 401] {
+            XCTAssertTrue(Discovery.shouldClearCredential(status: status, used: used, stored: (id: "id", secret: "new")))
+            XCTAssertFalse(Discovery.shouldClearCredential(status: status, used: used, stored: (id: "id", secret: "old")))
+            XCTAssertFalse(Discovery.shouldClearCredential(status: status, used: used, stored: (id: nil, secret: nil)))
+        }
+        XCTAssertFalse(Discovery.shouldClearCredential(status: 403, used: used, stored: (id: "id", secret: "new")))
+    }
+
+    private actor Busy {
+        private(set) var most = 0
+        private var now = 0
+        func start() { now += 1; most = max(most, now) }
+        func end() { now -= 1 }
+    }
+
+    @MainActor
+    func testAtMostSixteenComputersAreAskedAtOnce() async {
+        let busy = Busy()
+        var answered = Set<String>()
+        await Discovery.probeAll((1...40).map(address), probe: { _ in
+            await busy.start()
+            try? await Task.sleep(nanoseconds: 2_000_000)
+            await busy.end()
+            return Discovery.ProbeResult(online: true)
+        }, onResult: { address, _ in answered.insert(address) })
+        XCTAssertEqual(answered.count, 40)
+        let most = await busy.most
+        XCTAssertLessThanOrEqual(most, 16)
+        XCTAssertGreaterThan(most, 1)
+    }
+
     func testMergeImportedSkipsUnconfirmedAndRespectsCap() {
-        let imported = (1...20).map {
+        let imported = (1...120).map {
             Discovery.ApiDevice(
                 name: "mac\($0).tail1234.ts.net", hostname: "mac\($0)",
                 os: "macOS", connectedToControl: true
             )
         }
-        SavedDevices.all = []
         XCTAssertEqual(
             SavedDevices.mergeImported(imported, confirmedOrigins: []).count, 0
         )
@@ -77,13 +165,12 @@ final class DiscoveryTests: XCTestCase {
         let merged = SavedDevices.mergeImported(imported, confirmedOrigins: confirmed)
         XCTAssertEqual(merged.count, SavedDevices.maxDevices)
         XCTAssertEqual(merged.first?.name, "Mine")
-        SavedDevices.all = []
     }
 
     func testApiDevicesFilterDesktopAndDedupe() {
         let devices = [
             Discovery.ApiDevice(
-                name: "mac9.tail1234.ts.net", hostname: "mac9",
+                name: "desk2.tail1234.ts.net", hostname: "desk2",
                 os: "macOS", connectedToControl: true
             ),
             Discovery.ApiDevice(
@@ -91,17 +178,17 @@ final class DiscoveryTests: XCTestCase {
                 os: "iOS", connectedToControl: true
             ),
             Discovery.ApiDevice(
-                name: "mac8.tail1234.ts.net", hostname: "mac8",
+                name: "desk1.tail1234.ts.net", hostname: "desk1",
                 os: "macos", connectedToControl: true
             ),
             Discovery.ApiDevice(
-                name: "mac8.tail1234.ts.net", hostname: "mac8",
+                name: "desk1.tail1234.ts.net", hostname: "desk1",
                 os: "macos", connectedToControl: true
             ),
         ]
         XCTAssertEqual(
             Discovery.desktopCandidates(devices).map(\.displayName),
-            ["mac8", "mac9"]
+            ["desk1", "desk2"]
         )
         XCTAssertTrue(Discovery.isTailRemoteDevice(service: "tailremote"))
         XCTAssertFalse(Discovery.isTailRemoteDevice(service: "other"))
@@ -109,8 +196,8 @@ final class DiscoveryTests: XCTestCase {
 
     func testStripToken() {
         XCTAssertEqual(
-            SavedDevices.stripToken("https://mac8.tail1234.ts.net:7443?token=secret"),
-            "https://mac8.tail1234.ts.net:7443"
+            SavedDevices.stripToken("https://desk1.tail1234.ts.net:7443?token=secret"),
+            "https://desk1.tail1234.ts.net:7443"
         )
         XCTAssertEqual(
             SavedDevices.stripToken("http://192.168.1.10:7444/?x=1&token=secret"),
@@ -161,14 +248,14 @@ final class DiscoveryTests: XCTestCase {
 
     func testPickRelayHostsOrdersSameLanFirstAndExcludesSelf() {
         let target = SavedDevice(
-            name: "mac8", address: "https://mac8.tail1.ts.net:7443",
+            name: "desk1", address: "https://desk1.tail1.ts.net:7443",
             mac: "3C:22:FB:AA:BB:02", broadcast: "192.168.1.255",
             subnet: "192.168.1.0/24"
         )
         let devices = [
             target,
             SavedDevice(
-                name: "office", address: "https://office.tail1.ts.net:7443",
+                name: "work", address: "https://work.tail1.ts.net:7443",
                 broadcast: "10.9.0.255", subnet: "10.9.0.0/24"
             ),
             SavedDevice(name: "lan", address: "http://192.168.1.9:7443"),
@@ -178,7 +265,7 @@ final class DiscoveryTests: XCTestCase {
             ),
             // 同機另一個 entry：MAC 相同，不能當自己的 relay
             SavedDevice(
-                name: "mac8 lan", address: "https://mac8-lan.tail1.ts.net:7443",
+                name: "desk1 lan", address: "https://desk1-lan.tail1.ts.net:7443",
                 mac: "3c-22-fb-aa-bb-02"
             ),
             SavedDevice(name: "down", address: "https://down.tail1.ts.net:7443"),
@@ -186,8 +273,8 @@ final class DiscoveryTests: XCTestCase {
         var results: [String: Discovery.ProbeResult] = [:]
         for device in devices {
             results[device.address] = Discovery.ProbeResult(
-                online: device.name != "mac8" && device.name != "down",
-                deviceName: device.name == "mac8 lan" ? "mac8" : device.name,
+                online: device.name != "desk1" && device.name != "down",
+                deviceName: device.name == "desk1 lan" ? "desk1" : device.name,
                 needsPairing: device.name == "lan"
             )
         }
@@ -195,7 +282,7 @@ final class DiscoveryTests: XCTestCase {
             Discovery.pickRelayHosts(
                 devices: devices, results: results, target: target
             ).map(\.name),
-            ["home", "office"]
+            ["home", "work"]
         )
     }
 
@@ -227,9 +314,9 @@ final class DiscoveryTests: XCTestCase {
     }
 
     func testWakeResponseRequiresOkTrue() {
-        XCTAssertEqual(Discovery.wakeSentVia(ok: true, via: "mac9"), "mac9")
-        XCTAssertNil(Discovery.wakeSentVia(ok: false, via: "mac9"))
-        XCTAssertNil(Discovery.wakeSentVia(ok: nil, via: "mac9"))
+        XCTAssertEqual(Discovery.wakeSentVia(ok: true, via: "desk2"), "desk2")
+        XCTAssertNil(Discovery.wakeSentVia(ok: false, via: "desk2"))
+        XCTAssertNil(Discovery.wakeSentVia(ok: nil, via: "desk2"))
     }
 
     func testClientIdRule() {

@@ -1,10 +1,11 @@
 import Foundation
 
 /// 主機回了 200 以外的狀態。`code` 是錯誤內文的 `code` 欄位（例如 "reverse-control"）。
-/// 判斷錯誤種類只看這兩個，不比對 `error` 的文字（規格第 5 節）。
+/// 判斷錯誤種類只看這兩個，不比對 `error` 的文字（規格第 5 節）；那段文字在 `hostWords`，只給使用者看。
 struct TailRemoteHttpError: Error, Equatable {
     let status: Int
     let code: String?
+    var hostWords: String?
 }
 
 /// 回了 200 但內容讀不懂
@@ -25,8 +26,8 @@ struct HostStatus {
     let supportsHevc: Bool
     /// `update.current`，沒有就是空字串
     let hostVersion: String
-    /// 螢幕錄製和控制輸入的權限都有。欄位不存在時當成有
-    let permissionsReady: Bool
+    /// 主機給了哪些權限。欄位不存在時當成有
+    let access: HostReport.Access
     /// 主機自己報的名稱，沒有是空字串
     var hostName: String = ""
     /// 主機自己的 Serve 網址，裝置發現用它學 tailnet suffix
@@ -35,6 +36,8 @@ struct HostStatus {
     var lan: [Discovery.LanInterface] = []
     /// 同 LAN 的離線可喚醒裝置（Tailnet 路徑才有）
     var wakeablePeers: [Discovery.WakeablePeer] = []
+    /// 主機上現在的工作階段，判斷是不是被另一台裝置接管用
+    var sessionIds: [String] = []
 }
 
 final class TailRemoteApiClient {
@@ -95,7 +98,11 @@ final class TailRemoteApiClient {
         }
         guard http.statusCode == 200 else {
             let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            throw TailRemoteHttpError(status: http.statusCode, code: body?["code"] as? String)
+            throw TailRemoteHttpError(
+                status: http.statusCode,
+                code: body?["code"] as? String,
+                hostWords: HostReport.words(body?["error"] as? String)
+            )
         }
         return data
     }
@@ -130,11 +137,14 @@ final class TailRemoteApiClient {
             displayIds: displayIds,
             supportsHevc: hevc,
             hostVersion: version,
-            permissionsReady: recording && accessibility,
+            access: HostReport.access(platform: platform, screenRecording: recording, accessibility: accessibility),
             hostName: ((json["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
             statusUrl: ((json["url"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
             lan: Self.parseLan(json["lan"]),
-            wakeablePeers: Self.parseWakeablePeers(json["wakeablePeers"])
+            wakeablePeers: Self.parseWakeablePeers(json["wakeablePeers"]),
+            sessionIds: ((json["sessions"] as? [[String: Any]]) ?? [])
+                .compactMap { $0["id"] as? String }
+                .filter { !$0.isEmpty }
         )
     }
 

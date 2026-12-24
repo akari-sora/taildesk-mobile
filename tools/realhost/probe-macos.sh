@@ -4,6 +4,17 @@
 # 這一輪只看、不改系統的隱私權限設定。
 set -uo pipefail
 
+# 會改隱私權限資料庫、蓋掉已經裝好的 TailRemote：不是用完就丟的機器就停在這裡。
+# GitHub 自己代管的機器跑完就丟，自架的（self-hosted）不算
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+  TAILDESK_DISPOSABLE_MACHINE=1
+fi
+if [ "${TAILDESK_DISPOSABLE_MACHINE:-}" != 1 ]; then
+  echo "$(basename "$0"): this changes privacy permissions and replaces an installed TailRemote." >&2
+  echo "Run it only on a machine that is thrown away afterwards, with TAILDESK_DISPOSABLE_MACHINE=1." >&2
+  exit 2
+fi
+
 VERSION="${1:-v2.4.0}"
 REPO="${2:-LewisOrton/tailremote}"
 work="${RUNNER_TEMP:-/tmp}/realhost"

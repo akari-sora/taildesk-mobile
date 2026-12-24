@@ -41,7 +41,7 @@ enum DemoState: String, CaseIterable {
         case .connecting:
             return .connecting
         case .reconnecting:
-            return .reconnecting(attempt: 2)
+            return .reconnecting(attempt: 2, waiting: true)
         case .unstable:
             return .unstable
         case .connect, .error, .settings, .session, .keys:

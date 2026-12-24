@@ -48,6 +48,7 @@ final class AppSettings {
         static let hapticsEnabled = "taildesk.hapticsEnabled"
         static let keepScreenOn = "taildesk.keepScreenOn"
         static let textInputMode = "taildesk.textInputMode"
+        static let warnedHostVersions = "taildesk.warnedHostVersions"
     }
 
     private let defaults: UserDefaults
@@ -60,6 +61,12 @@ final class AppSettings {
             Key.hapticsEnabled: true,
             Key.keepScreenOn: true,
         ])
+    }
+
+    /// 已經提醒過的主機版本，同一版只提醒一次（見 `HostReport`）
+    var warnedHostVersions: [String] {
+        get { defaults.stringArray(forKey: Key.warnedHostVersions) ?? [] }
+        set { defaults.set(newValue, forKey: Key.warnedHostVersions) }
     }
 
     var pointerSpeed: PointerSpeed {

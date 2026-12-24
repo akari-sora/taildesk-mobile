@@ -64,10 +64,11 @@ impl NormalizedEndpoint {
         let mut extracted_token = None;
         if let Some(q) = query_opt {
             for pair in q.split('&') {
-                if let Some((k, v)) = pair.split_once('=') {
-                    if k.eq_ignore_ascii_case("token") && !v.is_empty() {
-                        extracted_token = Some(v.to_string());
-                    }
+                if let Some((k, v)) = pair.split_once('=')
+                    && k.eq_ignore_ascii_case("token")
+                    && !v.is_empty()
+                {
+                    extracted_token = Some(v.to_string());
                 }
             }
         }
@@ -228,6 +229,8 @@ pub struct OfferRequest {
 }
 
 impl OfferRequest {
+    /// 一次給齊 `/api/offer` 的欄位並修到主機接受的範圍；參數和主機的 JSON 欄位一對一。
+    #[allow(clippy::too_many_arguments)]
     pub fn new_validated(
         sdp: String,
         display_id: String,
@@ -342,7 +345,7 @@ impl SessionErrorKind {
             }
             409 | 429 => Self::RateOrSessionLimit,
             500 | 502 | 503 | 504 => Self::TransientServerOrNet,
-            _ if status >= 400 && status < 500 => Self::BadRequestOrSdp,
+            _ if (400..500).contains(&status) => Self::BadRequestOrSdp,
             _ => Self::TransientServerOrNet,
         }
     }

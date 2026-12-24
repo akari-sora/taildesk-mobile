@@ -203,7 +203,7 @@ class SessionLogicTest {
         logic.handle(Event.ConnectionState(2, true))
         logic.handle(lost(2))
         assertEquals(
-            listOf(Action.StartAttempt(3, authenticate = false, allowHevc = false)),
+            listOf(Action.StartAttempt(3, authenticate = false, allowHevc = false, automatic = true)),
             logic.handle(Event.ReconnectTimer(1))
         )
     }
@@ -284,7 +284,7 @@ class SessionLogicTest {
         val logic = logic().connected()
         logic.handle(lost(1))
         assertEquals(
-            listOf(Action.StartAttempt(2, authenticate = false, allowHevc = true)),
+            listOf(Action.StartAttempt(2, authenticate = false, allowHevc = true, automatic = true)),
             logic.handle(Event.ReconnectTimer(1))
         )
         assertEquals(Phase.CONNECTING, logic.phase)
@@ -339,7 +339,7 @@ class SessionLogicTest {
     }
 
     @Test
-    fun attemptIndexResetsOnlyAfterReallyConnected() {
+    fun attemptIndexResetsOnlyAfterAPicture() {
         val logic = logic().connected()
         logic.handle(lost(1))
         logic.handle(Event.ReconnectTimer(1))
@@ -351,16 +351,24 @@ class SessionLogicTest {
         logic.handle(Event.ReconnectTimer(2))
         logic.handle(Event.AttemptSucceeded(3, true))
         logic.handle(Event.ConnectionState(3, true))
-        // 真的連上之後再斷：從頭算
+        // 連上了還沒有畫面：不算恢復
+        logic.handle(lost(3))
+        assertEquals(listOf(0 to false, 1 to false, 2 to false), asked)
+
+        logic.handle(Event.ReconnectTimer(3))
+        logic.handle(Event.AttemptSucceeded(4, true))
+        logic.handle(Event.ConnectionState(4, true))
+        logic.handle(Event.VideoSize(4, 1920, 1080))
+        // 有畫面之後再斷：從頭算
         assertEquals(
             listOf(
-                Action.TearDown(3),
-                Action.ScheduleReconnect(token = 3, delayMs = 100),
+                Action.TearDown(4),
+                Action.ScheduleReconnect(token = 4, delayMs = 100),
                 Action.Report(Status.Reconnecting(attempt = 1, delayMs = 100))
             ),
-            logic.handle(lost(3))
+            logic.handle(lost(4))
         )
-        assertEquals(listOf(0 to false, 1 to false, 0 to false), asked)
+        assertEquals(listOf(0 to false, 1 to false, 2 to false, 0 to false), asked)
     }
 
     @Test
@@ -418,7 +426,7 @@ class SessionLogicTest {
         assertEquals(emptyList<Action>(), logic.handle(Event.ReconnectTimer(1)))
         assertEquals(Phase.WAITING_TO_RECONNECT, logic.phase)
         assertEquals(
-            listOf(Action.StartAttempt(3, authenticate = false, allowHevc = true)),
+            listOf(Action.StartAttempt(3, authenticate = false, allowHevc = true, automatic = true)),
             logic.handle(Event.ReconnectTimer(2))
         )
     }
@@ -448,8 +456,134 @@ class SessionLogicTest {
         logic.handle(lost(1))
         assertEquals(emptyList<Action>(), logic.handle(lost(1)))
         assertEquals(emptyList<Action>(), logic.handle(Event.ConnectionState(1, false)))
-        assertEquals(emptyList<Action>(), logic.handle(Event.Foregrounded))
+        assertEquals(Phase.WAITING_TO_RECONNECT, logic.phase)
         assertEquals(listOf(0 to false), asked)
+    }
+
+    // ---- 斷線很快知道、很快回來 ----
+
+    /** 回到前景、換網路、按「現在試」：等待中就不等了 */
+    @Test
+    fun aReasonToTryNowEndsTheWait() {
+        for (event in listOf(Event.Foregrounded, Event.RetryNow)) {
+            val logic = logic().connected()
+            logic.handle(lost(1))
+            assertEquals(
+                listOf(
+                    Action.CancelReconnect,
+                    Action.Report(Status.Reconnecting(attempt = 1, delayMs = 0)),
+                    Action.StartAttempt(2, authenticate = false, allowHevc = true, automatic = true)
+                ),
+                logic.handle(event)
+            )
+            // 取消不掉的計時晚到：不會多連一次
+            assertEquals(emptyList<Action>(), logic.handle(Event.ReconnectTimer(1)))
+            // 連線途中再按一次不會重來
+            assertEquals(emptyList<Action>(), logic.handle(event))
+        }
+    }
+
+    @Test
+    fun tryNowWhileConnectedDoesNothing() {
+        assertEquals(emptyList<Action>(), logic().connected().handle(Event.RetryNow))
+    }
+
+    @Test
+    fun aHostThatDoesNotAnswerAfterComingBackIsReconnectedAtOnce() {
+        val logic = logic().connected()
+        assertEquals(
+            listOf(
+                Action.TearDown(1),
+                Action.Report(Status.Reconnecting(attempt = 1, delayMs = 0)),
+                Action.StartAttempt(2, authenticate = false, allowHevc = true, automatic = true)
+            ),
+            logic.handle(Event.SessionEnded(1, NativeBridge.END_NO_ANSWER))
+        )
+        assertTrue("馬上連，不問間隔", asked.isEmpty())
+        // 還是連不上：照一般的間隔
+        logic.handle(Event.AttemptFailed(2, Failure.Network))
+        assertEquals(listOf(0 to false), asked)
+    }
+
+    @Test
+    fun blockedVideoIsTriedTwiceThenExplained() {
+        val logic = logic().started()
+        assertEquals(
+            listOf(
+                Action.TearDown(1),
+                Action.Report(Status.Reconnecting(attempt = 1, delayMs = 0)),
+                Action.StartAttempt(2, authenticate = false, allowHevc = true, automatic = true)
+            ),
+            logic.handle(Event.SessionEnded(1, NativeBridge.END_NEVER_CONNECTED))
+        )
+        logic.handle(Event.AttemptSucceeded(2, true))
+        assertEquals(
+            listOf(Action.TearDown(2), Action.Report(Status.Ended(EndReason.VideoBlocked))),
+            logic.handle(Event.SessionEnded(2, NativeBridge.END_NEVER_CONNECTED))
+        )
+    }
+
+    // ---- 別的裝置接手 ----
+
+    @Test
+    fun beingReplacedEndsWithoutReconnecting() {
+        val logic = logic().connected()
+        assertEquals(
+            listOf(Action.TearDown(1), Action.Report(Status.Ended(EndReason.TakenOver))),
+            logic.handle(Event.HostMessage(1, NativeBridge.HOST_SESSION_REPLACED, ""))
+        )
+        assertEquals(emptyList<Action>(), logic.handle(lost(1)))
+        assertTrue("接手之後不能再搶回來", asked.isEmpty())
+    }
+
+    @Test
+    fun theHostControllingAnotherComputerEndsWithItsOwnReason() {
+        val logic = logic().connected()
+        assertEquals(
+            listOf(Action.TearDown(1), Action.Report(Status.Ended(EndReason.DirectionSwitched))),
+            logic.handle(Event.HostMessage(1, NativeBridge.HOST_DIRECTION_SWITCHED, ""))
+        )
+    }
+
+    /** 那句「別的裝置接手了」沒送到：自動重連前看到主機上換了人，也不能搶 */
+    @Test
+    fun aTakeoverNoticedWhileReconnectingAlsoEnds() {
+        val logic = logic().connected()
+        logic.handle(lost(1))
+        logic.handle(Event.ReconnectTimer(1))
+        assertEquals(
+            listOf(Action.TearDown(2), Action.Report(Status.Ended(EndReason.TakenOver))),
+            logic.handle(Event.AttemptFailed(2, Failure.TakenOver))
+        )
+        assertEquals(Phase.ENDED, logic.phase)
+    }
+
+    // ---- 主機的權限 ----
+
+    @Test
+    fun onlyAMacWithoutScreenRecordingHasNoPicture() {
+        val full = SessionLogic.Companion.Access.FULL
+        assertEquals(full, SessionLogic.access("macos", screenRecording = true, accessibility = true))
+        assertEquals(
+            SessionLogic.Companion.Access.VIEW_ONLY,
+            SessionLogic.access("macos", screenRecording = true, accessibility = false)
+        )
+        assertEquals(
+            SessionLogic.Companion.Access.NO_PICTURE,
+            SessionLogic.access("macOS", screenRecording = false, accessibility = true)
+        )
+        for (platform in listOf("windows", "linux", "")) {
+            assertEquals(full, SessionLogic.access(platform, screenRecording = false, accessibility = false))
+        }
+    }
+
+    @Test
+    fun theHostsOwnReasonIsKept() {
+        assertEquals(
+            EndReason.HostRefused(503, "no capture"),
+            SessionLogic.endReasonFor(Failure.Http(503, "no capture"))
+        )
+        assertEquals(EndReason.NeedToken, SessionLogic.endReasonFor(Failure.Http(401, "bad token")))
     }
 
     // ---- 停止 ----
@@ -491,6 +625,7 @@ class SessionLogicTest {
             Event.Stop,
             Event.Connect,
             Event.Foregrounded,
+            Event.RetryNow,
             Event.ReconnectTimer(1),
             Event.AttemptSucceeded(1, true),
             Event.AttemptFailed(1, Failure.Network),
@@ -531,13 +666,16 @@ class SessionLogicTest {
     // ---- 前景、文字、主機訊息、畫面大小 ----
 
     @Test
-    fun foregroundRequestsAKeyframeOnlyWhileRunning() {
+    fun foregroundChecksTheHostAndRequestsAKeyframeOnlyWhileRunning() {
         val logic = logic()
         assertEquals(emptyList<Action>(), logic.handle(Event.Foregrounded))
         logic.handle(Event.Connect)
         assertEquals(emptyList<Action>(), logic.handle(Event.Foregrounded))
         logic.handle(Event.AttemptSucceeded(1, true))
-        assertEquals(listOf<Action>(Action.RequestKeyframe(1)), logic.handle(Event.Foregrounded))
+        assertEquals(
+            listOf(Action.CheckAlive(1), Action.RequestKeyframe(1)),
+            logic.handle(Event.Foregrounded)
+        )
     }
 
     @Test
@@ -565,7 +703,15 @@ class SessionLogicTest {
             listOf<Action>(Action.Tell(Notice.SasFailed)),
             logic.handle(Event.HostMessage(1, NativeBridge.HOST_SAS_FAIL, ""))
         )
-        for (kind in listOf(NativeBridge.HOST_CURSOR_SHAPE, NativeBridge.HOST_DISPLAY_CHANGED, NativeBridge.HOST_SAS_OK, 77)) {
+        assertEquals(
+            listOf<Action>(Action.ApplyCursorShape("text")),
+            logic.handle(Event.HostMessage(1, NativeBridge.HOST_CURSOR_SHAPE, "text"))
+        )
+        assertEquals(
+            listOf<Action>(Action.RefreshDisplays(1)),
+            logic.handle(Event.HostMessage(1, NativeBridge.HOST_DISPLAY_CHANGED, ""))
+        )
+        for (kind in listOf(NativeBridge.HOST_SAS_OK, 77)) {
             assertEquals(emptyList<Action>(), logic.handle(Event.HostMessage(1, kind, "x")))
         }
     }

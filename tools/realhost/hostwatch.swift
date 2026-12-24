@@ -486,6 +486,8 @@ final class Watcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
             keyDown(event)
             return true
         case .keyUp:
+            // 只記錄、不重畫：放開按鍵不會讓畫面多變一次
+            log.write("keyup", ["code": Int(event.keyCode)])
             return true
         case .flagsChanged:
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

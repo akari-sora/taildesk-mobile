@@ -57,6 +57,50 @@ pub struct WakeablePeer {
     pub last_seen: String,
 }
 
+/// `/api/peers` 的一列：主機看得到的整個 tailnet 的 TailRemote 電腦（不含它自己）。
+/// 主機 2.4.0 起才給經 Tailscale 來的觀看端，其他情況是 403 或 404。
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Default)]
+pub struct PeerRow {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub dns: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub available: bool,
+}
+
+impl PeerRow {
+    /// 這一列的位址；不是 https 或主機名不合法就回 None，那一列不用
+    pub fn origin(&self) -> Option<String> {
+        let origin = if self.url.trim().is_empty() {
+            normalize_origin(&format!("https://{}:7443", self.dns.trim()))?
+        } else {
+            normalize_origin(&self.url)?
+        };
+        let host = origin.strip_prefix("https://")?.split(':').next()?;
+        is_valid_dns_host(host).then_some(origin)
+    }
+}
+
+/// 這台主機會不會回答 `/api/peers`：經 https 連的、版本 2.4.0 以上
+pub fn offers_peers(address: &str, host_version: &str) -> bool {
+    if !normalize_origin(address).is_some_and(|origin| origin.starts_with("https://")) {
+        return false;
+    }
+    let mut version = [0u32; 3];
+    let parts = host_version.trim().trim_start_matches('v').split('.');
+    for (i, part) in parts.enumerate().take(3) {
+        let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+        match digits.parse() {
+            Ok(number) => version[i] = number,
+            Err(_) => return false,
+        }
+    }
+    version >= [2, 4, 0]
+}
+
 /// MAC 正規化成 `AA:BB:CC:DD:EE:FF`；接受 `:` 或 `-` 分隔（上游兩種都收）。
 /// 全 0、全 FF、multicast（第一 byte 最低 bit = 1，WoL 對它無效）、
 /// 長度或字元不對回 None。
@@ -247,8 +291,8 @@ pub fn pick_relay_hosts<'a>(
                     .map(|scheme| scheme.eq_ignore_ascii_case("https://"))
                     .unwrap_or(false)
                 && !(target_mac.is_some() && normalize_mac(&c.mac) == target_mac)
-                && !(c.device_name.trim().eq_ignore_ascii_case(target.name.trim())
-                    && !target.name.trim().is_empty())
+                && (target.name.trim().is_empty()
+                    || !c.device_name.trim().eq_ignore_ascii_case(target.name.trim()))
         })
         .collect();
     let lan_score = |c: &RelayCandidate| {
@@ -599,7 +643,7 @@ mod tests {
     #[test]
     fn device_info_requires_tailremote_service() {
         let info: DeviceInfo = serde_json::from_str(
-            r#"{"service":"tailremote","name":"mac8","deviceType":"laptop","viewing":true}"#,
+            r#"{"service":"tailremote","name":"desk1","deviceType":"laptop","viewing":true}"#,
         )
         .unwrap();
         assert!(info.is_tailremote());
@@ -623,7 +667,7 @@ mod tests {
     #[test]
     fn wake_target_prefers_physical_interface_with_subnet() {
         let info: DeviceInfo = serde_json::from_str(
-            r#"{"service":"tailremote","name":"mac8","lan":[
+            r#"{"service":"tailremote","name":"desk1","lan":[
               {"mac":"bad","ip":"192.168.1.8","broadcast":"192.168.1.255","subnet":"192.168.1.0/24"},
               {"mac":"aa:bb:cc:dd:ee:01","ip":"192.168.1.8","broadcast":"127.0.0.1","subnet":""},
               {"mac":"02:42:ac:11:00:02","ip":"172.17.0.1","broadcast":"172.17.255.255","subnet":"172.17.0.0/16"},
@@ -655,25 +699,25 @@ mod tests {
     #[test]
     fn pick_relay_hosts_orders_same_lan_first_and_excludes_self() {
         let target = RelayTarget {
-            address: "https://mac8.tail1.ts.net:7443".into(),
-            name: "mac8".into(),
+            address: "https://desk1.tail1.ts.net:7443".into(),
+            name: "desk1".into(),
             mac: "3C:22:FB:AA:BB:02".into(),
             broadcast: "192.168.1.255".into(),
             subnet: "192.168.1.0/24".into(),
         };
         let candidates = vec![
-            RelayCandidate { address: "https://office.tail1.ts.net:7443".into(), name: "office".into(), subnet: "10.9.0.0/24".into(), broadcast: "10.9.0.255".into(), online: true, ..Default::default() },
+            RelayCandidate { address: "https://work.tail1.ts.net:7443".into(), name: "work".into(), subnet: "10.9.0.0/24".into(), broadcast: "10.9.0.255".into(), online: true, ..Default::default() },
             RelayCandidate { address: "http://192.168.1.9:7443".into(), online: true, needs_pairing: true, ..Default::default() },
             RelayCandidate { address: "HTTPS://home.tail1.ts.net:7443".into(), name: "home".into(), subnet: "192.168.1.9/24".into(), broadcast: "192.168.1.255".into(), online: true, ..Default::default() },
             // 同機另一個 entry：MAC 相同，不能當自己的 relay
-            RelayCandidate { address: "https://mac8-lan.tail1.ts.net:7443".into(), name: "mac8 lan".into(), device_name: "mac8".into(), mac: "3c-22-fb-aa-bb-02".into(), online: true, ..Default::default() },
+            RelayCandidate { address: "https://desk1-lan.tail1.ts.net:7443".into(), name: "desk1 lan".into(), device_name: "desk1".into(), mac: "3c-22-fb-aa-bb-02".into(), online: true, ..Default::default() },
             RelayCandidate { address: "https://down.tail1.ts.net:7443".into(), online: false, ..Default::default() },
         ];
         let relays: Vec<&str> = pick_relay_hosts(&candidates, &target)
             .iter()
             .map(|c| c.name.as_str())
             .collect();
-        assert_eq!(relays, vec!["home", "office"]);
+        assert_eq!(relays, vec!["home", "work"]);
     }
 
     #[test]
@@ -690,18 +734,18 @@ mod tests {
             WakeMatchCandidate { name: "macbook pro".into(), address: "https://b.ts.net:7443".into(), mac: "".into() },
         ];
         // 已存同名兩台：不配，免得寫錯台
-        assert_eq!(wakeable_peer_match(&saved, &[peer.clone()], &peer, ""), None);
+        assert_eq!(wakeable_peer_match(&saved, std::slice::from_ref(&peer), &peer, ""), None);
         let saved = vec![saved[0].clone()];
         assert_eq!(
-            wakeable_peer_match(&saved, &[peer.clone()], &peer, "").as_deref(),
+            wakeable_peer_match(&saved, std::slice::from_ref(&peer), &peer, "").as_deref(),
             Some("https://a.ts.net:7443")
         );
         // 已有 MAC 不覆寫；目前連著的那台不配
         let mut with_mac = saved.clone();
         with_mac[0].mac = "AA:BB:CC:DD:EE:01".into();
-        assert_eq!(wakeable_peer_match(&with_mac, &[peer.clone()], &peer, ""), None);
+        assert_eq!(wakeable_peer_match(&with_mac, std::slice::from_ref(&peer), &peer, ""), None);
         assert_eq!(
-            wakeable_peer_match(&saved, &[peer.clone()], &peer, "https://a.ts.net:7443"),
+            wakeable_peer_match(&saved, std::slice::from_ref(&peer), &peer, "https://a.ts.net:7443"),
             None
         );
         // peer 清單同名兩筆也不配
@@ -714,19 +758,19 @@ mod tests {
     #[test]
     fn wake_response_requires_ok_true() {
         let ok: WakeResponse =
-            serde_json::from_str(r#"{"ok":true,"mac":"AA:BB:CC:DD:EE:01","via":"mac9"}"#).unwrap();
-        assert_eq!(ok.sent_via(), Some("mac9"));
+            serde_json::from_str(r#"{"ok":true,"mac":"AA:BB:CC:DD:EE:01","via":"desk2"}"#).unwrap();
+        assert_eq!(ok.sent_via(), Some("desk2"));
         let rejected: WakeResponse =
-            serde_json::from_str(r#"{"ok":false,"via":"mac9"}"#).unwrap();
+            serde_json::from_str(r#"{"ok":false,"via":"desk2"}"#).unwrap();
         assert_eq!(rejected.sent_via(), None);
-        let missing: WakeResponse = serde_json::from_str(r#"{"via":"mac9"}"#).unwrap();
+        let missing: WakeResponse = serde_json::from_str(r#"{"via":"desk2"}"#).unwrap();
         assert_eq!(missing.sent_via(), None);
     }
 
     #[test]
     fn suffix_is_learned_only_from_ts_net_status_url() {
         assert_eq!(
-            tailnet_suffix_from_status_url("https://mac8.tail1234.ts.net:7443").as_deref(),
+            tailnet_suffix_from_status_url("https://desk1.tail1234.ts.net:7443").as_deref(),
             Some("tail1234.ts.net")
         );
         assert_eq!(
@@ -739,41 +783,41 @@ mod tests {
     #[test]
     fn candidate_origin_validates_short_name() {
         assert_eq!(
-            candidate_origin("Mac9", "tail1234.ts.net").as_deref(),
-            Some("https://mac9.tail1234.ts.net:7443")
+            candidate_origin("Desk2", "tail1234.ts.net").as_deref(),
+            Some("https://desk2.tail1234.ts.net:7443")
         );
         assert_eq!(candidate_origin("a.b", "tail1234.ts.net"), None);
         assert_eq!(candidate_origin("-bad", "tail1234.ts.net"), None);
-        assert_eq!(candidate_origin("mac9", "example.com"), None);
+        assert_eq!(candidate_origin("desk2", "example.com"), None);
         // 空 label 和連字號開頭的 suffix label 都不接受
-        assert_eq!(candidate_origin("mac9", "tail..ts.net"), None);
-        assert_eq!(candidate_origin("mac9", "-tail.ts.net"), None);
-        assert_eq!(candidate_origin("mac9", "tail-.ts.net"), None);
+        assert_eq!(candidate_origin("desk2", "tail..ts.net"), None);
+        assert_eq!(candidate_origin("desk2", "-tail.ts.net"), None);
+        assert_eq!(candidate_origin("desk2", "tail-.ts.net"), None);
     }
 
     #[test]
     fn normalize_origin_dedupes_same_host() {
-        let expected = Some("https://mac8.tail1234.ts.net:7443".to_string());
-        assert_eq!(normalize_origin("https://MAC8.tail1234.ts.net:7443/"), expected);
+        let expected = Some("https://desk1.tail1234.ts.net:7443".to_string());
+        assert_eq!(normalize_origin("https://DESK1.tail1234.ts.net:7443/"), expected);
         assert_eq!(
-            normalize_origin("https://mac8.tail1234.ts.net:7443/?token=secret"),
+            normalize_origin("https://desk1.tail1234.ts.net:7443/?token=secret"),
             expected
         );
-        assert_eq!(normalize_origin("mac8.tail1234.ts.net:7443"), expected);
+        assert_eq!(normalize_origin("desk1.tail1234.ts.net:7443"), expected);
         assert_eq!(
-            normalize_origin("HTTPS://mac8.tail1234.ts.net.:7443/path#frag"),
+            normalize_origin("HTTPS://desk1.tail1234.ts.net.:7443/path#frag"),
             expected
         );
         assert_eq!(
-            normalize_origin("https://mac8.tail1234.ts.net:443").as_deref(),
-            Some("https://mac8.tail1234.ts.net")
+            normalize_origin("https://desk1.tail1234.ts.net:443").as_deref(),
+            Some("https://desk1.tail1234.ts.net")
         );
         assert_eq!(
             normalize_origin("192.168.1.10:7444/").as_deref(),
             Some("http://192.168.1.10:7444")
         );
         assert_eq!(normalize_origin(""), None);
-        assert_eq!(normalize_origin("ftp://mac8"), None);
+        assert_eq!(normalize_origin("ftp://desk1"), None);
     }
 
     #[test]
@@ -787,7 +831,7 @@ mod tests {
             extract_token("http://192.168.1.10:7444/?x=1&token=t&y=2").as_deref(),
             Some("t")
         );
-        assert_eq!(extract_token("https://mac8.tail1234.ts.net:7443"), None);
+        assert_eq!(extract_token("https://desk1.tail1234.ts.net:7443"), None);
         assert_eq!(extract_token("http://192.168.1.10:7444/?token="), None);
     }
 
@@ -795,10 +839,10 @@ mod tests {
     fn api_devices_filter_desktop_and_dedupe() {
         let resp: TailscaleDevicesResponse = serde_json::from_str(
             r#"{"devices":[
-              {"name":"mac9.tail1234.ts.net","hostname":"mac9","os":"macOS","connectedToControl":true},
+              {"name":"desk2.tail1234.ts.net","hostname":"desk2","os":"macOS","connectedToControl":true},
               {"name":"phone.tail1234.ts.net","hostname":"phone","os":"iOS"},
-              {"name":"mac8.tail1234.ts.net","hostname":"mac8","os":"macos"},
-              {"name":"mac8.tail1234.ts.net","hostname":"mac8","os":"macos"},
+              {"name":"desk1.tail1234.ts.net","hostname":"desk1","os":"macos"},
+              {"name":"desk1.tail1234.ts.net","hostname":"desk1","os":"macos"},
               {"name":"","hostname":"noname","os":"linux"}
             ]}"#,
         )
@@ -808,10 +852,38 @@ mod tests {
             .iter()
             .map(|d| d.display_name())
             .collect();
-        assert_eq!(names, vec!["mac8", "mac9"]);
+        assert_eq!(names, vec!["desk1", "desk2"]);
         assert_eq!(
             resp.desktop_candidates()[0].probe_origin().as_deref(),
-            Some("https://mac8.tail1234.ts.net:7443")
+            Some("https://desk1.tail1234.ts.net:7443")
         );
+    }
+
+    /// 和 Android 的 PeerListTest 同一套規則
+    #[test]
+    fn peers_of_a_240_host() {
+        let raw = r#"[
+            {"id":"1","name":"Work Mac","dns":"work.tail1234.ts.net","url":"https://Work.tail1234.ts.net:7443/","available":true,"canWake":true},
+            {"id":"2","name":"Desk PC","dns":"desk.tail1234.ts.net","url":"","available":false},
+            {"id":"3","name":"Plain http","url":"http://192.168.1.9:7444","available":true},
+            {"id":"4","name":"No address"}]"#;
+        let rows: Vec<PeerRow> = serde_json::from_str(raw).unwrap();
+        let origins: Vec<_> = rows.iter().map(PeerRow::origin).collect();
+        assert_eq!(origins[0].as_deref(), Some("https://work.tail1234.ts.net:7443"));
+        assert_eq!(origins[1].as_deref(), Some("https://desk.tail1234.ts.net:7443"));
+        assert_eq!(origins[2..], [None, None]);
+        assert!(rows[0].available && !rows[1].available);
+    }
+
+    #[test]
+    fn only_https_hosts_from_240_offer_peers() {
+        let https = "https://work.tail1234.ts.net:7443";
+        for version in ["2.4.0", "v2.4.0", "2.4.1", "2.10.0", "3.0", "2.4.0-beta1"] {
+            assert!(offers_peers(https, version), "{version}");
+        }
+        for version in ["2.3.2", "", "unknown", "1.9.9"] {
+            assert!(!offers_peers(https, version), "{version}");
+        }
+        assert!(!offers_peers("http://100.64.0.7:7444", "2.4.0"));
     }
 }

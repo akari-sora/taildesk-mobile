@@ -11,7 +11,7 @@ enum CoreEvent: Equatable {
     case error(String)
     /// 1：連上了，或斷線後在寬限時間內恢復
     case connected
-    /// 2：ICE 回報斷線，可能自己恢復，工作階段還在
+    /// 2：主機沒有回應（2 秒沒有封包，或 ICE 回報斷線），可能自己恢復，工作階段還在
     case disconnected
     /// 3：游標形狀（CSS 游標名稱）
     case cursorShape(String)
@@ -21,12 +21,18 @@ enum CoreEvent: Equatable {
     case sasResult(ok: Bool)
     /// 7：連線沒了，工作階段已經結束
     case connectionLost
+    /// 7，detail 是 "no-answer"：回到前景時問了一次，主機沒有回應
+    case lostOnReturn
     /// 8：有字元送不出去（主機是 Linux）。數量讀不懂時是 0
     case textNotSent(count: Int)
     /// 9：畫面大小
     case videoSize(width: Int, height: Int)
     /// 10：主機有沒有把游標畫進畫面
     case cursorEmbedded(Bool)
+    /// 14：另一台裝置接管了，主機馬上會關掉這一個
+    case takenOver
+    /// 15：控制方向反過來了，換主機那台在控制
+    case directionSwitched
     /// 不認得的數字，或 detail 讀不懂
     case unknown(kind: Int32)
 
@@ -47,7 +53,7 @@ enum CoreEvent: Equatable {
         case 6:
             return .sasResult(ok: false)
         case 7:
-            return .connectionLost
+            return detail == "no-answer" ? .lostOnReturn : .connectionLost
         case 8:
             let count = Int(detail.trimmingCharacters(in: .whitespaces)) ?? 0
             return .textNotSent(count: max(0, count))
@@ -56,6 +62,10 @@ enum CoreEvent: Equatable {
             return .videoSize(width: size.width, height: size.height)
         case 10:
             return .cursorEmbedded(detail == "1")
+        case 14:
+            return .takenOver
+        case 15:
+            return .directionSwitched
         default:
             return .unknown(kind: kind)
         }
@@ -151,15 +161,21 @@ enum UserNotice: Equatable {
     case reverseControl
     case hostBusy
     case rejected(status: Int)
+    /// 主機自己說的理由，原樣顯示
+    case hostSaid(String)
     case hostPermissionsMissing
     case noDisplay
     case cannotDecode
     case gaveUpReconnecting
+    case videoBlocked
+    case takenOver
+    case directionSwitched
     case connectFailed(ConnectFailureReason)
     case noLocalInterface(tailscale: Bool)
     case textNotSent(count: Int)
     case sasSent
     case sasFailed
+    case viewOnly
     case hevcFallback
     case untestedHostVersion(String)
     case protocolCheckedHostVersion(String)
@@ -181,6 +197,8 @@ enum UserNotice: Equatable {
             return LocalizedMessage("end_host_busy")
         case .rejected(let status):
             return LocalizedMessage("end_host_refused", String(status))
+        case .hostSaid(let words):
+            return LocalizedMessage("end_host_said", words)
         case .hostPermissionsMissing:
             return LocalizedMessage("end_host_not_ready")
         case .noDisplay:
@@ -189,6 +207,12 @@ enum UserNotice: Equatable {
             return LocalizedMessage("end_cannot_decode")
         case .gaveUpReconnecting:
             return LocalizedMessage("end_gave_up")
+        case .videoBlocked:
+            return LocalizedMessage("end_video_blocked")
+        case .takenOver:
+            return LocalizedMessage("end_taken_over")
+        case .directionSwitched:
+            return LocalizedMessage("end_direction_switched")
         case .connectFailed(let reason):
             if let detail = reason.detail {
                 return LocalizedMessage(key: "end_connect_failed_detail", args: [detail])
@@ -206,6 +230,8 @@ enum UserNotice: Equatable {
             return LocalizedMessage("notice_sas_sent")
         case .sasFailed:
             return LocalizedMessage("notice_sas_failed")
+        case .viewOnly:
+            return LocalizedMessage("notice_view_only")
         case .hevcFallback:
             return LocalizedMessage("notice_fallback_h264")
         case .untestedHostVersion(let version):
@@ -219,13 +245,13 @@ enum UserNotice: Equatable {
 /// 一次連線嘗試、或一個進行中的工作階段，為什麼沒了
 enum AttemptFailure: Equatable {
     case invalidAddress
-    /// 主機回了 200 以外的狀態；code 是錯誤內文的 `code` 欄位
-    case http(status: Int, code: String?)
+    /// 主機回了 200 以外的狀態；code 是錯誤內文的 `code` 欄位，hostWords 是主機說的理由（只給使用者看）
+    case http(status: Int, code: String?, hostWords: String? = nil)
     /// 連不到主機、逾時
     case network
     /// 回了 200 但內容讀不懂
     case badResponse
-    /// `/api/status` 說主機沒有螢幕錄製或控制輸入的權限
+    /// `/api/status` 說 Mac 主機沒有螢幕錄製的權限
     case hostNotReady
     case noDisplay
     /// `tr_session_prepare` 沒有給 handle 或 offer（多半是沒有可用的網路介面）
@@ -238,6 +264,11 @@ enum AttemptFailure: Equatable {
     case engineError(String)
     /// 事件 7
     case connectionLost
+    case lostOnReturn
+    /// 事件 14，或重連前從 `/api/status` 看出來的（見 `Takeover`）
+    case takenOver
+    /// 事件 15
+    case directionSwitched
 }
 
 /// 連線嘗試失敗、或工作階段結束之後要做什麼
@@ -262,6 +293,22 @@ struct SessionSituation: Equatable {
     var reconnectAttempt: UInt32
     /// 「螢幕不見了就重讀 status 再試」這一次機會用掉了沒
     var displayRetryUsed: Bool
+    /// 連續幾個工作階段的影像（UDP）從頭到尾沒連上，包括剛結束的這一個（見 `LinkCount`）
+    var sessionsThatNeverCameUp = 0
+}
+
+/// 數連續幾個工作階段的影像從頭到尾沒連上。主機的 HTTP 有回應、影像連兩次都連不上，就是 UDP 被擋了
+struct LinkCount: Equatable {
+    private(set) var neverCameUp = 0
+
+    mutating func ended(cameUp: Bool) {
+        neverCameUp = cameUp ? 0 : neverCameUp + 1
+    }
+
+    /// 連主機都連不到：是網路的問題，重新算
+    mutating func hostUnreachable() {
+        neverCameUp = 0
+    }
 }
 
 /// 解碼失敗之後要做什麼
@@ -328,6 +375,12 @@ struct SessionPolicy {
             return .sessionEnded(.engineError(message))
         case .connectionLost:
             return .sessionEnded(.connectionLost)
+        case .lostOnReturn:
+            return .sessionEnded(.lostOnReturn)
+        case .takenOver:
+            return .sessionEnded(.takenOver)
+        case .directionSwitched:
+            return .sessionEnded(.directionSwitched)
         case .cursorShape(let name):
             return .setCursorShape(name)
         case .cursorEmbedded(let embedded):
@@ -355,25 +408,43 @@ struct SessionPolicy {
             return .stop(.hostPermissionsMissing)
         case .noDisplay:
             return .stop(.noDisplay)
-        case .http(let status, let code):
+        case .takenOver:
+            // 自己連回去會把對方踢掉，要使用者決定
+            return .stop(.takenOver)
+        case .directionSwitched:
+            return .stop(.directionSwitched)
+        case .http(let status, let code, let hostWords):
+            let said = hostWords.map { UserNotice.hostSaid($0) }
             switch status {
             case 401:
                 // 不自動重試錯的權杖（規格 4.2）
                 return .askForToken(.tokenRequired)
             case 403:
-                return .stop(.forbidden)
+                return .stop(said ?? .forbidden)
             case 404:
                 return situation.displayRetryUsed ? .stop(.displayNotFound) : .retryNowAfterStatusRefresh
             case 409:
-                return .stop(code == "reverse-control" ? .reverseControl : .hostBusy)
+                return .stop(code == "reverse-control" ? .reverseControl : said ?? .hostBusy)
             case 429:
-                return .stop(.hostBusy)
+                return .stop(said ?? .hostBusy)
             case 400..<500:
-                return .stop(.rejected(status: status))
+                return .stop(said ?? .rejected(status: status))
             default:
                 return transientStep(failure, situation)
             }
-        case .network, .badResponse, .prepareFailed, .startFailed, .connectTimeout, .engineError, .connectionLost:
+        case .lostOnReturn:
+            // 使用者人在這裡，離開期間斷的：不等，從第 1 次算
+            return .retry(afterMs: 0, attempt: 0)
+        case .connectTimeout, .connectionLost:
+            switch situation.sessionsThatNeverCameUp {
+            case 0:
+                return transientStep(failure, situation)
+            case 1:
+                return retryStep(situation)
+            default:
+                return .stop(.videoBlocked)
+            }
+        case .network, .badResponse, .prepareFailed, .startFailed, .engineError:
             return transientStep(failure, situation)
         }
     }
@@ -383,6 +454,10 @@ struct SessionPolicy {
         guard situation.everEstablished else {
             return .stop(firstAttemptNotice(failure))
         }
+        return retryStep(situation)
+    }
+
+    private func retryStep(_ situation: SessionSituation) -> NextStep {
         let delay = reconnectDelayMs(situation.reconnectAttempt, situation.isDirectMode)
         if delay < 0 {
             return .stop(.gaveUpReconnecting)
@@ -398,17 +473,17 @@ struct SessionPolicy {
             return .connectFailed(.unreachable)
         case .badResponse:
             return .connectFailed(.badResponse)
-        case .http(let status, _):
-            return .connectFailed(.httpStatus(status))
+        case .http(let status, _, let hostWords):
+            return hostWords.map { .hostSaid($0) } ?? .connectFailed(.httpStatus(status))
         case .startFailed(let code):
             return .connectFailed(.startFailed(code: code))
         case .connectTimeout:
             return .connectFailed(.timeout)
         case .engineError(let message):
             return .connectFailed(.engine(message))
-        case .connectionLost:
+        case .connectionLost, .lostOnReturn:
             return .connectFailed(.lostBeforePicture)
-        case .invalidAddress, .hostNotReady, .noDisplay:
+        case .invalidAddress, .hostNotReady, .noDisplay, .takenOver, .directionSwitched:
             return .connectFailed(.unspecified)
         }
     }

@@ -355,26 +355,4 @@ object Discovery {
             }
             .sortedBy { it.displayName.lowercase() }
     }
-
-    /**
-     * 把 API 匯入、且探測確認是 TailRemote 的裝置併進已存清單：
-     * [confirmedOrigins] 之外的不存，避免沒跑 TailRemote 或離線的裝置
-     * 灌滿上限、把連過的擠掉。同 origin 已存在就保留已存的
-     * （名稱、螢幕選擇不被蓋掉），新的加在後面。
-     */
-    fun mergeImported(
-        saved: List<SavedHost>,
-        imported: List<ApiDevice>,
-        confirmedOrigins: Set<String>
-    ): List<SavedHost> {
-        var result = saved
-        for (device in desktopCandidates(imported)) {
-            val origin = device.probeOrigin ?: continue
-            if (origin !in confirmedOrigins) continue
-            if (SavedHosts.find(result, origin) != null) continue
-            if (result.size >= SavedHosts.MAX_HOSTS) break
-            result = result + SavedHost(name = device.displayName, address = origin)
-        }
-        return result.take(SavedHosts.MAX_HOSTS)
-    }
 }

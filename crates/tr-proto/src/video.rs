@@ -16,10 +16,10 @@ pub fn split_annexb_bodies(data: &[u8]) -> Vec<&[u8]> {
         let is_3 = !is_4 && data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1;
 
         if is_4 || is_3 {
-            if let Some(s) = nal_start {
-                if s < i {
-                    nalus.push(&data[s..i]);
-                }
+            if let Some(s) = nal_start
+                && s < i
+            {
+                nalus.push(&data[s..i]);
             }
             let step = if is_4 { 4 } else { 3 };
             nal_start = Some(i + step);
@@ -28,10 +28,10 @@ pub fn split_annexb_bodies(data: &[u8]) -> Vec<&[u8]> {
             i += 1;
         }
     }
-    if let Some(s) = nal_start {
-        if s < len {
-            nalus.push(&data[s..]);
-        }
+    if let Some(s) = nal_start
+        && s < len
+    {
+        nalus.push(&data[s..]);
     }
     nalus
 }

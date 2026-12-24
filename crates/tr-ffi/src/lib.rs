@@ -1,6 +1,9 @@
 #[cfg(any(target_os = "android", feature = "host-typecheck"))]
 pub mod android_decoder;
+#[cfg(any(target_os = "android", feature = "host-typecheck"))]
+pub mod android_output;
 pub mod decoder_logic;
+pub mod frame_counts;
 pub mod jni_logic;
 
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -15,9 +18,9 @@ use tr_proto::video::{ParsedAccessUnit, VideoCodecKind};
 use tr_proto::viewport::{video_rect_in_view, view_point_to_video};
 use tr_proto::wire::MouseButton;
 use tr_rtc::engine::{
-    EngineCommand, PreparedRtcSession, RunningRtcHandle, SessionCallbacks, SessionEndReason,
+    EngineCommand, PreparedRtcSession, RunningRtcHandle, SessionCallbacks, SessionEndReason, SessionStats,
 };
-use tr_input::TextInputMode;
+use tr_input::{MagnifyPhase, TextInputMode};
 use tr_rtc::net_probe::{UdpBindPolicy, bind_session_udp, enumerate_local_interfaces};
 
 /// `TrEventCallback` 的 event_kind。1 到 6 和 -1 是原本就有的，數字不能改；7 之後是後來加的。
@@ -30,7 +33,8 @@ pub mod event_kind {
     pub const DISPLAY_CHANGED: i32 = 4;
     pub const SAS_OK: i32 = 5;
     pub const SAS_FAIL: i32 = 6;
-    /// 連線沒了、工作階段已經結束（斷線超過寬限時間，或對方關閉）
+    /// 連線沒了、工作階段已經結束。detail 是原因："connection-lost"、"never-connected"（UDP 一包都沒通）、
+    /// "no-answer"（回到前景時主機沒有動靜，可以馬上重連）
     pub const CONNECTION_LOST: i32 = 7;
     /// 有字元送不出去，detail 是十進位的字元數
     pub const TEXT_NOT_SENT: i32 = 8;
@@ -38,6 +42,16 @@ pub mod event_kind {
     pub const VIDEO_SIZE: i32 = 9;
     /// 主機有沒有把游標畫進畫面，detail 是 "1" 或 "0"
     pub const CURSOR_EMBEDDED: i32 = 10;
+    /// 每秒一次的統計，detail 是 "來回毫秒,每秒張數,每秒千位元,掉包千分比"，沒量到的是 -1
+    pub const STATS: i32 = 11;
+    /// 主機的剪貼簿換了文字，detail 是內容
+    pub const CLIPBOARD_TEXT: i32 = 12;
+    /// 主機的剪貼簿換了東西，但內容太大或不是純文字：要用 `GET /api/clipboard` 去拿
+    pub const CLIPBOARD_CHANGED: i32 = 13;
+    /// 別的裝置連上這台主機，主機把這個工作階段關了（2.3.0 起）：不要自動重連，不然兩台會一直互踢
+    pub const SESSION_REPLACED: i32 = 14;
+    /// 主機上的人反過來開始看別台，主機把這個工作階段關了：一樣不要自動重連
+    pub const DIRECTION_SWITCHED: i32 = 15;
 }
 
 /// `tr_session_start_ios` 和 Android `startAndroidSession` 的回傳值
@@ -169,6 +183,24 @@ pub type TrIosVideoCallback = extern "C" fn(
 pub type TrEventCallback =
     extern "C" fn(user_data: *mut c_void, event_kind: i32, detail_utf8: *const c_char);
 
+/// 主機的訊息換成 (event_kind, detail)；App 用不到的回 `None`。兩個平台共用
+fn host_event(msg: InboundHostMessage) -> Option<(i32, String)> {
+    Some(match msg {
+        InboundHostMessage::CursorShape { cursor, .. } => (event_kind::CURSOR_SHAPE, cursor),
+        InboundHostMessage::DisplayConfigurationChanged => (event_kind::DISPLAY_CHANGED, "display-changed".into()),
+        InboundHostMessage::SasResult { ok: true, .. } => (event_kind::SAS_OK, "sas-ok".into()),
+        InboundHostMessage::SasResult { ok: false, .. } => (event_kind::SAS_FAIL, "sas-failed".into()),
+        InboundHostMessage::CursorEmbedded { embedded, .. } => {
+            (event_kind::CURSOR_EMBEDDED, if embedded { "1" } else { "0" }.into())
+        }
+        InboundHostMessage::ClipboardText(text) => (event_kind::CLIPBOARD_TEXT, text),
+        InboundHostMessage::ClipboardChanged => (event_kind::CLIPBOARD_CHANGED, String::new()),
+        InboundHostMessage::SessionReplaced => (event_kind::SESSION_REPLACED, "session-replaced".into()),
+        InboundHostMessage::DirectionSwitched => (event_kind::DIRECTION_SWITCHED, "direction-switched".into()),
+        _ => return None,
+    })
+}
+
 struct SendPtr(*mut c_void);
 unsafe impl Send for SendPtr {}
 
@@ -220,22 +252,14 @@ impl SessionCallbacks for IosCallbackBridge {
     }
 
     fn on_host_message(&mut self, msg: InboundHostMessage) {
-        match msg {
-            InboundHostMessage::CursorShape { cursor, .. } => {
-                self.emit_event(event_kind::CURSOR_SHAPE, &cursor)
-            }
-            InboundHostMessage::DisplayConfigurationChanged => {
-                self.emit_event(event_kind::DISPLAY_CHANGED, "display-changed")
-            }
-            InboundHostMessage::SasResult { ok: true, .. } => self.emit_event(event_kind::SAS_OK, "sas-ok"),
-            InboundHostMessage::SasResult { ok: false, .. } => {
-                self.emit_event(event_kind::SAS_FAIL, "sas-failed")
-            }
-            InboundHostMessage::CursorEmbedded { embedded, .. } => {
-                self.emit_event(event_kind::CURSOR_EMBEDDED, if embedded { "1" } else { "0" })
-            }
-            _ => {}
+        if let Some((kind, detail)) = host_event(msg) {
+            self.emit_event(kind, &detail);
         }
+    }
+
+    fn on_stats(&mut self, stats: SessionStats) {
+        let [round_trip, frames, kilobits, loss, _] = jni_logic::stats_for_java(&stats, None);
+        self.emit_event(event_kind::STATS, &format!("{round_trip},{frames},{kilobits},{loss}"));
     }
 
     fn on_connection_state(&mut self, connected: bool) {
@@ -248,10 +272,14 @@ impl SessionCallbacks for IosCallbackBridge {
     }
 
     fn on_session_ended(&mut self, reason: SessionEndReason) {
-        // 自己關的不用通知；引擎錯誤已經用 -1 報過了
-        if reason == SessionEndReason::ConnectionLost {
-            self.emit_event(event_kind::CONNECTION_LOST, "connection-lost");
-        }
+        let detail = match reason {
+            SessionEndReason::ConnectionLost => "connection-lost",
+            SessionEndReason::NeverConnected => "never-connected",
+            SessionEndReason::NoAnswer => "no-answer",
+            // 自己關的不用通知；引擎錯誤已經用 -1 報過了
+            SessionEndReason::LocalShutdown | SessionEndReason::EngineError(_) => return,
+        };
+        self.emit_event(event_kind::CONNECTION_LOST, detail);
     }
 
     fn on_text_not_sent(&mut self, count: u32) {
@@ -273,6 +301,10 @@ pub extern "C" fn tr_probe_interfaces_json() -> *mut c_char {
     .unwrap_or(ptr::null_mut())
 }
 
+/// 釋放這個函式庫給出去的字串。空指標什麼都不做。
+///
+/// # Safety
+/// `ptr` 是空指標，或是這個函式庫回傳、還沒釋放過的字串。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tr_free_string(ptr: *mut c_char) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
@@ -309,6 +341,22 @@ pub unsafe extern "C" fn tr_session_prepare(
     hevc_level_id: u8,
     out_offer_sdp: *mut *mut c_char,
 ) -> *mut TrSessionHandle {
+    // C 這邊（iOS）不播主機的聲音，邀請裡就不要
+    unsafe { prepare(require_tailscale, explicit_bind, hint_ip_utf8, hevc_level_id, false, out_offer_sdp) }
+}
+
+/// [`tr_session_prepare`] 多一個 `sound`：邀請裡要不要主機的聲音。false 的邀請和沒有這個功能時一樣
+///
+/// # Safety
+/// 和 [`tr_session_prepare`] 相同
+pub(crate) unsafe fn prepare(
+    require_tailscale: bool,
+    explicit_bind: bool,
+    hint_ip_utf8: *const c_char,
+    hevc_level_id: u8,
+    sound: bool,
+    out_offer_sdp: *mut *mut c_char,
+) -> *mut TrSessionHandle {
     catch_unwind(AssertUnwindSafe(|| {
         // 沒有地方放 offer 的工作階段沒辦法用，還沒綁 socket 就先回去
         if out_offer_sdp.is_null() {
@@ -317,12 +365,11 @@ pub unsafe extern "C" fn tr_session_prepare(
         // 先寫空指標：後面任何一步失敗，呼叫端都不會讀到沒初始化的值
         unsafe { *out_offer_sdp = ptr::null_mut() };
         let mut hints = Vec::new();
-        if !hint_ip_utf8.is_null() {
-            if let Ok(s) = unsafe { CStr::from_ptr(hint_ip_utf8) }.to_str() {
-                if let Ok(ip) = s.parse::<IpAddr>() {
-                    hints.push(ip);
-                }
-            }
+        if !hint_ip_utf8.is_null()
+            && let Ok(s) = unsafe { CStr::from_ptr(hint_ip_utf8) }.to_str()
+            && let Ok(ip) = s.parse::<IpAddr>()
+        {
+            hints.push(ip);
         }
         let policy = if explicit_bind {
             UdpBindPolicy::ExplicitInterfaceIp
@@ -333,7 +380,7 @@ pub unsafe extern "C" fn tr_session_prepare(
             return ptr::null_mut();
         };
         let lvl = if hevc_level_id > 0 { Some(hevc_level_id) } else { None };
-        let Ok(prepared) = PreparedRtcSession::create(sock, &cands, lvl, false) else {
+        let Ok(prepared) = PreparedRtcSession::create(sock, &cands, lvl, sound) else {
             return ptr::null_mut();
         };
         unsafe { hand_out_prepared(prepared, out_offer_sdp) }
@@ -433,6 +480,10 @@ pub extern "C" fn tr_session_wheel(
     );
 }
 
+/// 一次實體按鍵的按下或放開，`w3c_code_utf8` 是 W3C `code`（例如 "KeyA"、"ShiftRight"）。
+///
+/// # Safety
+/// `handle` 是空指標或還沒銷毀的工作階段；`w3c_code_utf8` 是空指標，或指向以 NUL 結尾的字串。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tr_session_key(
     handle: *mut TrSessionHandle,
@@ -455,11 +506,36 @@ pub unsafe extern "C" fn tr_session_key(
     }
 }
 
+/// 雙指捏合，位置是目前的游標。phase：0 開始、1 變化、2 結束，其他值略過；
+/// amount 是這一步放大多少（0.1 是放大一成，負的是縮小）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tr_session_magnify(handle: *mut TrSessionHandle, phase: i32, amount: f32) {
+    if let Some(phase) = MagnifyPhase::from_code(phase) {
+        send_to(handle, EngineCommand::Magnify { phase, amount });
+    }
+}
+
+/// 放開所有還按著的滑鼠鍵和按鍵，修飾鍵歸零。工作階段照常。
+#[unsafe(no_mangle)]
+pub extern "C" fn tr_session_release_held(handle: *mut TrSessionHandle) {
+    send_to(handle, EngineCommand::ReleaseAllHeld);
+}
+
+/// App 回到前景時呼叫：主機 1.2 秒內沒有動靜就結束（`CONNECTION_LOST`，detail 是 "no-answer"），可以馬上重連。
+#[unsafe(no_mangle)]
+pub extern "C" fn tr_session_check_alive(handle: *mut TrSessionHandle) {
+    send_to(handle, EngineCommand::CheckAlive);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn tr_session_set_modifiers(handle: *mut TrSessionHandle, mods: u8) {
     send_to(handle, EngineCommand::SetModifiers { mods });
 }
 
+/// 輸入法打出來的一段文字。
+///
+/// # Safety
+/// `handle` 是空指標或還沒銷毀的工作階段；`text_utf8` 是空指標，或指向以 NUL 結尾的字串。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tr_session_text_input(handle: *mut TrSessionHandle, text_utf8: *const c_char) {
     if text_utf8.is_null() {

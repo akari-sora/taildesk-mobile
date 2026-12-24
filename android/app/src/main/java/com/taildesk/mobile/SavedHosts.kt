@@ -20,8 +20,8 @@ data class SavedHost(
 )
 
 object SavedHosts {
-    /** 最多記幾台；超過就把最舊的（清單尾巴）丟掉 */
-    const val MAX_HOSTS = 12
+    /** 最多記幾台。滿了就不收新的（[isFull]），已經在清單裡的不會被擠掉 */
+    const val MAX_HOSTS = 100
 
     /**
      * 把位址裡的 token 參數拿掉，其他查詢參數留著。
@@ -45,18 +45,22 @@ object SavedHosts {
         return host.ifBlank { stripToken(address) }
     }
 
-    /**
-     * 把一台主機放進清單最前面（最近使用的在最上面）。
-     * 同一個位址已經在清單裡就更新它、不重複：名稱有給新的才換，
-     * 螢幕 id 有給新的才換，沒給就留舊的。
-     */
     /** 裝置身分：正規化 origin；解析不了就退回拿掉 token 的原字串 */
     fun identity(address: String): String =
         Discovery.normalizeOrigin(address) ?: stripToken(address)
 
+    /** 清單滿了而且這個位址不在裡面：[upsert] 不會收它，呼叫端要告訴使用者 */
+    fun isFull(hosts: List<SavedHost>, address: String): Boolean =
+        hosts.size >= MAX_HOSTS && find(hosts, address) == null
+
+    /**
+     * 把一台主機放進清單最前面（最近使用的在最上面）。
+     * 同一個位址已經在清單裡就更新它、不重複：名稱有給新的才換，
+     * 螢幕 id 有給新的才換，沒給就留舊的。清單滿了（[isFull]）就原樣回傳。
+     */
     fun upsert(hosts: List<SavedHost>, host: SavedHost): List<SavedHost> {
         val address = identity(host.address)
-        if (address.isEmpty()) return hosts
+        if (address.isEmpty() || isFull(hosts, address)) return hosts
         val existing = hosts.firstOrNull { identity(it.address) == address }
         val merged = SavedHost(
             name = host.name.trim().ifBlank { existing?.name ?: defaultName(address) },
@@ -68,8 +72,49 @@ object SavedHosts {
                 ?: existing?.broadcast,
             subnet = host.subnet?.let { Discovery.normalizeSubnet(it) } ?: existing?.subnet
         )
-        return (listOf(merged) + hosts.filter { identity(it.address) != address })
-            .take(MAX_HOSTS)
+        return listOf(merged) + hosts.filter { identity(it.address) != address }
+    }
+
+    /**
+     * 連上一台主機之後記下它。使用者自己取的名字不會被主機報的名字蓋掉。
+     * 這次實際看的是哪個螢幕不記：選好的螢幕可能只是暫時不在，退回主螢幕看一次不算改選。
+     * [chosenDisplay] 是連線前就選好、還沒跟著主機存下來的那一個（沒有就是 null）。
+     */
+    fun afterConnect(
+        hosts: List<SavedHost>,
+        address: String,
+        hostName: String,
+        chosenDisplay: String?
+    ): List<SavedHost> {
+        val existing = find(hosts, address)
+        return upsert(
+            hosts,
+            SavedHost(existing?.name ?: hostName, address, existing?.displayId ?: chosenDisplay)
+        )
+    }
+
+    /** 加進確認過的電腦，排在已存的後面；已經有的略過，放不下的不加 */
+    fun add(hosts: List<SavedHost>, found: List<SavedHost>): List<SavedHost> {
+        var result = hosts
+        for (host in found) {
+            val address = identity(host.address)
+            if (address.isEmpty() || find(result, address) != null || result.size >= MAX_HOSTS) continue
+            result = result + host.copy(address = address)
+        }
+        return result
+    }
+
+    /** 改名，不動順序；空白的名字不算 */
+    fun rename(hosts: List<SavedHost>, address: String, name: String): List<SavedHost> {
+        val clean = name.trim().ifEmpty { return hosts }
+        return hosts.map { if (identity(it.address) == identity(address)) it.copy(name = clean) else it }
+    }
+
+    /** 這個位址要先開 Tailscale 才連得到：https（Serve 模式）或 100.64/10 */
+    fun needsTailscale(address: String): Boolean {
+        val origin = identity(address)
+        return origin.startsWith("https://") ||
+            HostEndpoint.isTailscaleIpv4(origin.substringAfter("://").substringBefore(':'))
     }
 
     fun remove(hosts: List<SavedHost>, address: String): List<SavedHost> =
@@ -92,7 +137,7 @@ object SavedHosts {
         val cleanBroadcast = broadcast?.trim()
             ?.takeIf { Discovery.isValidBroadcast(it, cleanSubnet ?: "") }
         return hosts.map { host ->
-            if (host.address == stripToken(address) &&
+            if (identity(host.address) == identity(address) &&
                 !(onlyIfNoMac && host.mac?.let { Discovery.normalizeMac(it) } != null)
             ) {
                 host.copy(
@@ -142,7 +187,6 @@ object SavedHosts {
                     },
                 subnet = fields.getOrNull(5)?.let { Discovery.normalizeSubnet(it) }
             )
-            if (out.size >= MAX_HOSTS) break
         }
         return out
     }

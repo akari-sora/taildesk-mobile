@@ -387,6 +387,40 @@ enum Discovery {
             }
             .sorted { $0.displayName.lowercased() < $1.displayName.lowercased() }
     }
+
+    /// 一次最多問 `limit` 台，問完一台補一台：離線的電腦要等滿逾時，一口氣全開會互相拖慢
+    static func probeAll(
+        _ addresses: [String],
+        limit: Int = 16,
+        probe: @escaping @Sendable (String) async -> ProbeResult,
+        onResult: @MainActor (String, ProbeResult) -> Void
+    ) async {
+        await withTaskGroup(of: (String, ProbeResult).self) { group in
+            var waiting = addresses[...]
+            for address in waiting.prefix(limit) {
+                group.addTask { (address, await probe(address)) }
+            }
+            waiting = waiting.dropFirst(limit)
+            while let (address, result) = await group.next() {
+                await onResult(address, result)
+                if let next = waiting.popFirst() {
+                    group.addTask { (next, await probe(next)) }
+                }
+            }
+        }
+    }
+
+    /// 在線的排前面，兩組裡面都照原本的順序
+    static func onlineFirst(_ devices: [SavedDevice], online: Set<String>) -> [SavedDevice] {
+        devices.filter { online.contains($0.address) } + devices.filter { !online.contains($0.address) }
+    }
+
+    /// 400 或 401 才是憑證本身不對；而且只有存著的那一組就是被拒絕的這一組時才清掉
+    static func shouldClearCredential(
+        status: Int, used: (id: String, secret: String), stored: (id: String?, secret: String?)
+    ) -> Bool {
+        (status == 400 || status == 401) && used.id == stored.id && used.secret == stored.secret
+    }
 }
 
 /// 記住的裝置：名稱加位址（不含 token）。存在 UserDefaults，
@@ -404,7 +438,8 @@ struct SavedDevice: Codable, Equatable {
 }
 
 enum SavedDevices {
-    static let maxDevices = 12
+    /// 最多記幾台。滿了就不收新的（`isFull`），已經在清單裡的不會被擠掉
+    static let maxDevices = 100
     private static let key = "taildesk.savedDevices"
     private static let suffixKey = "taildesk.tailnetSuffix"
 
@@ -423,12 +458,13 @@ enum SavedDevices {
             return decoded.compactMap { device in
                 let address = identity(device.address)
                 guard !address.isEmpty, seen.insert(address).inserted else { return nil }
-                return SavedDevice(name: device.name, address: address)
+                var clean = device
+                clean.address = address
+                return clean
             }
         }
         set {
-            let trimmed = Array(newValue.prefix(maxDevices))
-            if let data = try? JSONEncoder().encode(trimmed) {
+            if let data = try? JSONEncoder().encode(newValue) {
                 UserDefaults.standard.set(data, forKey: key)
             }
         }
@@ -463,11 +499,29 @@ enum SavedDevices {
         return host.split(separator: ":").first.map(String.init) ?? host
     }
 
-    /// 放進清單最前面；同位址更新不重複。名稱沒給就留舊的。
+    /// 清單滿了而且這個位址不在裡面：`upsert` 不會收它，呼叫端要告訴使用者
+    static func isFull(for address: String) -> Bool {
+        let clean = identity(address)
+        let devices = all
+        return devices.count >= maxDevices && !devices.contains { $0.address == clean }
+    }
+
+    /// 改名，不動順序
+    static func rename(address: String, to name: String) {
+        let clean = identity(address)
+        all = all.map { device in
+            guard device.address == clean else { return device }
+            var renamed = device
+            renamed.name = name
+            return renamed
+        }
+    }
+
+    /// 放進清單最前面；同位址更新不重複。名稱沒給就留舊的。清單滿了（`isFull`）就不動。
     @discardableResult
     static func upsert(name: String, address: String) -> [SavedDevice] {
         let clean = identity(address)
-        guard !clean.isEmpty else { return all }
+        guard !clean.isEmpty, !isFull(for: clean) else { return all }
         let existing = all.first { $0.address == clean }
         let merged = SavedDevice(
             name: name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -493,8 +547,9 @@ enum SavedDevices {
             Discovery.isValidBroadcast($0, subnet: cleanSubnet ?? "")
                 ? $0.trimmingCharacters(in: .whitespaces) : nil
         }
+        let clean = identity(address)
         all = all.map { device in
-            guard device.address == stripToken(address),
+            guard device.address == clean,
                   !(onlyIfNoMac && device.mac.flatMap(Discovery.normalizeMac) != nil)
             else { return device }
             var updated = device

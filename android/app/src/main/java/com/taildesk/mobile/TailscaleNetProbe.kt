@@ -86,6 +86,18 @@ object TailscaleNetProbe {
         return bestLevel
     }
 
+    /**
+     * 這種編碼的解碼器最大能接多寬多高。看的是 `AMediaCodec_createDecoderByType` 會挑到的那一個：
+     * 清單裡第一個支援這種編碼的。
+     */
+    fun queryDecoderLimit(hevc: Boolean): PixelSize? {
+        val type = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        val decoder = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .firstOrNull { info -> !info.isEncoder && info.supportedTypes.any { it.equals(type, true) } }
+        val video = decoder?.getCapabilitiesForType(type)?.videoCapabilities ?: return null
+        return PixelSize(video.supportedWidths.upper, video.supportedHeights.upper)
+    }
+
     fun runFullProbe(context: Context): ProbeReport = ProbeReport(
         vpnTailscaleIp = findTailscaleVpnIpv4(context),
         // 原生那邊配置字串失敗時會回 null

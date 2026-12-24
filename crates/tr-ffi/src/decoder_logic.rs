@@ -3,16 +3,14 @@
 //! 這個模組在所有平台都會編譯，在桌面主機上用單元測試檢查；`android_decoder` 只負責照這裡的
 //! 結論去呼叫 AMediaCodec。這裡通過測試不代表在真機上跑過。
 
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 use tr_proto::video::VideoCodecKind;
 
 /// `AMediaCodec_dequeueInputBuffer` 等輸入緩衝區的時間上限。
 /// 這段時間 IO 執行緒是卡住的（輸入和網路都在同一條），所以不能長。
 /// 5 ms 是本專案自己取的值，還沒在真機上量過。
 pub const INPUT_DEQUEUE_TIMEOUT_US: i64 = 5_000;
-
-/// 一次呼叫最多處理幾個輸出事件，避免解碼器一直有東西吐的時候卡住 IO 執行緒。
-/// 本專案自己取的值。
-pub const MAX_OUTPUT_EVENTS_PER_CALL: u32 = 16;
 
 /// SPS 讀不出大小、App 也沒給過要求的畫面大小時，設定解碼器用的最後備援。
 /// 解碼器開始輸出後會用實際格式回報真正的大小。1280x720 是本專案自己取的值。
@@ -257,6 +255,65 @@ pub fn input_size_hint(needed: usize) -> i32 {
     i32::try_from(wanted).unwrap_or(i32::MAX)
 }
 
+/// 已經交給解碼器、還沒出來的畫面。用時間戳認是哪一張。
+///
+/// 解碼器可以丟掉畫面（那張永遠不會出來），所以出來一張時，比它舊的都當成已經處理完。
+#[derive(Debug, Default)]
+pub struct InFlight {
+    fed: VecDeque<(u64, Instant)>,
+}
+
+/// 交出去這麼久還沒出來的畫面當成不會出來了。硬體解碼一張不超過幾十毫秒
+pub const OUTPUT_GIVE_UP: Duration = Duration::from_secs(1);
+
+impl InFlight {
+    pub fn fed(&mut self, pts_us: u64, now: Instant) {
+        self.fed.push_back((pts_us, now));
+    }
+
+    /// 這張畫面從交出去到出來花了多久；不認得的時間戳回 `None`
+    pub fn came_out(&mut self, pts_us: u64, now: Instant) -> Option<Duration> {
+        let index = self.fed.iter().position(|(pts, _)| *pts == pts_us)?;
+        let at = self.fed.drain(..=index).next_back().map(|(_, at)| at)?;
+        Some(now.saturating_duration_since(at))
+    }
+
+    /// 還有沒有畫面值得等
+    pub fn waiting(&mut self, now: Instant) -> bool {
+        while self.fed.front().is_some_and(|(_, at)| now.saturating_duration_since(*at) >= OUTPUT_GIVE_UP) {
+            self.fed.pop_front();
+        }
+        !self.fed.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.fed.clear();
+    }
+}
+
+/// 一段時間裡每張畫面解碼花的時間，取出中位數後重新開始
+#[derive(Debug, Default)]
+pub struct LatencyWindow {
+    taken: Vec<Duration>,
+}
+
+impl LatencyWindow {
+    /// 沒有人來取的時候也不會一直長大
+    const CAPACITY: usize = 1_024;
+
+    pub fn add(&mut self, took: Duration) {
+        if self.taken.len() < Self::CAPACITY {
+            self.taken.push(took);
+        }
+    }
+
+    pub fn take_median(&mut self) -> Option<Duration> {
+        let mut taken = std::mem::take(&mut self.taken);
+        taken.sort_unstable();
+        taken.get(taken.len() / 2).copied()
+    }
+}
+
 /// RTP 的 90 kHz 時間戳換成 MediaCodec 要的微秒
 pub fn pts_90khz_to_us(pts_90khz: u64) -> u64 {
     ((u128::from(pts_90khz) * 1_000_000) / 90_000) as u64
@@ -394,6 +451,40 @@ mod tests {
         assert_eq!(input_size_hint(10), MIN_INPUT_SIZE_HINT as i32);
         assert_eq!(input_size_hint(3 << 20), 6 << 20);
         assert_eq!(input_size_hint(usize::MAX), i32::MAX);
+    }
+
+    #[test]
+    fn in_flight_measures_each_picture_and_forgets_the_dropped_ones() {
+        let mut flight = InFlight::default();
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        assert!(!flight.waiting(t0));
+        flight.fed(100, t0);
+        flight.fed(200, t0 + ms(16));
+        flight.fed(300, t0 + ms(32));
+        assert!(flight.waiting(t0 + ms(33)));
+        // 100 被解碼器丟掉了：200 出來時一起忘掉
+        assert_eq!(flight.came_out(200, t0 + ms(40)), Some(ms(24)));
+        assert_eq!(flight.came_out(100, t0 + ms(41)), None);
+        assert!(flight.waiting(t0 + ms(41)));
+        // 300 一直沒出來：過了時間就不等了
+        assert!(!flight.waiting(t0 + ms(32) + OUTPUT_GIVE_UP));
+        assert_eq!(flight.came_out(300, t0 + ms(2000)), None);
+    }
+
+    #[test]
+    fn latency_window_gives_the_median_and_starts_again() {
+        let mut window = LatencyWindow::default();
+        assert_eq!(window.take_median(), None);
+        for ms in [30, 5, 10] {
+            window.add(Duration::from_millis(ms));
+        }
+        assert_eq!(window.take_median(), Some(Duration::from_millis(10)));
+        assert_eq!(window.take_median(), None);
+        for _ in 0..5_000 {
+            window.add(Duration::from_millis(1));
+        }
+        assert!(window.taken.len() <= LatencyWindow::CAPACITY);
     }
 
     #[test]

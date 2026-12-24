@@ -1,4 +1,4 @@
-//! C API 的單元測試。只綁本機回送位址，answer 由本機另一個 str0m 實例產生，不連任何主機。
+//! C API 的單元測試。只綁本機回送位址（驗證聲音開關的那一個照 App 的走法綁，但什麼都不送），answer 由本機另一個 str0m 實例產生，不連任何主機。
 
 use super::*;
 use std::sync::Arc;
@@ -350,4 +350,33 @@ fn probe_returns_a_json_array_that_can_be_freed() {
     let text = unsafe { CStr::from_ptr(json) }.to_str().unwrap().to_string();
     unsafe { tr_free_string(json) };
     assert!(serde_json::from_str::<serde_json::Value>(&text).unwrap().is_array());
+}
+
+/// 主機換人時送的兩句話要變成 App 看得到的事件；數字和 `taildesk_ffi.h`、`NativeBridge.kt` 一樣
+#[test]
+fn the_end_of_a_session_by_the_host_reaches_the_app() {
+    let event = |text| host_event(tr_proto::control::parse_host_message(text)).map(|(kind, _)| kind);
+    assert_eq!(event("session-replaced"), Some(14));
+    assert_eq!(event("direction-switched"), Some(15));
+    assert_eq!(event("something-else"), None);
+}
+
+/// The iPhone app and an Android app with the switch off must not get a sound track they do not play
+#[test]
+fn only_the_switch_puts_sound_into_the_offer() {
+    let offer = |make: &dyn Fn(*mut *mut c_char) -> *mut TrSessionHandle| {
+        let mut sdp: *mut c_char = ptr::null_mut();
+        let handle = make(&mut sdp);
+        assert!(!handle.is_null());
+        let text = unsafe { CStr::from_ptr(sdp) }.to_str().unwrap().to_string();
+        unsafe {
+            tr_free_string(sdp);
+            tr_session_destroy(handle);
+        }
+        text
+    };
+    let sound = |on: bool| offer(&|out| unsafe { prepare(false, false, ptr::null(), 0, on, out) });
+    assert!(!offer(&|out| unsafe { tr_session_prepare(false, false, ptr::null(), 0, out) }).contains("m=audio"));
+    assert!(!sound(false).contains("m=audio"));
+    assert!(sound(true).contains("m=audio"));
 }

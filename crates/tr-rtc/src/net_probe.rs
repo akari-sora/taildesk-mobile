@@ -72,14 +72,14 @@ pub fn enumerate_local_interfaces() -> Vec<DiscoveredInterface> {
                     None
                 };
 
-                if let Some(ip) = ip_opt {
-                    if is_usable_host_candidate(ip) {
-                        out.push(DiscoveredInterface {
-                            name,
-                            ip,
-                            is_tailscale: is_tailscale_ip(ip),
-                        });
-                    }
+                if let Some(ip) = ip_opt
+                    && is_usable_host_candidate(ip)
+                {
+                    out.push(DiscoveredInterface {
+                        name,
+                        ip,
+                        is_tailscale: is_tailscale_ip(ip),
+                    });
                 }
             }
             cur = ifa.ifa_next;
@@ -130,14 +130,12 @@ pub fn bind_session_udp(
         } else {
             "1.1.1.1:53"
         };
-        if let Ok(tmp) = UdpSocket::bind("0.0.0.0:0") {
-            if tmp.connect(probe_target).is_ok() {
-                if let Ok(local) = tmp.local_addr() {
-                    if is_usable_host_candidate(local.ip()) {
-                        candidates_ip.push(local.ip());
-                    }
-                }
-            }
+        if let Ok(tmp) = UdpSocket::bind("0.0.0.0:0")
+            && tmp.connect(probe_target).is_ok()
+            && let Ok(local) = tmp.local_addr()
+            && is_usable_host_candidate(local.ip())
+        {
+            candidates_ip.push(local.ip());
         }
     }
 

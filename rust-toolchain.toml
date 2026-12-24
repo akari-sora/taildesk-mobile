@@ -1,0 +1,5 @@
+# The version every build script uses. Cargo.toml's rust-version (1.89.0) is the oldest one that still compiles the code.
+[toolchain]
+channel = "1.96.1"
+components = ["clippy"]
+targets = ["aarch64-linux-android", "x86_64-linux-android"]

@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 連線畫面 -->
-    <string name="connect_subtitle">Mit einem TailRemote-Host verbinden</string>
     <string name="host_label">Host-Adresse</string>
     <string name="host_hint">https://… oder http://LAN-Adresse:Port</string>
     <string name="token_label">Token</string>
     <string name="token_hint">Leer lassen, wenn keines vorhanden ist</string>
-    <string name="token_helper">Nur im Direct-Modus nötig. Bleibt auf diesem Bildschirm und wird nicht auf dem Telefon gespeichert.</string>
+    <string name="token_helper">Nur im Direct-Modus nötig. Nach dem Verbinden wird es verschlüsselt auf diesem Telefon gespeichert. Es wird gelöscht, wenn Sie das Gerät vergessen.</string>
     <string name="connect">Verbinden</string>
     <string name="settings">Einstellungen</string>
     <string name="demo_mode">Demomodus</string>
@@ -24,7 +23,7 @@
     <string name="key_enter">Enter</string>
     <string name="key_backspace">Rücktaste</string>
     <string name="key_sticky_on">%1$s, gehalten</string>
-    <string name="remote_screen_description">Entfernter Bildschirm. Mit einem Finger ziehen bewegt den Zeiger, Tippen ist ein Linksklick, Tippen mit zwei Fingern ein Rechtsklick, Ziehen mit zwei Fingern scrollt.</string>
+    <string name="remote_screen_description">Entfernter Bildschirm. Mit einem Finger ziehen bewegt den Zeiger, Tippen ist ein Linksklick, Halten oder Doppeltippen und Ziehen verschiebt, Tippen mit zwei Fingern ist ein Rechtsklick, Tippen mit drei Fingern ein Mittelklick, Ziehen mit zwei Fingern scrollt, Zusammen- oder Auseinanderziehen zoomt.</string>
 
     <!-- 網址檢查 -->
     <string name="problem_empty">Host-Adresse eingeben</string>
@@ -37,7 +36,6 @@
     <string name="status_connected">Verbunden</string>
     <string name="status_unstable">Verbindung instabil, warte auf Erholung…</string>
     <string name="status_reconnecting">Verbindung unterbrochen. Neuer Versuch in %1$s s (Versuch %2$d)</string>
-    <string name="status_disconnected">Getrennt</string>
 
     <!-- 上方狀態標示和中間的卡片 -->
     <string name="chip_connecting">Verbindung wird hergestellt</string>
@@ -48,13 +46,33 @@
     <string name="overlay_reconnecting">Verbindung wird wiederhergestellt</string>
     <string name="overlay_retry">Versuch %1$d, nächster in %2$s s</string>
 
+    <!-- 連線的數字（ConnectionPanel） -->
+    <string name="panel_open_description">Verbindungsdetails</string>
+    <string name="panel_path">Weg</string>
+    <string name="panel_path_direct">Direkt</string>
+    <string name="panel_path_relay">Über Tailscale-Relay</string>
+    <string name="panel_path_relay_region">Über Tailscale-Relay (%1$s)</string>
+    <string name="panel_path_not_reported">Vom Host nicht gemeldet</string>
+    <string name="panel_round_trip">Umlaufzeit</string>
+    <string name="panel_loss">Verlorene Pakete</string>
+    <string name="panel_frame_rate">Bilder pro Sekunde</string>
+    <string name="panel_bitrate">Videodaten</string>
+    <string name="panel_picture">Bildgröße</string>
+    <string name="panel_decoder">Decoder</string>
+    <string name="panel_decode_time">Dekodierzeit</string>
+    <string name="panel_shown">Angezeigte Bilder</string>
+    <string name="panel_skipped">Übersprungene Bilder</string>
+    <string name="panel_held">Im Decoder wartend</string>
+    <string name="panel_keyframes">Angeforderte Vollbilder</string>
+
     <!-- 結束的原因 -->
     <string name="end_need_token">Das Token ist falsch oder abgelaufen. Bitte erneut eingeben.</string>
     <string name="end_too_many_attempts">Zu viele Versuche. In einer Minute erneut versuchen.</string>
     <string name="end_host_refused">Der Host hat die Anfrage abgelehnt (HTTP %1$d)</string>
+    <string name="end_host_refused_detail">Der Host hat die Anfrage abgelehnt: %1$s (HTTP %2$d)</string>
     <string name="end_unreachable">Der Host ist nicht erreichbar. Adresse und Netzwerk prüfen. Für einen https-Host zuerst Tailscale einschalten.</string>
     <string name="end_bad_response">Die Antwort des Hosts konnte nicht gelesen werden</string>
-    <string name="end_host_not_ready">Auf dem Host fehlt noch die Berechtigung für Bildschirmaufnahme oder Bedienungshilfen</string>
+    <string name="end_host_not_ready">Dieser Mac erlaubt TailRemote keine Bildschirmaufnahme, daher gibt es kein Bild. Auf dem Mac: Systemeinstellungen → Datenschutz &amp; Sicherheit → Bildschirmaufnahme.</string>
     <string name="end_no_display">Der Host hat keinen nutzbaren Bildschirm</string>
     <string name="end_no_local_address">Keine nutzbare lokale Netzwerkadresse gefunden. Für einen https-Host zuerst mit Tailscale verbinden.</string>
     <string name="end_start_failed">Die Verbindung konnte nicht aufgebaut werden (Code %1$d)</string>
@@ -99,14 +117,14 @@
     <string name="choose_display">Display wählen</string>
     <string name="save_host">Host speichern</string>
     <string name="saved_hosts">Meine Geräte</string>
-    <string name="saved_hosts_empty">Noch keine gespeicherten Hosts. Verbundene Hosts werden hier gemerkt (ohne Token).</string>
-    <string name="saved_host_delete">Löschen</string>
-    <string name="host_saved">Host gespeichert</string>
+    <string name="saved_hosts_empty">Noch keine Geräte. Verbundene Geräte erscheinen hier, ihr Token wird verschlüsselt gespeichert.</string>
+    <string name="hosts_full">Die Liste ist voll (%1$d Geräte). Vergessen Sie zuerst ein Gerät.</string>
+    <string name="refresh">Aktualisieren</string>
+    <string name="retry">Erneut versuchen</string>
     <string name="host_deleted">Host gelöscht</string>
     <string name="host_name_hint">Hostname</string>
     <string name="cancel">Abbrechen</string>
     <string name="display">Display</string>
-    <string name="display_button_description">Display oder Stream-Modus wechseln. Der Wechsel verbindet neu.</string>
     <string name="display_primary">Primär</string>
     <string name="display_virtual">Virtuell</string>
     <string name="display_switch_reconnecting">Display wird gewechselt — Verbindung wird neu aufgebaut…</string>
@@ -115,8 +133,10 @@
     <string name="settings_stream_mode">Stream-Modus</string>
     <string name="stream_data_saver">Datensparer</string>
     <string name="stream_standard">Standard</string>
-    <string name="stream_high">Hohe Bildrate</string>
-    <string name="stream_mode_caption">Datensparer 30 fps · Standard 60 fps · Hohe Bildrate 120 fps. Gilt ab der nächsten Verbindung; Änderungen in einer Sitzung verbinden neu.</string>
+    <string name="stream_high">Hohe Qualität</string>
+    <string name="stream_mode_caption">Datensparer: 30 fps, 3 Mbit/s, kleineres Bild. Standard: 60 fps, 25 Mbit/s. Hohe Qualität: 40 Mbit/s und 120 fps, wenn das Display des Computers schnell genug ist.</string>
+    <string name="settings_host_sound">Ton vom Host</string>
+    <string name="host_sound_caption">Spielt ab, was der Host abspielt, solange TailDesk im Vordergrund ist. Gilt ab der nächsten Verbindung.</string>
     <string name="stream_switch_reconnecting">Stream-Modus wird geändert — Verbindung wird neu aufgebaut…</string>
     <string name="clipboard_type">Zwischenablage als Tastenanschläge senden</string>
     <string name="clipboard_type_description">Zwischenablage als Tastenanschläge senden, funktioniert auch auf Sperrbildschirmen</string>
@@ -124,35 +144,53 @@
     <string name="clipboard_typing">%1$d Zeichen aus der Zwischenablage werden getippt</string>
     <string name="clipboard_typing_truncated">Die ersten %1$d Zeichen der Zwischenablage werden getippt (%2$d weitere wurden nicht gesendet)</string>
     <string name="clipboard_untyped_only">Der Text der Zwischenablage kann nicht als Tastenanschläge gesendet werden (%1$d Zeichen)</string>
+    <string name="paste">Einfügen</string>
+    <string name="paste_description">Text aus der Zwischenablage dieses Telefons an den Host senden</string>
+    <string name="host_copied">Text auf dem Host kopiert</string>
+    <string name="copy_to_phone">Aufs Telefon kopieren</string>
+    <string name="copied">Auf dieses Telefon kopiert</string>
+    <string name="copy_too_long">Dieser Text ist zu lang für die Zwischenablage dieses Telefons</string>
     <string name="notice_display_missing">Das gewählte Display ist nicht mehr verfügbar. Das primäre Display wird verwendet.</string>
 
     <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
-    <string name="device_connect">Verbinden</string>
-    <string name="device_switch">Wechseln</string>
     <string name="device_probing">Wird geprüft…</string>
     <string name="device_offline">Offline</string>
+    <string name="device_waiting_tailscale">Wartet auf Tailscale</string>
     <string name="device_wake">Aufwecken</string>
+    <string name="device_waking">Wird aufgeweckt…</string>
     <string name="device_wake_sent">Aufweckpaket über %1$s gesendet; es weckt das Gerät nur, wenn %1$s im selben LAN ist</string>
     <string name="device_wake_no_relay">Kein Online-Gerät kann das Aufweckpaket senden. Bringen Sie zuerst ein gespeichertes Gerät online.</string>
     <string name="device_wake_failed">Aufweckpaket konnte nicht gesendet werden</string>
+    <string name="device_wake_no_answer">%1$s hat 2 Minuten nach dem Aufweckpaket nicht geantwortet</string>
     <string name="device_needs_pairing">Online? · nicht bestätigt, Kopplungstoken evtl. nötig</string>
     <string name="device_online_latency">Online · %1$d ms</string>
     <string name="device_viewing_latency">Verbunden · %1$d ms</string>
+    <string name="device_rename">Umbenennen</string>
+    <string name="device_forget">Vergessen</string>
+    <string name="device_more">Weitere Optionen für %1$s</string>
     <string name="device_forget_message">Dieses Gerät vergessen? Das gespeicherte Token wird auch gelöscht.</string>
     <string name="device_add">Gerät hinzufügen</string>
-    <string name="device_name_hint">Gerätename (z. B. mac8)</string>
+    <string name="device_add_by_name">Per Namen hinzufügen</string>
+    <string name="device_name_hint">Gerätename (z. B. my-mac)</string>
     <string name="device_suffix_hint">Tailnet-Suffix (z. B. tail1234.ts.net)</string>
     <string name="device_add_message">Dieses Gerät in Ihrem Tailnet suchen. Beim Suchen wird kein Token gesendet.</string>
     <string name="device_tailscale_off_warning">Tailscale scheint nicht verbunden zu sein. Der Gerätename könnte an öffentliches DNS gelangen. Verbinden Sie zuerst Tailscale.</string>
     <string name="device_add_invalid">Gerätename und .ts.net-Suffix eingeben</string>
     <string name="device_not_found">Gerät nicht gefunden oder TailRemote läuft nicht</string>
+    <string name="found_title">Gefundene Geräte</string>
+    <string name="found_devices">%1$d gefunden, noch nicht in der Liste</string>
+    <string name="found_choose">Auswählen</string>
+    <string name="found_add">Hinzufügen</string>
+    <string name="found_select_all">Alle auswählen</string>
+    <string name="found_none">Keine neuen Geräte gefunden</string>
+    <string name="devices_added">Hinzugefügte Geräte: %1$d</string>
     <string name="tailscale_import">Aus Tailscale importieren</string>
     <string name="tailscale_import_message">Erstellen Sie in der Tailscale-Admin-Konsole (Settings → Trust credentials) einen OAuth-Client nur mit devices:core:read und fügen Sie ID und Secret ein. Das Secret wird verschlüsselt auf diesem Gerät gespeichert und kann jederzeit widerrufen werden. Zum Erstellen ist Tailnet-Adminzugriff nötig.</string>
     <string name="tailscale_client_id_hint">OAuth-Client-ID</string>
     <string name="tailscale_client_secret_hint">OAuth-Client-Secret</string>
     <string name="tailscale_import_invalid">Client-ID und Secret einfügen</string>
     <string name="tailscale_importing">Geräte werden aus Tailscale importiert…</string>
-    <string name="tailscale_import_done">%1$d neue(s) Gerät(e) importiert</string>
+    <string name="tailscale_import_skipped">%1$d ausgelassen: offline oder ohne TailRemote</string>
     <string name="tailscale_import_failed">Tailscale-Import fehlgeschlagen. Prüfen Sie, ob die Credential devices:core:read hat.</string>
     <string name="device_wake_forbidden">Das Online-Gerät kann über diese Verbindung keine Aufweckpakete senden. Verbinden Sie sich über Tailscale und versuchen Sie es erneut.</string>
     <string name="device_wake_bad_mac">Die gespeicherte MAC-Adresse ist ungültig, es wurde kein Aufweckpaket gesendet.</string>
@@ -161,4 +199,66 @@
     <string name="tailscale_credential_cleared">Tailscale-Zugangsdaten gelöscht</string>
     <string name="tailscale_import_scope_failed">Tailscale-Import fehlgeschlagen: devices:core:read fehlt. Zugangsdaten behalten; Scope korrigieren und erneut versuchen.</string>
     <string name="tailscale_credential_save_failed">Zugangsdaten konnten nicht sicher gespeichert werden</string>
+
+    <!-- 被接手、影像被擋、只能看、離開前再問一次 -->
+    <string name="end_taken_over">Ein anderes Gerät hat übernommen</string>
+    <string name="end_taken_over_detail">%1$s zeigt den Bildschirm immer nur einem Gerät.</string>
+    <string name="end_direction_switched">Jemand steuert von diesem Computer aus einen anderen, deshalb wurde die Verbindung beendet</string>
+    <string name="end_video_blocked">Der Computer antwortet, aber das Bild kommt nicht durch. Eine Firewall oder eine Tailscale-Zugriffsregel blockiert UDP.</string>
+    <string name="take_back">Zurückholen</string>
+    <string name="try_now">Jetzt versuchen</string>
+    <string name="close">Schließen</string>
+    <string name="notice_view_only">Nur Ansicht: Dieser Mac hat TailRemote keine Bedienungshilfen-Berechtigung gegeben und ignoriert Maus und Tastatur</string>
+    <string name="press_again_to_leave">Zum Trennen noch einmal Zurück drücken</string>
+
+    <!-- 工作階段：浮在畫面上的控制列、選單、實體鍵盤和滑鼠 -->
+    <string name="more">Mehr</string>
+    <string name="change_computer">Computer wechseln</string>
+    <string name="change_computer_empty">Noch kein anderer Computer gespeichert</string>
+    <string name="show_controls">Bedienleiste zeigen</string>
+    <string name="pin_bar">Bedienleiste immer zeigen</string>
+    <string name="menu_display">Bildschirm und Qualität</string>
+    <string name="menu_shortcuts">Tastenkürzel</string>
+    <string name="menu_keyboard">Tastatur und Maus</string>
+    <string name="mouse_lock">Maus an diesen Computer binden</string>
+    <string name="mouse_lock_detail">Für Spiele und 3D-Programme. %1$s oder der Griff gibt sie frei.</string>
+    <string name="mouse_locked">Maus gebunden · %1$s</string>
+    <string name="mouse_unlock">Maus freigeben</string>
+    <string name="keyboard_ime">Über die Eingabemethode dieses Geräts tippen</string>
+    <string name="keyboard_ime_detail">Für Chinesisch, Japanisch und Koreanisch. Aus: Jede Taste geht direkt an den Computer.</string>
+    <string name="system_keys">Android-Kürzel an den Computer senden</string>
+    <string name="system_keys_detail">Win- oder ⌘-Taste, auf Samsung und ab Android 16.1. Einige behält Android; die stehen in der Liste der Tastenkürzel.</string>
+    <string name="modifiers_title">Strg, Alt und Win auf einer echten Tastatur</string>
+    <string name="modifiers_auto">Automatisch: Strg ist ⌘ am Mac</string>
+    <string name="modifiers_printed">Wie auf den Tasten</string>
+    <string name="modifiers_swapped">Strg und Win oder ⌘ immer tauschen</string>
+    <string name="notice_ctrl_is_cmd">Auf diesem Mac ist die linke Strg-Taste ⌘, die rechte bleibt Strg. Änderbar unter Mehr → Tastatur und Maus.</string>
+    <string name="full_screen">Vollbild</string>
+    <string name="shortcuts_remote">Am Computer drücken</string>
+    <string name="shortcuts_app">In TailDesk, auf einer echten Tastatur</string>
+    <string name="shortcut_switch_window">Fenster wechseln</string>
+    <string name="shortcut_start_menu">Startmenü</string>
+    <string name="shortcut_task_view">Alle Fenster</string>
+    <string name="shortcut_show_desktop">Desktop zeigen</string>
+    <string name="shortcut_files">Explorer</string>
+    <string name="shortcut_task_manager">Task-Manager</string>
+    <string name="shortcut_close_window">Fenster schließen</string>
+    <string name="shortcut_screenshot">Bildschirmfoto</string>
+    <string name="shortcut_screenshot_area">Bereich aufnehmen</string>
+    <string name="shortcut_search">Suchen</string>
+    <string name="shortcut_lock">Sperren</string>
+    <string name="shortcut_force_quit">Sofort beenden</string>
+    <string name="shortcut_terminal">Terminal</string>
+    <string name="password_mode">Passwort</string>
+    <string name="password_mode_description">Text verbergen und als Tastenschläge senden, für Passwörter</string>
+    <string name="text_hint_password">Passwort für den Computer</string>
+    <string name="reconnecting_now">Versuch %1$d</string>
+    <string name="settings_keyboard_mouse">Tastatur und Maus</string>
+    <string name="picture_size">Bildgröße</string>
+    <string name="picture_sharp">Scharf</string>
+    <string name="picture_fast">Schnell</string>
+    <string name="quality_applied">Geändert</string>
+    <string name="picture_sharp_detail">Originalgröße des Computers</string>
+    <string name="picture_fast_detail">Größe dieses Geräts</string>
+    <string name="picture_caption">„Scharf“ sendet die Originalgröße des Computers, so bleibt Text beim Vergrößern lesbar. „Schnell“ sendet die Größe dieses Geräts und entlastet Computer und Netz. Eine Änderung in einer Sitzung verbindet neu.</string>
 </resources>

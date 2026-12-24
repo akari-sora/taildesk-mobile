@@ -600,7 +600,7 @@ class Driver:
     def state_line(self):
         page = "session" if self.ui.has("session_view") else ("connect" if self.ui.has("connect_button") else "?")
         bits = ["page=" + page, "ui=" + self.ui.source]
-        for k in ("status_text", "overlay_title", "overlay_detail", "connect_message"):
+        for k in ("status_text", "overlay_title", "overlay_detail", "connect_message", "host_error"):
             v = self.ui.text(k)
             if v:
                 bits.append("%s=%r" % (k, v))
@@ -675,8 +675,8 @@ class Driver:
                     return True
             else:
                 layout_hits = 0
-            if self.ui.has("connect_button") and (self.ui.text("connect_message") or "") and time.time() - t_tap > 3:
-                # 回到連線頁而且有錯誤訊息：這次失敗了
+            if (self.ui.text("connect_message") or self.ui.text("host_error")) and time.time() - t_tap > 3:
+                # 回到連線頁而且有錯誤訊息（已經存過的主機寫在它那一列上）：這次失敗了
                 break
         say("not connected: " + self.state_line())
         self.shot("rh-%s-fail" % tag)

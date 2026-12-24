@@ -1,5 +1,5 @@
 # XcodeGen 專案描述。產生專案：在 ios/ 目錄執行 `xcodegen generate`。
-# 這份檔案沒有在 Mac 上跑過，細節見 README.md。
+# 模擬器版在 Mac 上建置過，實體裝置版還沒有；細節見 README.md。
 name: TailDesk
 options:
   bundleIdPrefix: com.example
@@ -36,7 +36,7 @@ targets:
         "TR_FFI_LIB_DIR[sdk=iphonesimulator*]": $(SRCROOT)/../target/aarch64-apple-ios-sim/release
         # 模擬器只準備 arm64 的函式庫（Apple 晶片的 Mac）
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
-        # -lresolv 和 -liconv 是照 Rust 標準函式庫在 Apple 平台常見的需求寫的，沒有實際連結過。
+        # -lresolv 和 -liconv 是照 Rust 標準函式庫在 Apple 平台常見的需求寫的；模擬器版連結成功過。
         # 正確的清單用這個指令看：
         #   cargo rustc -p tr-ffi --release --target aarch64-apple-ios --crate-type staticlib -- --print native-static-libs
         OTHER_LDFLAGS:
@@ -48,7 +48,7 @@ targets:
       # Rust 標準函式庫取亂數會用到；UIKit、AVFoundation、VideoToolbox、CoreMedia 由 Swift 的 import 自動連結
       - sdk: Security.framework
 
-  # 只測 SessionDecisions.swift 的判斷，不需要 App 也不需要 Rust 函式庫
+  # 只測 SessionDecisions.swift 這類純邏輯的檔案，不需要 App 也不需要 Rust 函式庫
   TailDeskTests:
     type: bundle.unit-test
     platform: iOS
@@ -56,6 +56,8 @@ targets:
       - path: TailDeskTests
       - path: TailDesk/SessionDecisions.swift
       - path: TailDesk/Discovery.swift
+      - path: TailDesk/HostReport.swift
+      - path: TailDesk/Takeover.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.taildesk.tests

@@ -17,10 +17,14 @@ object TailscaleApiClient {
 
     class ApiException(val status: Int) : IllegalStateException("Tailscale API HTTP $status")
 
-    /** 阻塞呼叫，呼叫端放背景執行緒。回傳全部裝置，篩選在 [Discovery]。 */
-    fun fetchDevices(clientId: String, clientSecret: String): List<Discovery.ApiDevice> {
-        val token = exchangeToken(clientId, clientSecret)
-        val conn = open("https://api.tailscale.com/api/v2/tailnet/-/devices", "GET")
+    const val BASE_URL = "https://api.tailscale.com"
+
+    /** 阻塞呼叫，呼叫端放背景執行緒。回傳全部裝置，篩選在 [Discovery]。[baseUrl] 只有測試會換 */
+    fun fetchDevices(
+        clientId: String, clientSecret: String, baseUrl: String = BASE_URL
+    ): List<Discovery.ApiDevice> {
+        val token = exchangeToken(clientId, clientSecret, baseUrl)
+        val conn = open("$baseUrl/api/v2/tailnet/-/devices", "GET")
         try {
             conn.setRequestProperty("Authorization", "Bearer $token")
             val code = conn.responseCode
@@ -32,8 +36,8 @@ object TailscaleApiClient {
         }
     }
 
-    private fun exchangeToken(clientId: String, clientSecret: String): String {
-        val conn = open("https://api.tailscale.com/api/v2/oauth/token", "POST")
+    private fun exchangeToken(clientId: String, clientSecret: String, baseUrl: String): String {
+        val conn = open("$baseUrl/api/v2/oauth/token", "POST")
         try {
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             conn.doOutput = true

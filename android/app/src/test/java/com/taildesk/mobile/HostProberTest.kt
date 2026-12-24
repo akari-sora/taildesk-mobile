@@ -1,0 +1,166 @@
+package com.taildesk.mobile
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+
+class HostProberTest {
+    /** 時間由測試往前撥；探測當場跑完，像真的池子一樣關了就不收工作 */
+    private class Time : HostProber.Later {
+        private class Job(val at: Long, val block: () -> Unit)
+
+        var now = 0L
+        private val jobs = ArrayList<Job>()
+        val waiting get() = jobs.size
+        override fun now() = now
+        override fun post(delayMs: Long, block: () -> Unit): () -> Unit {
+            val job = Job(now + delayMs, block)
+            jobs += job
+            return { jobs -= job }
+        }
+
+        fun pass(ms: Long) {
+            val end = now + ms
+            while (true) {
+                val next = jobs.filter { it.at <= end }.minByOrNull { it.at } ?: break
+                jobs -= next
+                now = maxOf(now, next.at)
+                next.block()
+            }
+            now = end
+        }
+    }
+
+    private class Inline : AbstractExecutorService() {
+        private var stopped = false
+        override fun execute(command: Runnable) {
+            if (stopped) throw RejectedExecutionException()
+            command.run()
+        }
+
+        override fun shutdown() { stopped = true }
+        override fun shutdownNow(): List<Runnable> = emptyList<Runnable>().also { stopped = true }
+        override fun isShutdown() = stopped
+        override fun isTerminated() = stopped
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    private val time = Time()
+    private val online = mutableSetOf<String>()
+    private val asked = ArrayList<String>()
+    private val seen = ArrayList<Pair<String, Boolean>>()
+    private var rounds = 0
+    private val prober = HostProber(
+        time,
+        object : HostProber.Listener {
+            override fun onProbed(address: String, result: Discovery.ProbeResult) {
+                seen += address to result.online
+            }
+
+            override fun onRoundDone() {
+                rounds += 1
+            }
+        },
+        probe = { asked += it; Discovery.ProbeResult(online = it in online) },
+        pool = Inline()
+    )
+
+    @Test
+    fun everyComputerIsAskedOncePerRound() {
+        online += "b"
+        prober.probeAll(listOf("a", "b", "c"))
+        time.pass(0)
+        assertEquals(listOf("a" to false, "b" to true, "c" to false), seen)
+        assertEquals(1, rounds)
+    }
+
+    @Test
+    fun aNewRoundMakesLateAnswersWorthless() {
+        prober.probeAll(listOf("a"))
+        prober.probeAll(listOf("a", "b"))
+        time.pass(0)
+        assertEquals(listOf("a", "b"), seen.map { it.first })
+        assertEquals(1, rounds)
+    }
+
+    @Test
+    fun theListIsAskedAgainOnlyAfterFifteenSeconds() {
+        assertTrue(prober.isStale)
+        prober.probeAll(listOf("a"))
+        time.pass(14_999)
+        assertFalse(prober.isStale)
+        time.pass(1)
+        assertTrue(prober.isStale)
+    }
+
+    @Test
+    fun aWokenComputerIsAskedEveryFiveSecondsUntilItAnswers() {
+        val ends = ArrayList<Boolean>()
+        prober.watch("a") { ends += it }
+        time.pass(4_999)
+        assertEquals(0, asked.size)
+        time.pass(10_001)
+        assertEquals(3, asked.size)
+        assertTrue(prober.isWatched("a"))
+        online += "a"
+        time.pass(5_000)
+        assertEquals(listOf(true), ends)
+        assertFalse(prober.isWatched("a"))
+        time.pass(60_000)
+        assertEquals(4, asked.size)
+    }
+
+    @Test
+    fun aComputerThatStaysAsleepIsGivenUpAfterTwoMinutes() {
+        val ends = ArrayList<Boolean>()
+        prober.watch("a") { ends += it }
+        time.pass(119_999)
+        assertEquals(0, ends.size)
+        time.pass(5_000)
+        assertEquals(listOf(false), ends)
+        assertEquals(24, asked.size)
+        assertEquals(0, time.waiting)
+    }
+
+    /** 1.5：按喚醒之後 6 秒內離開 App，排好的探測撞上關掉的池子就會閃退 */
+    @Test
+    fun leavingTheAppAfterAWakeCancelsTheDelayedProbe() {
+        prober.watch("a") { throw AssertionError("ended after close") }
+        time.pass(3_000)
+        prober.close()
+        time.pass(600_000)
+        assertEquals(0, asked.size)
+        prober.probeAll(listOf("a"))
+        prober.watch("a") {}
+        prober.close()
+        time.pass(600_000)
+        assertEquals(0, asked.size)
+    }
+
+    @Test
+    fun nothingIsAskedWhileASessionIsStarting() {
+        prober.probeAll(listOf("a"))
+        prober.watch("b") { throw AssertionError("ended while paused") }
+        prober.pause()
+        time.pass(600_000)
+        assertEquals(emptyList<Any>(), seen)
+        assertFalse(prober.isWatched("b"))
+    }
+
+    /** 問到一半就去連線：回來時不能停在「檢查中」 */
+    @Test
+    fun aRoundThatWasCutShortIsAskedAgainOnReturn() {
+        prober.probeAll(listOf("a"))
+        prober.pause()
+        assertTrue(prober.isStale)
+        prober.probeAll(listOf("a"))
+        time.pass(0)
+        prober.pause()
+        assertFalse(prober.isStale)
+        assertEquals(1, seen.size)
+    }
+}

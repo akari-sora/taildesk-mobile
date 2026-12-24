@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 連線畫面 -->
-    <string name="connect_subtitle">连接到 TailRemote 主机</string>
     <string name="host_label">主机地址</string>
     <string name="host_hint">https://… 或 http://局域网地址:端口</string>
     <string name="token_label">令牌</string>
     <string name="token_hint">没有就留空</string>
-    <string name="token_helper">仅 Direct 模式需要，只保留在此界面，不会保存到手机</string>
+    <string name="token_helper">仅 Direct 模式需要。连接成功后会加密保存在这部手机，忘记设备时一并删除。</string>
     <string name="connect">连接</string>
     <string name="settings">设置</string>
     <string name="demo_mode">演示模式</string>
@@ -24,7 +23,7 @@
     <string name="key_enter">Enter</string>
     <string name="key_backspace">退格</string>
     <string name="key_sticky_on">%1$s，按住中</string>
-    <string name="remote_screen_description">远程画面。单指移动光标，轻点为左键，双指轻点为右键，双指移动为滚动。</string>
+    <string name="remote_screen_description">远程画面。单指移动光标，轻点为左键，长按或双击按住拖动，双指轻点为右键，三指轻点为中键，双指移动为滚动，双指捏合缩放。</string>
 
     <!-- 網址檢查 -->
     <string name="problem_empty">请输入主机地址</string>
@@ -37,7 +36,6 @@
     <string name="status_connected">已连接</string>
     <string name="status_unstable">连接不稳定，等待恢复…</string>
     <string name="status_reconnecting">连接已断开，%1$s 秒后重新连接（第 %2$d 次）</string>
-    <string name="status_disconnected">已断开连接</string>
 
     <!-- 上方狀態標示和中間的卡片 -->
     <string name="chip_connecting">正在连接</string>
@@ -48,13 +46,33 @@
     <string name="overlay_reconnecting">正在重新连接</string>
     <string name="overlay_retry">第 %1$d 次，%2$s 秒后重试</string>
 
+    <!-- 連線的數字（ConnectionPanel） -->
+    <string name="panel_open_description">连接详情</string>
+    <string name="panel_path">路径</string>
+    <string name="panel_path_direct">直连</string>
+    <string name="panel_path_relay">经 Tailscale 中继</string>
+    <string name="panel_path_relay_region">经 Tailscale 中继（%1$s）</string>
+    <string name="panel_path_not_reported">主机未报告</string>
+    <string name="panel_round_trip">往返时间</string>
+    <string name="panel_loss">丢包</string>
+    <string name="panel_frame_rate">每秒画面数</string>
+    <string name="panel_bitrate">影像流量</string>
+    <string name="panel_picture">画面大小</string>
+    <string name="panel_decoder">解码器</string>
+    <string name="panel_decode_time">解码时间</string>
+    <string name="panel_shown">已显示的画面</string>
+    <string name="panel_skipped">跳过的画面</string>
+    <string name="panel_held">在解码器中等待</string>
+    <string name="panel_keyframes">请求完整画面的次数</string>
+
     <!-- 結束的原因 -->
     <string name="end_need_token">令牌不正确或已失效，请重新输入</string>
     <string name="end_too_many_attempts">尝试次数过多，请一分钟后再试</string>
     <string name="end_host_refused">主机拒绝了请求（HTTP %1$d）</string>
+    <string name="end_host_refused_detail">主机拒绝了请求：%1$s（HTTP %2$d）</string>
     <string name="end_unreachable">无法连接到主机，请检查地址和网络。https 主机需要先开启 Tailscale</string>
     <string name="end_bad_response">无法读取主机的响应</string>
-    <string name="end_host_not_ready">主机尚未开启屏幕录制或辅助功能权限</string>
+    <string name="end_host_not_ready">这台 Mac 还没有允许 TailRemote 录制屏幕，所以没有画面。在 Mac 上：系统设置 → 隐私与安全性 → 屏幕录制。</string>
     <string name="end_no_display">主机没有可用的显示器</string>
     <string name="end_no_local_address">找不到可用的本机网络地址。https 主机需要先连接 Tailscale</string>
     <string name="end_start_failed">无法建立连接（代码 %1$d）</string>
@@ -99,14 +117,14 @@
     <string name="choose_display">选择屏幕</string>
     <string name="save_host">保存主机</string>
     <string name="saved_hosts">我的设备</string>
-    <string name="saved_hosts_empty">还没有保存的主机。连接过的主机会记在这里（不含 token）。</string>
-    <string name="saved_host_delete">删除</string>
-    <string name="host_saved">主机已保存</string>
+    <string name="saved_hosts_empty">还没有设备。连接过的设备会出现在这里，令牌会加密保存。</string>
+    <string name="hosts_full">列表已满（%1$d 台）。先忘记一台再添加。</string>
+    <string name="refresh">刷新</string>
+    <string name="retry">重试</string>
     <string name="host_deleted">主机已删除</string>
     <string name="host_name_hint">主机名称</string>
     <string name="cancel">取消</string>
     <string name="display">屏幕</string>
-    <string name="display_button_description">切换屏幕或串流模式。切换时会重新连接。</string>
     <string name="display_primary">主屏幕</string>
     <string name="display_virtual">虚拟</string>
     <string name="display_switch_reconnecting">切换屏幕中，重新连接…</string>
@@ -115,8 +133,10 @@
     <string name="settings_stream_mode">串流模式</string>
     <string name="stream_data_saver">省流量</string>
     <string name="stream_standard">标准</string>
-    <string name="stream_high">高帧率</string>
-    <string name="stream_mode_caption">省流量 30 fps · 标准 60 fps · 高帧率 120 fps。下次连接时生效；连接中更改会重新连接。</string>
+    <string name="stream_high">高画质</string>
+    <string name="stream_mode_caption">省流量：30 fps、3 Mbps、画面较小。标准：60 fps、25 Mbps。高画质：40 Mbps，电脑的屏幕够快时 120 fps。</string>
+    <string name="settings_host_sound">主机的声音</string>
+    <string name="host_sound_caption">TailDesk 在前台时播放主机正在播放的声音。下次连接时生效。</string>
     <string name="stream_switch_reconnecting">更改串流模式中，重新连接…</string>
     <string name="clipboard_type">把剪贴板逐字打过去</string>
     <string name="clipboard_type_description">把剪贴板文字逐字以按键发送，锁定画面也能用</string>
@@ -124,35 +144,53 @@
     <string name="clipboard_typing">正在把剪贴板的 %1$d 个字符逐字打过去</string>
     <string name="clipboard_typing_truncated">正在打剪贴板的前 %1$d 个字符（另有 %2$d 个没发送）</string>
     <string name="clipboard_untyped_only">剪贴板文字没办法以按键打出（%1$d 个字符）</string>
+    <string name="paste">粘贴</string>
+    <string name="paste_description">把这部手机剪贴板里的文字发送到主机</string>
+    <string name="host_copied">主机上复制了文字</string>
+    <string name="copy_to_phone">复制到手机</string>
+    <string name="copied">已复制到这部手机</string>
+    <string name="copy_too_long">文字太长，放不进这部手机的剪贴板</string>
     <string name="notice_display_missing">你选的屏幕已经不在了，改用主屏幕。</string>
 
     <!-- 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 -->
-    <string name="device_connect">连接</string>
-    <string name="device_switch">切换</string>
     <string name="device_probing">探测中…</string>
     <string name="device_offline">离线</string>
+    <string name="device_waiting_tailscale">等待 Tailscale</string>
     <string name="device_wake">唤醒</string>
+    <string name="device_waking">唤醒中…</string>
     <string name="device_wake_sent">已通过 %1$s 发送唤醒包；只有 %1$s 与目标在同一局域网时才能唤醒</string>
     <string name="device_wake_no_relay">没有在线设备能发送唤醒包，先让任一台已存设备在线。</string>
     <string name="device_wake_failed">唤醒包发送失败</string>
+    <string name="device_wake_no_answer">发送唤醒包后 2 分钟内，%1$s 没有回应</string>
     <string name="device_needs_pairing">在线？· 无法确认，可能需要配对令牌</string>
     <string name="device_online_latency">在线 · %1$d ms</string>
     <string name="device_viewing_latency">已连接 · %1$d ms</string>
+    <string name="device_rename">重命名</string>
+    <string name="device_forget">忘记</string>
+    <string name="device_more">%1$s 的更多选项</string>
     <string name="device_forget_message">忘记这台设备？保存的令牌也会一并删除。</string>
     <string name="device_add">添加设备</string>
-    <string name="device_name_hint">设备名称（例如 mac8）</string>
+    <string name="device_add_by_name">按名称添加</string>
+    <string name="device_name_hint">设备名称（例如 my-mac）</string>
     <string name="device_suffix_hint">Tailnet 后缀（例如 tail1234.ts.net）</string>
     <string name="device_add_message">在你的 tailnet 上探测这台设备。探测时不发送令牌。</string>
     <string name="device_tailscale_off_warning">看起来 Tailscale 还没连上，设备名称可能泄露到公共 DNS。先连上 Tailscale 再添加设备。</string>
     <string name="device_add_invalid">请输入设备名称和 .ts.net 后缀</string>
     <string name="device_not_found">找不到设备，或它没有运行 TailRemote</string>
+    <string name="found_title">找到的设备</string>
+    <string name="found_devices">找到 %1$d 台还不在列表里的设备</string>
+    <string name="found_choose">选择</string>
+    <string name="found_add">添加</string>
+    <string name="found_select_all">全选</string>
+    <string name="found_none">没有找到新设备</string>
+    <string name="devices_added">已添加 %1$d 台设备</string>
     <string name="tailscale_import">从 Tailscale 导入</string>
     <string name="tailscale_import_message">在 Tailscale 管理后台（Settings → Trust credentials）建一个只给 devices:core:read 的 OAuth client，再把 ID 和 secret 粘贴进来。Secret 只加密存在这台设备上，随时可以去后台撤销。建 credential 需要 tailnet 管理员权限。</string>
     <string name="tailscale_client_id_hint">OAuth client ID</string>
     <string name="tailscale_client_secret_hint">OAuth client secret</string>
     <string name="tailscale_import_invalid">请粘贴 client ID 和 secret</string>
     <string name="tailscale_importing">正在从 Tailscale 导入设备…</string>
-    <string name="tailscale_import_done">导入了 %1$d 台新设备</string>
+    <string name="tailscale_import_skipped">略过 %1$d 台：离线或没有运行 TailRemote</string>
     <string name="tailscale_import_failed">Tailscale 导入失败。请确认 credential 有 devices:core:read。</string>
     <string name="device_wake_forbidden">在线设备无法通过这条连接发送唤醒包，请改用 Tailscale 连接后再试。</string>
     <string name="device_wake_bad_mac">保存的 MAC 地址无效，未发送唤醒包。</string>
@@ -161,4 +199,66 @@
     <string name="tailscale_credential_cleared">已清除 Tailscale 凭据</string>
     <string name="tailscale_import_scope_failed">Tailscale 导入失败：缺少 devices:core:read。凭据已保留，请修正 scope 后重试。</string>
     <string name="tailscale_credential_save_failed">无法安全保存凭据</string>
+
+    <!-- 被接手、影像被擋、只能看、離開前再問一次 -->
+    <string name="end_taken_over">其他设备接手了</string>
+    <string name="end_taken_over_detail">%1$s 一次只给一台设备看。</string>
+    <string name="end_direction_switched">有人在那台电脑上开始控制别的电脑，所以连接关闭了</string>
+    <string name="end_video_blocked">电脑有回应，但画面过不来：防火墙或 Tailscale 的访问规则挡住了 UDP。</string>
+    <string name="take_back">拿回来</string>
+    <string name="try_now">现在试</string>
+    <string name="close">关闭</string>
+    <string name="notice_view_only">只能看：这台 Mac 没有给 TailRemote 辅助功能权限，不会理会鼠标和键盘</string>
+    <string name="press_again_to_leave">再按一次返回即断开连接</string>
+
+    <!-- 工作階段：浮在畫面上的控制列、選單、實體鍵盤和滑鼠 -->
+    <string name="more">更多</string>
+    <string name="change_computer">换一台电脑</string>
+    <string name="change_computer_empty">还没有保存其他电脑</string>
+    <string name="show_controls">显示控制栏</string>
+    <string name="pin_bar">控制栏一直显示</string>
+    <string name="menu_display">屏幕和画质</string>
+    <string name="menu_shortcuts">快捷键</string>
+    <string name="menu_keyboard">键盘和鼠标</string>
+    <string name="mouse_lock">把鼠标锁在这台电脑</string>
+    <string name="mouse_lock_detail">给游戏和 3D 程序用。按 %1$s 或点把手松开。</string>
+    <string name="mouse_locked">鼠标已锁定 · %1$s</string>
+    <string name="mouse_unlock">松开鼠标</string>
+    <string name="keyboard_ime">实体键盘用这台设备的输入法</string>
+    <string name="keyboard_ime_detail">打中文、日文、韩文用。关闭时每个键直接发给电脑。</string>
+    <string name="system_keys">Android 的快捷键也发给电脑</string>
+    <string name="system_keys_detail">Win 或 ⌘ 键；Samsung 和 Android 16.1 以上可以。有些 Android 会自己留着，那些在“快捷键”列表里。</string>
+    <string name="modifiers_title">实体键盘的 Ctrl、Alt、Win</string>
+    <string name="modifiers_auto">自动：连 Mac 时 Ctrl 当 ⌘</string>
+    <string name="modifiers_printed">按键盘上印的</string>
+    <string name="modifiers_swapped">一律对调 Ctrl 和 Win 或 ⌘</string>
+    <string name="notice_ctrl_is_cmd">在这台 Mac 上，左边的 Ctrl 当 ⌘ 用，右边的还是 Ctrl。可以在“更多 → 键盘和鼠标”更改。</string>
+    <string name="full_screen">全屏</string>
+    <string name="shortcuts_remote">按给电脑</string>
+    <string name="shortcuts_app">TailDesk 自己的，用实体键盘按</string>
+    <string name="shortcut_switch_window">切换窗口</string>
+    <string name="shortcut_start_menu">开始菜单</string>
+    <string name="shortcut_task_view">查看所有窗口</string>
+    <string name="shortcut_show_desktop">显示桌面</string>
+    <string name="shortcut_files">文件资源管理器</string>
+    <string name="shortcut_task_manager">任务管理器</string>
+    <string name="shortcut_close_window">关闭窗口</string>
+    <string name="shortcut_screenshot">屏幕截图</string>
+    <string name="shortcut_screenshot_area">截取一块屏幕</string>
+    <string name="shortcut_search">搜索</string>
+    <string name="shortcut_lock">锁定</string>
+    <string name="shortcut_force_quit">强制退出程序</string>
+    <string name="shortcut_terminal">终端</string>
+    <string name="password_mode">密码</string>
+    <string name="password_mode_description">隐藏文字，用按键发送，输密码用</string>
+    <string name="text_hint_password">电脑的密码</string>
+    <string name="reconnecting_now">第 %1$d 次</string>
+    <string name="settings_keyboard_mouse">键盘和鼠标</string>
+    <string name="picture_size">画面大小</string>
+    <string name="picture_sharp">清晰</string>
+    <string name="picture_fast">快速</string>
+    <string name="quality_applied">已应用</string>
+    <string name="picture_sharp_detail">电脑屏幕原本的大小</string>
+    <string name="picture_fast_detail">这台设备的大小</string>
+    <string name="picture_caption">清晰：传电脑屏幕原本的大小，放大时字还是清楚。快速：传这台设备的大小，电脑和网络都比较轻松。连接中更改会重新连接。</string>
 </resources>

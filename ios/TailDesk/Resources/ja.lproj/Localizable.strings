@@ -3,7 +3,7 @@
 "host_hint" = "https://…（Serve）または http://アドレス:ポート（Direct）";
 "token_label" = "トークン";
 "token_hint" = "なければ空欄のまま";
-"token_helper" = "Direct モードでのみ必要です。この画面にだけ保持され、端末には保存されません";
+"token_helper" = "Direct モードでのみ必要です。接続すると、暗号化してこの端末の Keychain に保存されます。デバイスを忘れると削除されます。";
 "connect" = "接続";
 "settings" = "設定";
 "demo_mode" = "デモモード";
@@ -29,6 +29,7 @@
 "overlay_connecting" = "接続中";
 "overlay_reconnecting" = "再接続中";
 "overlay_attempt" = "%@ 回目";
+"try_now" = "今すぐ再試行";
 "demo_exit" = "デモを終了";
 "demo_pattern_text" = "デモ画面";
 "demo_sample_caption" = "デモモード：サンプルメッセージ";
@@ -60,10 +61,15 @@
 "end_reverse_control" = "ホストが別のコンピュータを操作中のため、今は接続できません";
 "end_host_busy" = "ホストの接続数が上限に達しているか、トークンの誤りが多すぎます。しばらくしてからもう一度お試しください";
 "end_host_refused" = "ホストがリクエストを拒否しました（HTTP %@）";
-"end_host_not_ready" = "ホストで画面収録またはアクセシビリティの権限がまだ許可されていません。先にホストで許可してください";
+"end_host_said" = "ホストからのメッセージ：%@";
+"end_host_not_ready" = "この Mac は TailRemote に画面収録の権限をまだ許可していません。その Mac の「システム設定」の「プライバシーとセキュリティ」でオンにしてください";
 "end_no_display" = "ホストに使用できるディスプレイがありません";
 "end_cannot_decode" = "この端末では、ホストから送られた映像をデコードできません";
 "end_gave_up" = "再接続に成功しなかったため、試行を停止しました。ネットワークを確認して、もう一度接続してください";
+"end_video_blocked" = "ホストは応答していますが、映像が届きません。ファイアウォールまたは Tailscale のアクセスルールが映像（UDP）をブロックしています";
+"end_taken_over" = "別のデバイスがこのコンピューターを引き継ぎました";
+"take_back" = "取り戻す";
+"end_direction_switched" = "操作が相手側のコンピューターに切り替わりました";
 "end_connect_failed" = "接続に失敗しました";
 "end_connect_failed_detail" = "接続に失敗しました：%@";
 "end_no_tailscale_address" = "Tailscale のアドレスが見つかりません。この端末の Tailscale が接続されていることを確認してください";
@@ -72,6 +78,7 @@
 "notice_text_not_typed_some" = "一部の文字をキー送信できませんでした（キーモードでは US キーボードで打てる文字しか入力できません）";
 "notice_sas_sent" = "Ctrl+Alt+Del を送信しました";
 "notice_sas_failed" = "ホストが Ctrl+Alt+Del を送信しませんでした";
+"notice_view_only" = "表示のみ：この Mac は TailRemote にアクセシビリティの権限を許可していないため、マウスとキーボードは使えません";
 "notice_fallback_h264" = "HEVC のデコードに失敗したため、H.264 で再接続します";
 "notice_unverified_host" = "ホストのバージョン %@ は確認されていないため、互換性の問題があるかもしれません";
 "notice_protocol_checked_host" = "ホストのバージョン %@：プロトコル確認済み、実機未テスト";
@@ -85,6 +92,7 @@
 /* 裝置發現：已存裝置探測、加裝置、Tailscale API 匯入 */
 "saved_hosts" = "マイデバイス";
 "saved_hosts_empty" = "まだデバイスがありません。接続したデバイスがここに表示され、自動で確認されます。";
+"hosts_full" = "リストがいっぱいです（%@ 台）。追加する前に、どれか 1 台を忘れてください。";
 "saved_host_delete" = "削除";
 "cancel" = "キャンセル";
 "device_connect" = "接続";
@@ -100,7 +108,7 @@
 "device_viewing_latency" = "接続中 · %@ ms";
 "device_forget_message" = "このデバイスを忘れますか？保存したトークンも削除されます。";
 "device_add" = "デバイスを追加";
-"device_name_hint" = "デバイス名（例：mac8）";
+"device_name_hint" = "デバイス名（例：my-mac）";
 "device_suffix_hint" = "Tailnet サフィックス（例：tail1234.ts.net）";
 "device_add_message" = "tailnet 上でこのデバイスを探します。探査時にトークンは送りません。";
 "device_tailscale_off_warning" = "Tailscale が接続されていないようです。デバイス名が公開 DNS に漏れる可能性があります。先に Tailscale を接続してください。";
@@ -112,6 +120,7 @@
 "tailscale_client_secret_hint" = "OAuth クライアント secret";
 "tailscale_import_invalid" = "クライアント ID と secret の両方を貼り付けてください";
 "tailscale_importing" = "Tailscale からデバイスをインポート中…";
+"tailscale_import_skipped" = "%@ 台を除外しました：オフライン、または TailRemote が動いていません";
 "tailscale_import_done" = "%@ 台の新しいデバイスをインポートしました";
 "tailscale_import_failed" = "Tailscale インポートに失敗しました。credential に devices:core:read があるか確認してください。";
 "device_wake_forbidden" = "オンラインのデバイスはこの接続では起動パケットを送れません。Tailscale 経由で接続して再試行してください。";

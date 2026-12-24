@@ -1,17 +1,17 @@
-//! AMediaCodec 硬體解碼，直接輸出到 Surface。
+//! AMediaCodec 硬體解碼的輸入端：設定解碼器、餵畫面。輸出端在 `android_output`，是另一條執行緒。
 //!
 //! 要怎麼做的判斷都在 `decoder_logic`（有單元測試），這裡只照結論去呼叫 NDK。
-//! 這個檔案還沒有在 Android 上建置或執行過；在桌面主機上只用 `host-typecheck` 做過型別檢查。
 
 use crate::decoder_logic::{
     ConfigKey, DecodeStatus, DecoderGate, FrameDecision, INFO_OUTPUT_BUFFERS_CHANGED,
-    INFO_OUTPUT_FORMAT_CHANGED, INFO_TRY_AGAIN_LATER, INPUT_DEQUEUE_TIMEOUT_US, InputPlan,
-    MAX_OUTPUT_EVENTS_PER_CALL, OutputAction, classify_output, config_differs, configure_size,
-    displayed_size, input_size_hint, plan_input, pts_90khz_to_us,
+    INFO_OUTPUT_FORMAT_CHANGED, INFO_TRY_AGAIN_LATER, INPUT_DEQUEUE_TIMEOUT_US, InputPlan, config_differs,
+    configure_size, input_size_hint, plan_input, pts_90khz_to_us,
 };
+use crate::android_output::{OutputShared, OutputThread};
 use ndk_sys::*;
 use std::ffi::CStr;
 use std::ptr;
+use std::sync::Arc;
 use tr_proto::video::{ParsedAccessUnit, VideoCodecKind};
 
 // `decoder_logic` 裡寫死的數字要和 NDK 的一樣，不一樣就不讓它編過
@@ -20,15 +20,6 @@ const _: () = {
     assert!(AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED as isize == INFO_OUTPUT_FORMAT_CHANGED);
     assert!(AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED as isize == INFO_OUTPUT_BUFFERS_CHANGED);
 };
-
-/// 一次 `decode_access_unit` 的結果
-pub struct DecodeOutcome {
-    pub status: DecodeStatus,
-    /// 這個工作階段第一次有畫面送到 Surface（呼叫端據此送出 video-ready）
-    pub first_frame_rendered: bool,
-    /// 解碼器回報了新的輸出格式：實際顯示的寬高
-    pub output_size: Option<(u32, u32)>,
-}
 
 pub struct AndroidHardwareDecoder {
     codec: *mut AMediaCodec,
@@ -39,7 +30,9 @@ pub struct AndroidHardwareDecoder {
     force_reconfigure: bool,
     max_input_size: Option<i32>,
     requested_viewport: Option<(u32, u32)>,
-    first_output_emitted: bool,
+    /// 解碼器跑著的時候才有。丟掉它會等輸出執行緒結束，一定要在 stop 之前
+    output: Option<OutputThread>,
+    shared: Arc<OutputShared>,
     pub codec_name: String,
 }
 
@@ -63,9 +56,15 @@ impl AndroidHardwareDecoder {
             force_reconfigure: false,
             max_input_size: None,
             requested_viewport: None,
-            first_output_emitted: false,
+            output: None,
+            shared: Arc::default(),
             codec_name: String::new(),
         }
+    }
+
+    /// 輸出端的回呼和解碼時間；解碼器重設之後還是同一份
+    pub fn output_shared(&self) -> &Arc<OutputShared> {
+        &self.shared
     }
 
     /// App 在 offer 裡要求的畫面大小。只在 SPS 讀不出大小時拿來設定解碼器
@@ -158,13 +157,20 @@ impl AndroidHardwareDecoder {
             }
 
             self.codec = codec;
+            match OutputThread::start(codec, Arc::clone(&self.shared)) {
+                Ok(thread) => self.output = Some(thread),
+                Err(message) => {
+                    self.release_codec();
+                    return Err(message);
+                }
+            }
         }
         self.config = Some(key);
         self.force_reconfigure = false;
         Ok(())
     }
 
-    /// 把一張畫面交給解碼器，並把已經解好的畫面送到 Surface。
+    /// 把一張畫面交給解碼器。解好的畫面由輸出執行緒送到 Surface。
     ///
     /// # Safety
     /// 只能在持有這個解碼器的鎖時呼叫；Surface 在呼叫期間必須有效。
@@ -173,13 +179,7 @@ impl AndroidHardwareDecoder {
         annexb: &[u8],
         au: &ParsedAccessUnit<'_>,
         pts_90khz: u64,
-    ) -> DecodeOutcome {
-        let mut outcome = DecodeOutcome {
-            status: DecodeStatus::Queued,
-            first_frame_rendered: false,
-            output_size: None,
-        };
-
+    ) -> DecodeStatus {
         // 只有參數集齊全的關鍵幀能（重新）設定解碼器
         let next_key = if au.is_keyframe && au.has_complete_param_sets() {
             au.build_android_csd().map(|(csd0, csd1)| ConfigKey { codec: au.codec, csd0, csd1 })
@@ -194,23 +194,14 @@ impl AndroidHardwareDecoder {
             .gate
             .decide(!self.window.is_null(), !self.codec.is_null(), next_key.is_some(), differs)
         {
-            FrameDecision::Dead => {
-                outcome.status = DecodeStatus::Dead;
-                return outcome;
-            }
-            FrameDecision::NoSurface => {
-                outcome.status = DecodeStatus::NoSurface;
-                return outcome;
-            }
-            FrameDecision::Skip => {
-                outcome.status = DecodeStatus::SkippedAwaitingKeyframe;
-                return outcome;
-            }
+            FrameDecision::Dead => return DecodeStatus::Dead,
+            FrameDecision::NoSurface => return DecodeStatus::NoSurface,
+            FrameDecision::Skip => return DecodeStatus::SkippedAwaitingKeyframe,
             FrameDecision::Configure => {
                 if let Some(key) = next_key
                     && let Err(message) = unsafe { self.configure(au, key) }
                 {
-                    return self.fail(au.codec, message, outcome);
+                    return self.fail(au.codec, message);
                 }
             }
             FrameDecision::Feed => {}
@@ -218,26 +209,20 @@ impl AndroidHardwareDecoder {
         if self.codec.is_null() {
             // 閘門保證走不到這裡；真的走到也不能拿空指標去呼叫 NDK
             self.gate.require_keyframe();
-            outcome.status = DecodeStatus::DroppedNeedKeyframe("decoder not configured");
-            return outcome;
+            return DecodeStatus::DroppedNeedKeyframe("decoder not configured");
         }
 
-        // 先把解好的畫面送走騰出空間，再餵新的，再送一次
-        if let Err(message) = unsafe { self.drain_output(&mut outcome) } {
-            return self.fail(au.codec, message, outcome);
+        if let Some(message) = self.output.as_ref().and_then(OutputThread::failure) {
+            return self.fail(au.codec, message);
         }
         match unsafe { self.feed_input(annexb, pts_90khz) } {
-            Ok(None) => {}
+            Ok(None) => DecodeStatus::Queued,
             Ok(Some(reason)) => {
                 self.gate.require_keyframe();
-                outcome.status = DecodeStatus::DroppedNeedKeyframe(reason);
+                DecodeStatus::DroppedNeedKeyframe(reason)
             }
-            Err(message) => return self.fail(au.codec, message, outcome),
+            Err(message) => self.fail(au.codec, message),
         }
-        if let Err(message) = unsafe { self.drain_output(&mut outcome) } {
-            return self.fail(au.codec, message, outcome);
-        }
-        outcome
     }
 
     /// `Ok(Some(原因))` 代表這張畫面沒進解碼器，要等下一張關鍵幀
@@ -259,6 +244,9 @@ impl AndroidHardwareDecoder {
             match plan_input(index, usable, annexb.len()) {
                 InputPlan::Fill(idx) => {
                     ptr::copy_nonoverlapping(annexb.as_ptr(), buffer, annexb.len());
+                    if let Some(output) = &self.output {
+                        output.fed(pts_us);
+                    }
                     let st = AMediaCodec_queueInputBuffer(self.codec, idx, 0, annexb.len(), pts_us, 0);
                     if st != media_status_t::AMEDIA_OK {
                         return Err(format!("queueInputBuffer error: {:?}", st));
@@ -281,79 +269,23 @@ impl AndroidHardwareDecoder {
         }
     }
 
-    unsafe fn drain_output(&mut self, outcome: &mut DecodeOutcome) -> Result<(), String> {
-        unsafe {
-            let mut info: AMediaCodecBufferInfo = std::mem::zeroed();
-            for _ in 0..MAX_OUTPUT_EVENTS_PER_CALL {
-                let index = AMediaCodec_dequeueOutputBuffer(self.codec, &mut info, 0);
-                match classify_output(index) {
-                    OutputAction::Render(idx) => {
-                        // render = true 直接零 CPU 拷貝送往 SurfaceView (HWC)
-                        let st = AMediaCodec_releaseOutputBuffer(self.codec, idx, true);
-                        if st == media_status_t::AMEDIA_OK && !self.first_output_emitted {
-                            self.first_output_emitted = true;
-                            outcome.first_frame_rendered = true;
-                        }
-                    }
-                    OutputAction::FormatChanged => {
-                        if let Some(size) = self.read_output_size() {
-                            outcome.output_size = Some(size);
-                        }
-                    }
-                    OutputAction::BuffersChanged => {}
-                    OutputAction::Done => break,
-                    OutputAction::Fatal(code) => {
-                        return Err(format!("dequeueOutputBuffer error: {code}"));
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// 從解碼器目前的輸出格式讀出實際顯示的寬高
-    unsafe fn read_output_size(&mut self) -> Option<(u32, u32)> {
-        unsafe {
-            let fmt = AMediaCodec_getOutputFormat(self.codec);
-            if fmt.is_null() {
-                return None;
-            }
-            let get = |name: &CStr| {
-                let mut value: i32 = 0;
-                AMediaFormat_getInt32(fmt, name.as_ptr(), &mut value).then_some(value)
-            };
-            let width = get(c"width");
-            let height = get(c"height");
-            // 顯示範圍在 NDK 是 "crop" 這個矩形；有些實作用四個整數鍵，兩種都試
-            let (mut left, mut top, mut right, mut bottom) = (0i32, 0i32, 0i32, 0i32);
-            let crop = if AMediaFormat_getRect(fmt, c"crop".as_ptr(), &mut left, &mut top, &mut right, &mut bottom) {
-                Some((left, top, right, bottom))
-            } else {
-                match (get(c"crop-left"), get(c"crop-top"), get(c"crop-right"), get(c"crop-bottom")) {
-                    (Some(l), Some(t), Some(r), Some(b)) => Some((l, t, r, b)),
-                    _ => None,
-                }
-            };
-            AMediaFormat_delete(fmt);
-            displayed_size(width?, height?, crop)
-        }
-    }
-
     /// 解碼器不能用了：放掉它，之後的畫面都直接丟掉
-    fn fail(&mut self, codec: VideoCodecKind, message: String, mut outcome: DecodeOutcome) -> DecodeOutcome {
+    fn fail(&mut self, codec: VideoCodecKind, message: String) -> DecodeStatus {
         self.release_codec();
         self.gate.mark_dead();
-        outcome.status = DecodeStatus::Fatal { codec, message };
-        outcome
+        DecodeStatus::Fatal { codec, message }
     }
 
     fn release_codec(&mut self) {
+        // 先等輸出執行緒結束，之後才沒有人會碰解碼器
+        self.output = None;
         if !self.codec.is_null() {
             unsafe {
                 let _ = AMediaCodec_stop(self.codec);
                 let _ = AMediaCodec_delete(self.codec);
             }
             self.codec = ptr::null_mut();
+            self.shared.counts.decoder_gone();
         }
         self.config = None;
     }
