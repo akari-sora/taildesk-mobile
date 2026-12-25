@@ -1538,7 +1538,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     /// 第一次點就切到跟自動相反的那種。選擇存進設定，重連也套用；活著的工作階段即時生效。
     @objc private func textModeTapped() {
         let current = AppSettings.shared.textInputMode
-            ?? (controller?.hostPlatform.lowercased() == "linux" ? .keys : .text)
+            ?? (controller?.host.platform.lowercased() == "linux" ? .keys : .text)
         let next: TextInputMode = current == .text ? .keys : .text
         AppSettings.shared.textInputMode = next
         if demo == nil {
@@ -1618,15 +1618,14 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         sasButton.isHidden = demo != nil || !showingSession || !controller.isWindowsHost
         // status 讀到了代表認證過了：把裝置記下來，token 只進 Keychain，
         // suffix 學起來供加裝置用。示範模式不存。
-        guard demo == nil, !hostText.isEmpty,
-              !controller.hostStatusUrl.isEmpty || !controller.hostName.isEmpty
-        else { return }
+        let host = controller.host
+        guard demo == nil, !hostText.isEmpty, host.canSave else { return }
         // status 每次重連嘗試都會通知；同一台同資料只存一次，
         // 不然連線期間一直寫 Keychain + 全量探測
         let signature = [
             SavedDevices.identity(hostText),
-            controller.hostName,
-            controller.hostStatusUrl,
+            host.name,
+            host.statusUrl,
             sessionToken,
         ].joined(separator: "|")
         guard signature != lastSavedHostSignature else { return }
@@ -1639,7 +1638,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             showNotice(L("hosts_full", String(SavedDevices.maxDevices)))
         }
         SavedDevices.upsert(
-            name: existing?.name ?? controller.hostName,
+            name: existing?.name ?? host.name,
             address: hostText
         )
         // 沒進清單的不存 token：之後沒有「忘記」可以按，會一直留著
@@ -1649,16 +1648,16 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         }
         // WoL：記住這台的 MAC/broadcast，並把同 LAN 離線裝置的 MAC
         // 併進同名已存裝置，之後離線時能一鍵喚醒
-        if let target = Discovery.wakeTarget(lan: controller.hostLan) {
+        if let target = Discovery.wakeTarget(lan: host.lan) {
             SavedDevices.updateWolInfo(
                 address: hostText, mac: target.mac,
                 broadcast: target.broadcast, subnet: target.subnet
             )
         }
-        for peer in controller.hostWakeablePeers {
+        for peer in host.wakeablePeers {
             // 名稱唯一、目標還沒 MAC 才配，免得把 MAC 寫到錯的裝置
             guard let match = Discovery.wakeablePeerMatch(
-                saved: SavedDevices.all, peers: controller.hostWakeablePeers,
+                saved: SavedDevices.all, peers: host.wakeablePeers,
                 peer: peer,
                 excludeAddress: SavedDevices.identity(hostText)
             ) else { continue }
@@ -1667,7 +1666,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
                 subnet: peer.subnet, onlyIfNoMac: true
             )
         }
-        if let suffix = Discovery.tailnetSuffix(fromStatusUrl: controller.hostStatusUrl)
+        if let suffix = Discovery.tailnetSuffix(fromStatusUrl: host.statusUrl)
             ?? Discovery.tailnetSuffix(fromStatusUrl: hostText) {
             SavedDevices.tailnetSuffix = suffix
         }

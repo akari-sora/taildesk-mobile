@@ -49,3 +49,19 @@ enum HostReport {
         return trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? String(trimmed.dropFirst()) : trimmed
     }
 }
+
+/// The last status for this connection. The UI receives a host update both
+/// when a connection starts and when the authenticated status arrives.
+struct SessionHost {
+    var platform = "unknown"
+    var name = ""
+    var statusUrl = ""
+    var lan: [Discovery.LanInterface] = []
+    var wakeablePeers: [Discovery.WakeablePeer] = []
+
+    var canSave: Bool { !statusUrl.isEmpty || !name.isEmpty }
+
+    mutating func beginConnection() {
+        self = SessionHost()
+    }
+}

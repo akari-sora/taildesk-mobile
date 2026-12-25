@@ -6,6 +6,21 @@ final class HostReportTests: XCTestCase {
     private let live = SessionSituation(isDirectMode: false, everEstablished: true, reconnectAttempt: 0, displayRetryUsed: false)
     private let fresh = SessionSituation(isDirectMode: false, everEstablished: false, reconnectAttempt: 0, displayRetryUsed: false)
 
+    func testSwitchingComputersCannotSaveThePreviousStatusBeforeAuthentication() {
+        var host = SessionHost(
+            platform: "windows", name: "Studio", statusUrl: "https://studio.example",
+            lan: [.init(mac: "02:00:00:00:00:01")], wakeablePeers: [.init(name: "Laptop")]
+        )
+        XCTAssertTrue(host.canSave)
+        host.beginConnection()
+        XCTAssertFalse(host.canSave)
+        XCTAssertEqual(host.platform, "unknown")
+        XCTAssertTrue(host.name.isEmpty)
+        XCTAssertTrue(host.statusUrl.isEmpty)
+        XCTAssertTrue(host.lan.isEmpty)
+        XCTAssertTrue(host.wakeablePeers.isEmpty)
+    }
+
     // MARK: 權限
 
     func testOnlyAMacWithoutScreenRecordingIsStopped() {

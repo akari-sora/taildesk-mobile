@@ -273,17 +273,10 @@ final class SessionController: RemoteInputSink {
 
     weak var delegate: SessionControllerDelegate?
     private(set) var state: State = .idle
-    /// `/api/status` 的 platform；還不知道時是 "unknown"
-    private(set) var hostPlatform = "unknown"
-    /// 最近一次 /api/status 的主機名稱和 Serve 網址（裝置發現存清單、學 suffix 用）
-    private(set) var hostName = ""
-    private(set) var hostStatusUrl = ""
-    /// 最近一次 /api/status 的 LAN 介面與可喚醒裝置（WoL 記 MAC 用）
-    private(set) var hostLan: [Discovery.LanInterface] = []
-    private(set) var hostWakeablePeers: [Discovery.WakeablePeer] = []
+    private(set) var host = SessionHost()
     /// 上一次停下來是因為另一台裝置接管（畫面用來問要不要拿回來）
     private(set) var endedByTakeover = false
-    var isWindowsHost: Bool { SessionPolicy.isWindowsHost(platform: hostPlatform) }
+    var isWindowsHost: Bool { SessionPolicy.isWindowsHost(platform: host.platform) }
 
     private weak var canvas: RemoteTouchCanvasView?
     private let pipeline: VideoDecoderPipeline
@@ -409,7 +402,7 @@ final class SessionController: RemoteInputSink {
         linkCount = LinkCount()
         forceH264 = false
         hevcFallbackUsed = false
-        hostPlatform = "unknown"
+        host.beginConnection()
         delegate?.sessionControllerDidUpdateHost(self)
 
         do {
@@ -525,11 +518,10 @@ final class SessionController: RemoteInputSink {
             return
         }
 
-        hostPlatform = status.platform
-        hostName = status.hostName
-        hostStatusUrl = status.statusUrl
-        hostLan = status.lan
-        hostWakeablePeers = status.wakeablePeers
+        host = SessionHost(
+            platform: status.platform, name: status.hostName, statusUrl: status.statusUrl,
+            lan: status.lan, wakeablePeers: status.wakeablePeers
+        )
         delegate?.sessionControllerDidUpdateHost(self)
         let settings = AppSettings.shared
         if let notice = HostReport.versionNotice(status.hostVersion, warned: settings.warnedHostVersions) {
