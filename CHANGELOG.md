@@ -1,5 +1,33 @@
 # Changelog
 
+## Next version (not released yet)
+
+### New on Android
+
+- **Files in both directions.** *Files* sends photos and files from the phone to the computer: to *Downloads*, to the desktop, or into the clipboard to paste there. Files that you copy on the computer are offered on the phone, and *Save to phone* puts them in *Download/TailDesk*. Each file shows its progress and can be cancelled or tried again. A transfer goes on when you leave the app.
+- **Share → TailDesk** in any app sends files or photos to one of your computers.
+- **Buttons in the black edge.** If the picture leaves enough room beside it, menu, keyboard, *show desktop* and *all windows* sit there and no longer cover the picture. If it does not, the floating bar stays as it was.
+- **A key panel with three pages:** the input method; a grid of shortcuts that you can put together, sort and delete; and a full computer keyboard with F keys, arrows and held Ctrl, Alt, Shift and Win or ⌘.
+- Four switches in *More*: *Direct touch* (the pointer goes where you tap), *Sound* (now also during a connection, without a new one), *View only* and *Small window* over other apps.
+
+### Smaller and faster
+
+- The APK for phones has 3.6 MB instead of 10.5 MB. There is now one file per processor type: `TailDesk-<version>.apk` for phones and tablets, `TailDesk-<version>-x86_64.apk` for emulators and Chromebooks with an Intel or AMD processor.
+- Release builds leave out code that nothing uses, and the native library is built with a standard library compiled for size. The library and the code are stored so that Android runs them straight from the APK.
+
+- The phone keeps its Wi-Fi awake while you see the picture, so that packets do not wait for the radio. This takes some battery. How much it helps depends on the phone and was not measured.
+- From Android 15 on, the code that runs when the app opens is compiled during the installation.
+
+### Faults repaired
+
+- Some decoders on Android 11 refuse the setting for low delay, and the picture never appeared. The app now tries again without it.
+
+- The menu moved under your finger when a note appeared above it or went away. The notes are below the menu now.
+
+### Changed inside
+
+- `tools/test-host` takes and offers files, can switch sound on during a connection, and serves an emulator with `--ip 10.0.2.2`.
+
 ## 0.3.0 (24 December 2026)
 
 ### New on Android

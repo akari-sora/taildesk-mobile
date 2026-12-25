@@ -22,16 +22,19 @@ TailDesk 是 Android、iPhone 和 iPad 上的 App，讓你看到自己電腦的�
 | 快速鍵清單、密碼輸入、把剪貼簿逐字打過去 | 有 | 沒有 |
 | 文字雙向複製貼上 | 有 | 沒有 |
 | 聽電腦的聲音（一開始是關的） | 有 | 沒有 |
+| 檔案雙向傳輸：照片和檔案傳到電腦，電腦上複製的檔案存到手機 | 有 | 沒有 |
+| 自己編排的快速鍵按鈕、完整的電腦鍵盤、畫面旁邊黑邊上的按鈕 | 有 | 沒有 |
+| 直接觸控（點哪裡游標就到哪裡）、僅觀看、浮在其他 App 上的小窗 | 有 | 沒有 |
 | 選擇螢幕 | 有 | 只有主螢幕 |
 | 選擇幀率、碼率和畫面大小 | 有 | 沒有：60 fps，最高 25 Mbps |
 
-它**不會**傳檔案，一次只顯示一台電腦。
+一次只顯示一台電腦。
 
 **測試到什麼程度：** 0.3.0 在一支實體手機（Galaxy Note9，Android 10）上連過一台真的 Mac，鍵盤、滑鼠和觸控板是在模擬器裡測的。還沒試過：Windows 或 Linux 電腦、平板、真的鍵盤滑鼠、真的 iPhone。細節見 [docs/TESTED.md](docs/TESTED.md)（英文）。
 
 ## 安裝
 
-**Android 9 以上**，64 位元：從本專案的 Releases 下載 `TailDesk-0.3.0.apk`，在手機上打開，Android 會請你允許安裝。這個 App 沒有上架商店，也不會自動更新。要確認檔案是真的：
+**Android 9 以上**，64 位元：從本專案的 Releases 下載 `TailDesk-0.3.0.apk`，在手機上打開，Android 會請你允許安裝。這個 App 沒有上架商店，也不會自動更新。0.3.0 之後的每一版有兩個檔案：`TailDesk-<版本>.apk` 給手機和平板用，`TailDesk-<版本>-x86_64.apk` 只給模擬器和 Intel、AMD 處理器的 Chromebook 用。要確認檔案是真的：
 
 ```sh
 apksigner verify --print-certs TailDesk-0.3.0.apk
@@ -55,12 +58,13 @@ apksigner verify --print-certs TailDesk-0.3.0.apk
 ## 權限和隱私
 
 - **沒有人在看。** 不用帳號，沒有廣告、統計或當機回報。我們什麼都收不到。
-- **Android 權限：** 網路；讀取網路狀態，用來找 Tailscale 和 Wi-Fi 的位址；Android 16.1 以上另外有一項，用來接收實體鍵盤的 Win 或 ⌘ 鍵。**iOS** 在直接連線時會詢問區域網路權限。
+- **Android 權限：** 網路；讀取網路狀態，用來找 Tailscale 和 Wi-Fi 的位址；通知、前景服務和讓處理器保持醒著，離開 App 之後檔案也傳得完；儲存空間，只有 Android 9 要，用來存收到的檔案；Android 16.1 以上另外有一項，用來接收實體鍵盤的 Win 或 ⌘ 鍵。**iOS** 在直接連線時會詢問區域網路權限。
 - **存在裝置上的資料：** 電腦的名稱和位址、喚醒用的網路卡位址，還有你的設定。token、Tailscale 憑證和一組隨機的裝置編號會用 Android Keystore 的金鑰加密，或放在 iOS 鑰匙圈。Android 不會把這些資料放進備份。
 - **打開 App 時，** 它會問清單裡的每台電腦是否在線，不會送出 token。Tailscale 沒開、而清單裡有電腦需要它的話，Android 版會請 Tailscale App 連線。
-- **`http` 沒有加密。** token 是明文傳送，建立加密畫面之前的交換也是。只在你信任的網路使用，或用 Tailscale 位址。Android 版只接受私有網段和 Tailscale 位址的 `http`。
+- **`http` 沒有加密。** token 和檔案都是明文傳送，建立加密畫面之前的交換也是。只在你信任的網路使用，或用 Tailscale 位址。Android 版只接受私有網段和 Tailscale 位址的 `http`。
 - **「從 Tailscale 匯入」可用可不用。** 它用你自己建立的憑證向 `api.tailscale.com` 查詢你的裝置，只有你按下去才會查。
 - **剪貼簿：** 手機的剪貼簿只在你按「貼上」或「把剪貼簿逐字打過去」時讀取。在電腦上複製的文字，要你按「複製到手機」才會寫進手機。
+- **檔案：** 只有你在 App 裡選了，或分享給 TailDesk，才會送到電腦。在電腦上複製的檔案會列出來，要你按「存到手機」才會寫進手機，放在 *Download/TailDesk*。
 - **其他電腦：** 用 `https` 連上之後，Android 版會問那台電腦，你的 Tailscale 網路裡還有哪些 TailRemote 電腦。它只告訴你有幾台，要加哪幾台由你選。
 
 ## 回報問題

@@ -22,16 +22,19 @@ L'ordinateur doit exécuter [TailRemote](https://github.com/LewisOrton/tailremot
 | Liste de raccourcis, champ de mot de passe, presse-papiers tapé touche par touche | oui | non |
 | Copier et coller du texte dans les deux sens | oui | non |
 | Entendre le son de l'ordinateur (désactivé au départ) | oui | non |
+| Fichiers dans les deux sens : photos et fichiers vers l'ordinateur, fichiers copiés sur l'ordinateur vers le téléphone | oui | non |
+| Vos propres boutons de raccourci, un clavier d'ordinateur complet, des boutons dans le bord noir à côté de l'image | oui | non |
+| Toucher direct (le pointeur va là où vous touchez), lecture seule, petite fenêtre par-dessus les autres applications | oui | non |
 | Choisir l'écran | oui | écran principal seulement |
 | Choisir la fréquence d'images, le débit et la taille de l'image | oui | non : 60 i/s, 25 Mbit/s au plus |
 
-Elle ne copie **pas** de fichiers et n'affiche qu'un ordinateur à la fois.
+Elle n'affiche qu'un ordinateur à la fois.
 
 **Jusqu'où elle est testée :** la version 0.3.0 a servi sur un vrai téléphone (Galaxy Note9, Android 10) avec un vrai Mac ; le clavier, la souris et le pavé tactile ont été vérifiés dans un émulateur. Pas encore essayés : un ordinateur sous Windows ou Linux, une tablette, un vrai clavier ou une vraie souris, un vrai iPhone. Les détails sont dans [docs/TESTED.md](docs/TESTED.md) (en anglais).
 
 ## Installer
 
-**Android 9 ou version ultérieure**, 64 bits : téléchargez `TailDesk-0.3.0.apk` dans les publications (Releases) de ce projet et ouvrez-le sur le téléphone. Android vous demande d'autoriser l'installation. L'application n'est dans aucun magasin et ne se met pas à jour seule. Pour vérifier que le fichier est authentique :
+**Android 9 ou version ultérieure**, 64 bits : téléchargez `TailDesk-0.3.0.apk` dans les publications (Releases) de ce projet et ouvrez-le sur le téléphone. Android vous demande d'autoriser l'installation. L'application n'est dans aucun magasin et ne se met pas à jour seule. Après la 0.3.0, chaque publication contient deux fichiers : `TailDesk-<version>.apk` est celui des téléphones et tablettes, `TailDesk-<version>-x86_64.apk` ne sert qu'aux émulateurs et aux Chromebooks à processeur Intel ou AMD. Pour vérifier que le fichier est authentique :
 
 ```sh
 apksigner verify --print-certs TailDesk-0.3.0.apk
@@ -55,12 +58,13 @@ Le *Mode démo* permet de regarder l'application sans ordinateur.
 ## Autorisations et vie privée
 
 - **Personne ne regarde.** Pas de compte, pas de publicité, pas de statistiques, pas de rapports de plantage. Nous ne recevons rien.
-- **Autorisations Android :** Internet ; lecture de l'état du réseau, pour trouver l'adresse de Tailscale et du Wi-Fi ; et à partir d'Android 16.1, réception de la touche Win ou ⌘ d'un vrai clavier. **iOS** demande l'accès au réseau local lors d'une connexion directe.
+- **Autorisations Android :** Internet ; lecture de l'état du réseau, pour trouver l'adresse de Tailscale et du Wi-Fi ; notifications, service au premier plan et processeur maintenu éveillé, pour qu'un transfert se termine quand vous quittez l'application ; stockage, sur Android 9 seulement, pour enregistrer les fichiers reçus ; et à partir d'Android 16.1, réception de la touche Win ou ⌘ d'un vrai clavier. **iOS** demande l'accès au réseau local lors d'une connexion directe.
 - **Sur votre appareil,** l'application conserve les noms et adresses de vos ordinateurs, les adresses de leurs cartes réseau pour les réveiller, et vos réglages. Les jetons, l'identifiant Tailscale et un numéro d'appareil aléatoire sont chiffrés avec une clé de l'Android Keystore ou se trouvent dans le trousseau iOS. Android n'en met rien dans les sauvegardes.
 - **À l'ouverture,** l'application demande à chaque ordinateur de la liste s'il est en ligne, sans envoyer le jeton. Si Tailscale est désactivé et qu'un ordinateur de la liste en a besoin, l'application Android demande à celle de Tailscale de se connecter.
-- **`http` n'est pas chiffré.** Le jeton circule en clair, tout comme l'échange qui prépare l'image chiffrée. Ne l'utilisez que sur un réseau de confiance ou avec une adresse Tailscale. L'application Android refuse `http` sauf pour les adresses privées et Tailscale.
+- **`http` n'est pas chiffré.** Le jeton circule en clair, tout comme les fichiers et l'échange qui prépare l'image chiffrée. Ne l'utilisez que sur un réseau de confiance ou avec une adresse Tailscale. L'application Android refuse `http` sauf pour les adresses privées et Tailscale.
 - **« Importer depuis Tailscale » est facultatif.** Cette fonction demande vos appareils à `api.tailscale.com` avec un identifiant que vous créez, et seulement quand vous la touchez.
 - **Le presse-papiers** du téléphone n'est lu que lorsque vous touchez *Coller* ou *Taper le presse-papiers touche par touche*. Le texte copié sur l'ordinateur n'arrive sur le téléphone que si vous touchez *Copier sur le téléphone*.
+- **Les fichiers** ne partent vers un ordinateur que si vous les choisissez dans l'application ou les partagez vers TailDesk. Ceux que vous copiez sur l'ordinateur sont proposés, et n'arrivent sur le téléphone que si vous touchez *Enregistrer sur le téléphone*. Ils vont dans *Download/TailDesk*.
 - **Autres ordinateurs :** après une connexion en `https`, l'application Android demande à cet ordinateur les autres ordinateurs TailRemote de votre réseau Tailscale. Elle indique leur nombre ; vous choisissez lesquels ajouter.
 
 ## Signaler un défaut

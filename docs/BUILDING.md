@@ -89,12 +89,14 @@ Gradle does not have to be installed: `android/gradlew` downloads the right vers
 scripts/build-android.sh
 ```
 
-It builds the native library for phones (arm64-v8a) and for emulators on Intel and AMD computers (x86_64), runs the unit tests and makes a debug APK. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`.
+It builds the native library for phones (arm64-v8a) and for emulators on Intel and AMD computers (x86_64), runs the unit tests and makes the debug APKs, one per processor type. In `android/app/build/outputs/apk/debug/`, `app-arm64-v8a-debug.apk` is for phones and tablets and `app-x86_64-debug.apk` for emulators.
 
 ```sh
 ABIS=arm64-v8a scripts/build-android.sh      # phones only, faster
 scripts/build-android.sh test debug          # only some steps: native, test, debug, release
 ```
+
+The step `native` also compiles the Rust standard library, for size. It uses the Rust version named in `rust-toolchain.toml` and the component `rust-src`, which rustup downloads with it. `TAILDESK_PLAIN_STD=1` takes the finished standard library instead: a little faster to build, about 280 KB larger.
 
 The step `native` stops when the library does not export exactly the functions that `NativeBridge.kt` declares, or when it is not aligned for 16 KB memory pages.
 
@@ -102,12 +104,12 @@ The step `native` stops when the library does not export exactly the functions t
 
 ## 5. Put it on a phone
 
-Without a cable, and from WSL, which does not see USB devices by itself: copy `app-debug.apk` to the phone and open it there. Android asks you to allow the installation.
+Without a cable, and from WSL, which does not see USB devices by itself: copy `app-arm64-v8a-debug.apk` to the phone and open it there. Android asks you to allow the installation.
 
 With a cable:
 
 1. On the phone, switch on *USB debugging* in the developer options and connect the cable. `adb devices` has to list the phone. If the terminal does not find `adb`: it is in the folder `platform-tools` of the SDK.
-2. `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
+2. `adb install -r android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`
 
 If a downloaded TailDesk is already on the phone, this fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: Android accepts an update only from the same signing key, and yours is another one. Either uninstall the downloaded one, **which deletes its saved computers and tokens**, or give your build its own ID, so that both can be installed: change `applicationId` in `android/app/build.gradle.kts`, for example to `org.example.taildesk`. Leave `namespace` as it is; the native library finds its functions by that name.
 
@@ -119,7 +121,7 @@ If a downloaded TailDesk is already on the phone, this fails with `INSTALL_FAILE
 adb shell am start -n com.taildesk.mobile/.MainActivity --es demo session
 ```
 
-The others are `connect`, `error`, `connecting`, `reconnecting`, `unstable`, `keys` and `settings`.
+The others are `computers`, `connect`, `error`, `connecting`, `reconnecting`, `unstable`, `keys`, `shortcuts`, `computer-keys` and `settings`.
 
 **The test host** in `tools/test-host` behaves like a TailRemote computer with three displays. It streams a test picture and lists the input it receives. It does not show or control the computer it runs on.
 
@@ -148,7 +150,7 @@ read -rs TAILDESK_KEYSTORE_PASSWORD; export TAILDESK_KEYSTORE_PASSWORD TAILDESK_
 scripts/build-android.sh native test release
 ```
 
-The APK is `android/app/build/outputs/apk/release/app-release.apk`. If you give it to others, use your own `applicationId`, and offer them your source code: the licence asks for it.
+The APKs are in `android/app/build/outputs/apk/release/`: `app-arm64-v8a-release.apk` for phones, `app-x86_64-release.apk` for emulators. If you give it to others, use your own `applicationId`, and offer them your source code: the licence asks for it.
 
 ### For the maintainers
 
@@ -157,7 +159,7 @@ android --no-metrics sdk install build-tools/35.0.0     # its zipalign can check
 TAILDESK_KEYSTORE=/path/to/the/published.keystore scripts/release.sh
 ```
 
-`scripts/release.sh` writes `dist/TailDesk-<version>.apk` and its SHA-256, and publishes nothing. It stops when the certificate is not the one above. Whoever loses this key can never update an installed TailDesk again; users would have to uninstall it and lose their saved computers. Keep two copies in different places.
+`scripts/release.sh` writes `dist/TailDesk-<version>.apk` for phones, `dist/TailDesk-<version>-x86_64.apk` for emulators and the SHA-256 of both, and publishes nothing. Publish both files: the first one does not run on an Intel or AMD emulator. It stops when the certificate is not the one above. Whoever loses this key can never update an installed TailDesk again; users would have to uninstall it and lose their saved computers. Keep two copies in different places.
 
 The version is written in three files: `Cargo.toml` (then `Cargo.lock` follows), `android/app/build.gradle.kts` and `ios/TailDesk/Info.plist`.
 

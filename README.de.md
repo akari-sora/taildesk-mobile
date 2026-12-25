@@ -22,16 +22,19 @@ Auf dem Computer muss [TailRemote](https://github.com/LewisOrton/tailremote) lau
 | Liste mit Tastenkürzeln, Passwortfeld, Zwischenablage Taste für Taste senden | ja | nein |
 | Text in beide Richtungen kopieren und einfügen | ja | nein |
 | Ton des Computers hören (anfangs aus) | ja | nein |
+| Dateien in beide Richtungen: Fotos und Dateien zum Computer, am Computer kopierte Dateien aufs Telefon | ja | nein |
+| Eigene Kürzeltasten, eine ganze Computertastatur, Tasten im schwarzen Rand neben dem Bild | ja | nein |
+| Direkt tippen (der Zeiger springt dorthin), nur ansehen, kleines Fenster über anderen Apps | ja | nein |
 | Bildschirm auswählen | ja | nur Hauptbildschirm |
 | Bildrate, Datenrate und Bildgröße wählen | ja | nein: 60 fps, bis 25 Mbit/s |
 
-Es überträgt **keine** Dateien und zeigt immer nur einen Computer.
+Es zeigt immer nur einen Computer.
 
 **Wie weit es getestet ist:** Version 0.3.0 lief auf einem echten Telefon (Galaxy Note9, Android 10) mit einem echten Mac. Tastatur, Maus und Touchpad wurden im Emulator geprüft. Damit noch nicht ausprobiert: ein Computer mit Windows oder Linux, ein Tablet, eine echte Tastatur oder Maus, ein echtes iPhone. Einzelheiten stehen in [docs/TESTED.md](docs/TESTED.md) (Englisch).
 
 ## Installieren
 
-**Android 9 oder neuer**, 64 Bit: Lade `TailDesk-0.3.0.apk` aus den Releases dieses Projekts und öffne die Datei auf dem Telefon. Android fragt, ob du die Installation erlaubst. Die App ist in keinem Store und aktualisiert sich nicht selbst. So prüfst du, ob die Datei echt ist:
+**Android 9 oder neuer**, 64 Bit: Lade `TailDesk-0.3.0.apk` aus den Releases dieses Projekts und öffne die Datei auf dem Telefon. Android fragt, ob du die Installation erlaubst. Die App ist in keinem Store und aktualisiert sich nicht selbst. Nach 0.3.0 hat jedes Release zwei Dateien: `TailDesk-<Version>.apk` ist die für Telefone und Tablets, `TailDesk-<Version>-x86_64.apk` nur für Emulatoren und Chromebooks mit Intel- oder AMD-Prozessor. So prüfst du, ob die Datei echt ist:
 
 ```sh
 apksigner verify --print-certs TailDesk-0.3.0.apk
@@ -55,12 +58,13 @@ Im *Demomodus* kannst du dich ohne Computer umsehen.
 ## Berechtigungen und Datenschutz
 
 - **Niemand sieht zu.** Kein Konto, keine Werbung, keine Statistik, keine Absturzberichte. Wir erhalten nichts.
-- **Android-Berechtigungen:** Internet; Netzwerkstatus lesen, um die Adresse von Tailscale und WLAN zu finden; ab Android 16.1 die Win- oder ⌘-Taste einer echten Tastatur empfangen. **iOS** fragt beim direkten Verbinden nach dem lokalen Netzwerk.
+- **Android-Berechtigungen:** Internet; Netzwerkstatus lesen, um die Adresse von Tailscale und WLAN zu finden; Benachrichtigungen, ein Dienst im Vordergrund und den Prozessor wach halten, damit eine Dateiübertragung fertig wird, wenn du die App verlässt; Speicher, nur auf Android 9, um empfangene Dateien zu sichern; ab Android 16.1 die Win- oder ⌘-Taste einer echten Tastatur empfangen. **iOS** fragt beim direkten Verbinden nach dem lokalen Netzwerk.
 - **Auf deinem Gerät** speichert die App Namen und Adressen deiner Computer, die Adressen ihrer Netzwerkkarten zum Wecken und deine Einstellungen. Tokens, die Tailscale-Zugangsdaten und eine zufällige Gerätenummer sind mit einem Schlüssel aus dem Android Keystore verschlüsselt oder liegen im iOS-Schlüsselbund. Android nimmt nichts davon in Backups auf.
 - **Beim Öffnen** fragt die App jeden Computer in der Liste, ob er online ist, ohne das Token zu senden. Ist Tailscale aus und braucht ein Computer in der Liste es, bittet die Android-App die Tailscale-App, sich zu verbinden.
-- **`http` ist nicht verschlüsselt.** Das Token wird offen übertragen, ebenso der Austausch, der das verschlüsselte Bild vorbereitet. Nutze es nur in einem Netz, dem du vertraust, oder mit einer Tailscale-Adresse. Die Android-App lehnt `http` außer bei privaten und Tailscale-Adressen ab.
+- **`http` ist nicht verschlüsselt.** Das Token wird offen übertragen, ebenso Dateien und der Austausch, der das verschlüsselte Bild vorbereitet. Nutze es nur in einem Netz, dem du vertraust, oder mit einer Tailscale-Adresse. Die Android-App lehnt `http` außer bei privaten und Tailscale-Adressen ab.
 - **„Aus Tailscale importieren“ ist freiwillig.** Es fragt `api.tailscale.com` mit Zugangsdaten, die du selbst anlegst, nach deinen Geräten, und zwar nur, wenn du darauf tippst.
 - **Die Zwischenablage** des Telefons wird nur gelesen, wenn du auf *Einfügen* oder *Zwischenablage als Tastenanschläge senden* tippst. Text, den du am Computer kopiert hast, kommt nur mit *Aufs Telefon kopieren* auf das Telefon.
+- **Dateien** gehen nur an einen Computer, wenn du sie in der App auswählst oder an TailDesk teilst. Am Computer kopierte Dateien werden angeboten und kommen erst mit *Auf dem Telefon speichern* aufs Telefon, in den Ordner *Download/TailDesk*.
 - **Andere Computer:** Nach einer Verbindung über `https` fragt die Android-App diesen Computer nach den übrigen TailRemote-Computern in deinem Tailscale-Netz. Sie zeigt, wie viele es sind; du wählst aus, welche in die Liste kommen.
 
 ## Einen Fehler melden

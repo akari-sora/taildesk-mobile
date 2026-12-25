@@ -12,7 +12,7 @@ All in `app/src/main/java/com/taildesk/mobile/`. Files marked with * need no And
 
 | File | Contents |
 |---|---|
-| `MainActivity.kt`, `ConnectPage.kt`, `HostRows.kt`* | The only activity, the settings, and the start page with the list of computers |
+| `MainActivity.kt`, `ConnectPage.kt`, `HostRows.kt`* | The main activity, the settings, and the start page with the list of computers |
 | `SessionScreen.kt`, `BarLogic.kt`* | The page with the remote picture: floating bar, menus, key panel, messages |
 | `RemoteSessionView.kt` | Shows the picture and receives touch, pen and mouse |
 | `GestureLogic.kt`*, `GestureMath.kt`*, `StylusLogic.kt`* | What a touch or a pen stroke means |
@@ -26,7 +26,12 @@ All in `app/src/main/java/com/taildesk/mobile/`. Files marked with * need no And
 | `Discovery.kt`*, `SavedHosts.kt`*, `TailscaleApiClient.kt` | List of computers, online check, waking, import from Tailscale |
 | `PeerList.kt`*, `TailscaleImport.kt`* | Other computers: from a connected computer, from Tailscale |
 | `HostClipboard.kt`*, `ClipboardPanel.kt`, `ClipboardTyping.kt`* | Copy and paste, typing the clipboard key by key |
+| `KeyPanel.kt`, `KeyRepeat.kt`*, `RemoteShortcut.kt`*, `ComputerKeys.kt`*, `SpecialKeys.kt`*, `StickyModifiers.kt`* | The key panel with its three pages: input method, shortcuts of your own, computer keyboard |
+| `SideButtons.kt`, `SideKeys.kt`* | Buttons in the black edge beside the picture; whether there is room for them; shape of the small window |
+| `TransferCenter.kt`, `TransferQueue.kt`*, `TransferService.kt`, `TransferPanel.kt` | File transfers: one at a time, in a service in the foreground, with progress and cancel |
+| `HostFiles.kt`*, `PhoneDownloads.kt`, `ShareActivity.kt`, `SignedIn.kt`* | Files that the computer offers, saving them on the phone, "Share → TailDesk", and signing in to the computer for it |
 | `SoundPlayer.kt`, `SoundBuffer.kt`* | Sound of the computer |
+| `FastWifi.kt` | Keeps the Wi-Fi of the phone awake while the picture is on the screen |
 | `ConnectionPanel.kt`, `ConnectionFacts.kt`*, `LiveStats.kt`* | The panel with the numbers of the connection |
 | `Displays.kt`*, `StreamMode.kt`*, `PictureSize.kt`* | Display, frame rate, data rate, picture size |
 | `SecureStore.kt`, `ClientId.kt`*, `AppSettings.kt` | Encrypted storage, random device number, settings |
@@ -38,8 +43,10 @@ All in `app/src/main/java/com/taildesk/mobile/`. Files marked with * need no And
 | Package name | `namespace` `com.taildesk.mobile` is part of the names of the native functions and cannot change. `applicationId` can |
 | Android version | 9 (API 28) or later: the decoder uses functions that exist from there on. Target: API 35 |
 | Libraries | Only the Kotlin standard library. JUnit 4 for the tests |
-| Shrinking | Off: Rust finds the methods of `NativeBridge` by name |
-| Permissions | `INTERNET`, `ACCESS_NETWORK_STATE`, and `CAPTURE_KEYBOARD` for the Win and ⌘ keys on Android 16.1 or later |
+| Shrinking | Release builds leave out Kotlin code and resources that nothing uses (R8). `proguard-rules.pro` keeps `NativeBridge` and its `Listener`, because Rust finds their methods by name. Names are not changed, so that a stack trace stays readable |
+| Start-up profile | `app/startup-profile.txt` lists the code that runs when the app opens and on every touch. The build turns it into `assets/art-profile/baseline.prof`; from Android 15 on, the system compiles this code when the APK is installed. Older versions ignore the file |
+| APKs | One per processor type. The library and the code lie in the APK uncompressed: Android runs them from there and does not keep a second, unpacked copy |
+| Permissions | `INTERNET`, `ACCESS_NETWORK_STATE`; for file transfers `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `WAKE_LOCK` (also for the Wi-Fi while you watch), and `WRITE_EXTERNAL_STORAGE` on Android 9 only; `CAPTURE_KEYBOARD` for the Win and ⌘ keys on Android 16.1 or later |
 | Backup | Off. Tokens could not be read on another device anyway |
 
 ## Unencrypted HTTP
@@ -79,12 +86,16 @@ Without `http://` or `https://` in front, an IPv4 address counts as `http://`, e
 | Move two fingers | Scroll |
 | Pinch | Zoom up to 4 times. Tapping twice with two fingers goes back |
 
+*More → Direct touch* makes the pointer go where the finger is, instead of moving it like on a trackpad. The other gestures stay the same.
+
 With a real keyboard, Ctrl+Alt+Shift together with Z locks the mouse, X switches full screen, K opens the key panel, I the input method, S the shortcut list, and Q disconnects.
 
 ## Known limits
 
-- No file transfer. The clipboard is text only, and only on a tap.
-- Sound is off until you switch it on in the settings; that applies from the next connection. It plays only while the app is on the screen.
+- The clipboard is text only, and only on a tap. Files have a panel of their own.
+- Files go one after the other. A transfer that breaks off starts from the beginning. No folders.
+- Files copied on the computer are offered by TailRemote on a Mac or a Windows computer, and by TailRemote for Linux from 2.5.0.
+- Sound is off until you switch it on, in the settings or with *More → Sound* during a connection. Switching it off only stops playing: the computer goes on sending it until the next connection. It plays only while the app is on the screen.
 - Android shows its status bar when a mouse rests on the very first row of the screen. Locking the mouse avoids it.
 - Typing key by key (text mode *Keys*, *Type clipboard as keystrokes*, passwords) assumes a US keyboard layout on the computer. Characters that such a keyboard does not have are not sent; the app says how many.
 - Up to 100 computers in the list. When it is full, the app says so and adds none.

@@ -12,7 +12,7 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `MainActivity.kt`、`ConnectPage.kt`、`HostRows.kt`* | 唯一的 Activity、設定，以及列出電腦的首頁 |
+| `MainActivity.kt`、`ConnectPage.kt`、`HostRows.kt`* | 主要的 Activity、設定，以及列出電腦的首頁 |
 | `SessionScreen.kt`、`BarLogic.kt`* | 遠端畫面那一頁：浮動控制列、選單、按鍵面板、訊息 |
 | `RemoteSessionView.kt` | 顯示畫面，接收觸控、筆和滑鼠 |
 | `GestureLogic.kt`*、`GestureMath.kt`*、`StylusLogic.kt`* | 判斷觸控和筆的動作是什麼意思 |
@@ -26,7 +26,12 @@
 | `Discovery.kt`*、`SavedHosts.kt`*、`TailscaleApiClient.kt` | 電腦清單、在線檢查、喚醒、從 Tailscale 匯入 |
 | `PeerList.kt`*、`TailscaleImport.kt`* | 其他電腦：從連上的電腦或從 Tailscale 得知 |
 | `HostClipboard.kt`*、`ClipboardPanel.kt`、`ClipboardTyping.kt`* | 複製貼上、把剪貼簿逐字打過去 |
+| `KeyPanel.kt`、`KeyRepeat.kt`*、`RemoteShortcut.kt`*、`ComputerKeys.kt`*、`SpecialKeys.kt`*、`StickyModifiers.kt`* | 按鍵面板的三頁：輸入法、自己編的快捷鍵、電腦鍵盤 |
+| `SideButtons.kt`、`SideKeys.kt`* | 畫面旁邊黑邊裡的按鈕；判斷位置夠不夠；小窗的形狀 |
+| `TransferCenter.kt`、`TransferQueue.kt`*、`TransferService.kt`、`TransferPanel.kt` | 傳檔案：一次一個，在前景服務裡進行，有進度，可以取消 |
+| `HostFiles.kt`*、`PhoneDownloads.kt`、`ShareActivity.kt`、`SignedIn.kt`* | 電腦提供的檔案、存到手機、「分享 → TailDesk」，以及為此向電腦認證 |
 | `SoundPlayer.kt`、`SoundBuffer.kt`* | 電腦的聲音 |
+| `FastWifi.kt` | 看著畫面時不讓手機的 Wi-Fi 打瞌睡 |
 | `ConnectionPanel.kt`、`ConnectionFacts.kt`*、`LiveStats.kt`* | 顯示連線數字的面板 |
 | `Displays.kt`*、`StreamMode.kt`*、`PictureSize.kt`* | 螢幕、幀率、碼率、畫面大小 |
 | `SecureStore.kt`、`ClientId.kt`*、`AppSettings.kt` | 加密儲存、隨機的裝置編號、設定 |
@@ -38,8 +43,10 @@
 | 套件名稱 | `namespace` 的 `com.taildesk.mobile` 是原生函式名稱的一部分，不能改；`applicationId` 可以改 |
 | Android 版本 | 9（API 28）以上，因為解碼用到的函式從那一版才有。目標是 API 35 |
 | 函式庫 | 只有 Kotlin 標準函式庫；測試另外用 JUnit 4 |
-| 縮減 | 關閉：Rust 用名稱尋找 `NativeBridge` 的方法 |
-| 權限 | `INTERNET`、`ACCESS_NETWORK_STATE`，還有 Android 16.1 以上接收 Win 和 ⌘ 鍵用的 `CAPTURE_KEYBOARD` |
+| 縮減 | 正式版會拿掉沒有用到的 Kotlin 程式碼和資源（R8）。Rust 用名稱尋找 `NativeBridge` 和 `Listener` 的方法，所以 `proguard-rules.pro` 保留這兩個。名稱不混淆，錯誤紀錄才看得懂 |
+| 啟動設定檔 | `app/startup-profile.txt` 列出打開 App 時和每次觸控都會跑的程式，建置時變成 `assets/art-profile/baseline.prof`。Android 15 起，安裝 APK 時系統就先把這些編好；更舊的版本不看這個檔案 |
+| APK | 一種處理器一個。原生函式庫和程式碼在 APK 裡不壓縮：Android 直接從那裡執行，不會另外解開一份 |
+| 權限 | `INTERNET`、`ACCESS_NETWORK_STATE`；傳檔案用的 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`、`WAKE_LOCK`（看畫面時也用來不讓 Wi-Fi 睡著），以及只在 Android 9 用到的 `WRITE_EXTERNAL_STORAGE`；還有 Android 16.1 以上接收 Win 和 ⌘ 鍵用的 `CAPTURE_KEYBOARD` |
 | 備份 | 關閉。token 換到別的裝置本來就讀不出來 |
 
 ## 沒有加密的 HTTP
@@ -79,12 +86,16 @@ Direct 模式下，TailRemote 只提供 `http://<IP>:<埠號>`。Android 只能�
 | 兩指移動 | 捲動 |
 | 兩指開合 | 縮放，最大 4 倍。用兩指連點兩下回到原來大小 |
 
+「更多 → 直接觸控」讓游標直接到手指的位置，不再像觸控板那樣移動。其他手勢都一樣。
+
 使用實體鍵盤時，Ctrl+Alt+Shift 加上 Z 鎖住滑鼠，X 切換全螢幕，K 打開按鍵面板，I 切換輸入法，S 打開快速鍵清單，Q 中斷連線。
 
 ## 已知的限制
 
-- 沒有檔案傳輸。剪貼簿只有文字，而且要按了才會動。
-- 聲音要自己在設定裡打開，下一次連線才生效；App 不在畫面上時不會播放。
+- 剪貼簿只有文字，而且要按了才會動。檔案有自己的面板。
+- 檔案一個一個傳。中斷的檔案要從頭再傳。不能傳資料夾。
+- 在電腦上複製的檔案，Mac 和 Windows 版的 TailRemote 會提供給手機；Linux 版要 2.5.0 以上。
+- 聲音要自己打開：在設定裡，或連線時按「更多 → 聲音」。關掉只是不播放，電腦到下一次連線之前還是會送。App 不在畫面上時不會播放。
 - 滑鼠停在螢幕最上面那一排時，Android 會叫出狀態列。鎖定滑鼠就不會。
 - 逐鍵輸入（「按鍵」模式、把剪貼簿逐字打過去、密碼）假設電腦用美式鍵盤配置。那種鍵盤上沒有的字不會送出，App 會說有幾個。
 - 清單最多 100 台電腦，滿了會說，不會再加。

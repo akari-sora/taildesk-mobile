@@ -2,6 +2,26 @@
 
 This page says what was tried on what, so that you do not have to guess. "Not recorded" means: there is no record in this repository.
 
+## Next version, 25 December 2026 (not released)
+
+**Automatic tests:** 166 for the core, 401 for the Android logic. The iOS logic was not run; no Swift file changed.
+
+**Nothing of this was tried on a real phone or with a real computer yet.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build. The test host notes the size and checksum of the files it receives and lists the input.
+
+- Files to the computer: two files chosen in the app, and one through *Share → TailDesk*. The app was sent to the background in between, and the transfer went on. The files on the host are identical (checksum).
+- Files from the computer: two files, identical, in *Download/TailDesk*. Cancelling a running download leaves no half file behind.
+- Buttons in the black edge: portrait, landscape, and the size of the inner display of a foldable (1968 × 2184). *Show desktop* and *all windows* arrive as the right keys.
+- The window changed from the outer to the inner size and back during a session, with the key panel open. The session went on.
+- Key panel: a shortcut with ⌘, the computer keyboard with held Ctrl, the Fn row, sorting the shortcuts and recording one of your own.
+- Direct touch, dragging with it, view only (nothing arrives), small window.
+- Sound switched on during a connection: the host answers the new offer and the connection stays. The emulator has no loudspeaker, so nobody heard it.
+
+**Compared with 0.3.0 in the same emulator** (eight cold starts each, twice): opening the app takes 4.4 to 4.5 s instead of 5.0 to 5.5 s, and it needs 23 MB of memory instead of 25.5 MB. A phone is many times faster than this emulator, so only the relation means something. Delay of the picture and battery were not measured.
+
+**Android 15 emulator:** the release build installs, and the system compiles the code of the start-up profile during the installation. The effect on opening the app was too small to measure in the emulator.
+
+**Not tried:** a real phone, a real foldable, TailRemote itself on any system, sound that somebody hears, Android 9 (which needs the storage permission to save files), folding during a transfer, a slow or breaking mobile connection, delay and battery.
+
 ## Version 0.3.0, 24 December 2026
 
 **Automatic tests:** 159 for the core (`scripts/test.sh`), 321 for the Android logic (`scripts/build-android.sh test`), 98 for the iOS logic (scheme `TailDeskTests`, on a Mac). They check decisions and message formats. They do not touch a screen.
