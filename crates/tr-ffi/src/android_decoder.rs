@@ -101,14 +101,17 @@ impl AndroidHardwareDecoder {
         !new_window.is_null() && self.gate.awaiting_keyframe()
     }
 
-    unsafe fn configure(&mut self, au: &ParsedAccessUnit<'_>, key: ConfigKey) -> Result<(), String> {
-        self.release_codec();
-
+    /// 建好、設定好、已經開始的解碼器。失敗時自己收乾淨
+    unsafe fn open_codec(
+        &mut self,
+        key: &ConfigKey,
+        (width, height): (u32, u32),
+        low_latency: bool,
+    ) -> Result<*mut AMediaCodec, String> {
         let mime = match key.codec {
             VideoCodecKind::Hevc => c"video/hevc",
             VideoCodecKind::H264 => c"video/avc",
         };
-        let (width, height) = configure_size(au.dimensions(), self.requested_viewport);
 
         unsafe {
             let codec = AMediaCodec_createDecoderByType(mime.as_ptr());
@@ -131,7 +134,9 @@ impl AndroidHardwareDecoder {
             AMediaFormat_setInt32(fmt, c"width".as_ptr(), width as i32);
             AMediaFormat_setInt32(fmt, c"height".as_ptr(), height as i32);
             // Android 11+ 硬體極低延遲旗標與即時排程優先級
-            AMediaFormat_setInt32(fmt, c"low-latency".as_ptr(), 1);
+            if low_latency {
+                AMediaFormat_setInt32(fmt, c"low-latency".as_ptr(), 1);
+            }
             AMediaFormat_setInt32(fmt, c"priority".as_ptr(), 0);
             if let Some(size) = self.max_input_size {
                 AMediaFormat_setInt32(fmt, c"max-input-size".as_ptr(), size);
@@ -155,6 +160,19 @@ impl AndroidHardwareDecoder {
                 AMediaCodec_delete(codec);
                 return Err(format!("AMediaCodec_start failed: {:?}", st_start));
             }
+            Ok(codec)
+        }
+    }
+
+    unsafe fn configure(&mut self, au: &ParsedAccessUnit<'_>, key: ConfigKey) -> Result<(), String> {
+        self.release_codec();
+        let size = configure_size(au.dimensions(), self.requested_viewport);
+        unsafe {
+            // Android 11 有些解碼器不認得低延遲，不是略過而是整個不讓設定；那就不要這一項再試一次
+            let codec = match self.open_codec(&key, size, true) {
+                Ok(codec) => codec,
+                Err(_) => self.open_codec(&key, size, false)?,
+            };
 
             self.codec = codec;
             match OutputThread::start(codec, Arc::clone(&self.shared)) {
