@@ -37,9 +37,17 @@ class HostProberTest {
 
     private class Inline : AbstractExecutorService() {
         private var stopped = false
+        var busy = false
+        private val queue = ArrayDeque<Runnable>()
+
         override fun execute(command: Runnable) {
             if (stopped) throw RejectedExecutionException()
-            command.run()
+            if (busy) queue.addLast(command) else command.run()
+        }
+
+        fun drain() {
+            busy = false
+            while (queue.isNotEmpty()) queue.removeFirst().run()
         }
 
         override fun shutdown() { stopped = true }
@@ -50,6 +58,7 @@ class HostProberTest {
     }
 
     private val time = Time()
+    private val pool = Inline()
     private val online = mutableSetOf<String>()
     private val asked = ArrayList<String>()
     private val seen = ArrayList<Pair<String, Boolean>>()
@@ -66,7 +75,7 @@ class HostProberTest {
             }
         },
         probe = { asked += it; Discovery.ProbeResult(online = it in online) },
-        pool = Inline()
+        pool = pool
     )
 
     @Test
@@ -85,6 +94,32 @@ class HostProberTest {
         time.pass(0)
         assertEquals(listOf("a", "b"), seen.map { it.first })
         assertEquals(1, rounds)
+    }
+
+    @Test
+    fun refreshingSkipsQueuedRequestsFromOlderRounds() {
+        pool.busy = true
+        prober.probeAll(listOf("a", "b"))
+        prober.probeAll(listOf("b", "c"))
+        pool.drain()
+        time.pass(0)
+        assertEquals(listOf("b", "c"), asked)
+        assertEquals(listOf("b", "c"), seen.map { it.first })
+        assertEquals(1, rounds)
+    }
+
+    @Test
+    fun leavingTheListCancelsQueuedRoundAndWakeRequests() {
+        pool.busy = true
+        prober.probeAll(listOf("a", "b"))
+        prober.watch("c") { throw AssertionError("ended while paused") }
+        time.pass(HostProber.WATCH_EVERY_MS)
+        prober.pause()
+        pool.drain()
+        time.pass(0)
+        assertTrue(asked.isEmpty())
+        assertTrue(seen.isEmpty())
+        assertTrue(prober.isStale)
     }
 
     @Test

@@ -31,8 +31,8 @@ class HostProber(
     }
 
     private var closed = false
-    private var round = 0
-    private var pending = 0
+    /** 本輪還沒回覆的請求。移除之後，已在路上的答案也作廢。 */
+    private val pending = mutableSetOf<() -> Unit>()
     private var lastRoundAt: Long? = null
 
     /** 正在等它醒來的電腦：位址 -> 取消下一次探測 */
@@ -45,17 +45,22 @@ class HostProber(
     /** 新的一輪會讓上一輪還沒回來的答案作廢 */
     fun probeAll(addresses: List<String>) {
         if (closed) return
-        val own = ++round
+        cancelRound()
         lastRoundAt = later.now()
-        pending = addresses.size
         for (address in addresses) {
-            ask(address) { result ->
-                if (own != round) return@ask
+            lateinit var cancel: () -> Unit
+            cancel = ask(address) { result ->
+                if (!pending.remove(cancel)) return@ask
                 listener.onProbed(address, result)
-                pending -= 1
-                if (pending == 0) listener.onRoundDone()
+                if (pending.isEmpty()) listener.onRoundDone()
             }
+            pending += cancel
         }
+    }
+
+    private fun cancelRound() {
+        pending.forEach { it() }
+        pending.clear()
     }
 
     fun isWatched(address: String): Boolean = address in watched
@@ -68,7 +73,8 @@ class HostProber(
             watched.remove(address)?.invoke()
             lateinit var cancel: () -> Unit
             cancel = later.post(WATCH_EVERY_MS) {
-                ask(address) { result ->
+                if (watched[address] !== cancel) return@post
+                cancel = ask(address) { result ->
                     if (watched[address] !== cancel) return@ask
                     listener.onProbed(address, result)
                     if (!result.online && later.now() < deadline) {
@@ -78,6 +84,7 @@ class HostProber(
                         onEnd(result.online)
                     }
                 }
+                watched[address] = cancel
             }
             watched[address] = cancel
         }
@@ -86,9 +93,8 @@ class HostProber(
 
     /** 清單不在畫面上了（正在連線或退到背景）：不再問，還沒回來的答案也不要 */
     fun pause() {
-        round += 1
-        if (pending > 0) lastRoundAt = null
-        pending = 0
+        if (pending.isNotEmpty()) lastRoundAt = null
+        cancelRound()
         watched.values.forEach { it() }
         watched.clear()
     }
@@ -100,12 +106,14 @@ class HostProber(
         pool.shutdownNow()
     }
 
-    private fun ask(address: String, onAnswer: (Discovery.ProbeResult) -> Unit) {
-        if (closed) return
-        pool.execute {
+    // The pool also handles user actions. Skip obsolete queued requests without
+    // interrupting an HTTP call that has already started.
+    private fun ask(address: String, onAnswer: (Discovery.ProbeResult) -> Unit): () -> Unit {
+        val request = pool.submit {
             val result = runCatching { probe(address) }.getOrElse { Discovery.ProbeResult(online = false) }
             later.post(0) { if (!closed) onAnswer(result) }
         }
+        return { request.cancel(false) }
     }
 
     companion object {
