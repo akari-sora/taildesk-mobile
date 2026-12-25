@@ -48,6 +48,9 @@ typedef void (*TrEventCallback)(
 #define TR_EVENT_CLIPBOARD_CHANGED 13 // 主機的剪貼簿換了，但內容太大或不是純文字：要用 GET /api/clipboard 去拿
 #define TR_EVENT_SESSION_REPLACED 14   // 另一台裝置接管了，主機接著就關線。不要自己重連，會把對方踢掉
 #define TR_EVENT_DIRECTION_SWITCHED 15 // 對面那台反過來控制，主機接著就關線。不要自己重連
+#define TR_EVENT_CLIPBOARD_FILES 16    // 主機上複製了檔案；detail 是 JSON 陣列，每個有 name、size、token。
+                                       // 用 GET /api/files/download?token= 去拿。token 是通行證，不要寫紀錄
+#define TR_EVENT_SOUND_OFFER 17        // 目前只有 Android 用：連線中途才要聲音時，要送給主機的邀請（SDP）
 
 // M0 網卡探針：回傳 JSON 字串，呼叫端須以 tr_free_string 釋放
 char *tr_probe_interfaces_json(void);

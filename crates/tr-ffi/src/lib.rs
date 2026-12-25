@@ -14,7 +14,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tr_proto::control::InboundHostMessage;
 use tr_proto::reconnect::next_reconnect_delay_ms;
 use tr_proto::signaling::HostPlatform;
-use tr_proto::video::{ParsedAccessUnit, VideoCodecKind};
+use tr_proto::video::ParsedAccessUnit;
+#[cfg(not(target_os = "android"))]
+use tr_proto::video::VideoCodecKind;
 use tr_proto::viewport::{video_rect_in_view, view_point_to_video};
 use tr_proto::wire::MouseButton;
 use tr_rtc::engine::{
@@ -24,7 +26,7 @@ use tr_input::{MagnifyPhase, TextInputMode};
 use tr_rtc::net_probe::{UdpBindPolicy, bind_session_udp, enumerate_local_interfaces};
 
 /// `TrEventCallback` 的 event_kind。1 到 6 和 -1 是原本就有的，數字不能改；7 之後是後來加的。
-/// Android 的 `Listener.onHostMessage` 用同一組數字（3、4、5、6、10）。
+/// Android 的 `Listener.onHostMessage` 用同一組數字。
 pub mod event_kind {
     pub const ERROR: i32 = -1;
     pub const CONNECTED: i32 = 1;
@@ -52,6 +54,11 @@ pub mod event_kind {
     pub const SESSION_REPLACED: i32 = 14;
     /// 主機上的人反過來開始看別台，主機把這個工作階段關了：一樣不要自動重連
     pub const DIRECTION_SWITCHED: i32 = 15;
+    /// 主機上複製了檔案。detail 是 JSON 陣列，每個檔案有 `name`、`size`、`token`；token 是通行證，不要寫紀錄
+    pub const CLIPBOARD_FILES: i32 = 16;
+    /// `EngineCommand::OfferSound` 的結果，detail 是邀請（SDP），送去 `POST /api/sessions/{id}/audio`；
+    /// 空的代表主機的回答不能用。目前只有 Android 的 `offerSound` 會用到
+    pub const SOUND_OFFER: i32 = 17;
 }
 
 /// `tr_session_start_ios` 和 Android `startAndroidSession` 的回傳值
@@ -195,15 +202,22 @@ fn host_event(msg: InboundHostMessage) -> Option<(i32, String)> {
         }
         InboundHostMessage::ClipboardText(text) => (event_kind::CLIPBOARD_TEXT, text),
         InboundHostMessage::ClipboardChanged => (event_kind::CLIPBOARD_CHANGED, String::new()),
+        InboundHostMessage::ClipboardFiles(files) => {
+            (event_kind::CLIPBOARD_FILES, serde_json::to_string(&files).unwrap_or_default())
+        }
         InboundHostMessage::SessionReplaced => (event_kind::SESSION_REPLACED, "session-replaced".into()),
         InboundHostMessage::DirectionSwitched => (event_kind::DIRECTION_SWITCHED, "direction-switched".into()),
         _ => return None,
     })
 }
 
+#[cfg(not(target_os = "android"))]
 struct SendPtr(*mut c_void);
+#[cfg(not(target_os = "android"))]
 unsafe impl Send for SendPtr {}
 
+/// Android 有自己的回呼（`android_jni`），用不到這一套；一起編進去等於整個 IO 迴圈多一份
+#[cfg(not(target_os = "android"))]
 struct IosCallbackBridge {
     user_data: SendPtr,
     on_video: TrIosVideoCallback,
@@ -212,12 +226,14 @@ struct IosCallbackBridge {
 
 /// 事件的 detail 轉成 C 字串。中間的 NUL 換成 U+FFFD，事件照樣送出去：
 /// 整個丟掉的話，帶著 NUL 的錯誤訊息會讓 -1 事件消失。
+#[cfg(not(target_os = "android"))]
 fn event_detail(text: &str) -> CString {
     CString::new(text)
         .or_else(|_| CString::new(text.replace('\0', "\u{fffd}")))
         .unwrap_or_default()
 }
 
+#[cfg(not(target_os = "android"))]
 impl IosCallbackBridge {
     fn emit_event(&self, kind: i32, text: &str) {
         let detail = event_detail(text);
@@ -225,6 +241,7 @@ impl IosCallbackBridge {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl SessionCallbacks for IosCallbackBridge {
     fn on_video_frame(&mut self, _annexb: &[u8], au: &ParsedAccessUnit<'_>, pts_90khz: u64) {
         let hvcc = au.to_length_prefixed_hvcc_avcc();
@@ -394,6 +411,7 @@ pub(crate) unsafe fn prepare(
 /// # Safety
 /// `handle` 是空指標或來自 `tr_session_prepare` 而且還沒 destroy；`answer_sdp_utf8` 是空指標或指向以 NUL
 /// 結尾的字串；兩個回呼在 `tr_session_destroy` 回來之前都要能呼叫，`user_data` 也要活到那時候。
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tr_session_start_ios(
     handle: *mut TrSessionHandle,

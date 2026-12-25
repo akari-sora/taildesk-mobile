@@ -163,6 +163,10 @@ pub enum EngineCommand {
     ReleaseAllHeld,
     /// App 回到前景：主機要在 `alive::CHECK_WITHIN` 之內有動靜，不然就結束（`SessionEndReason::NoAnswer`）
     CheckAlive,
+    /// 連線中途才要主機的聲音：做一份新的邀請，用 `SessionCallbacks::on_sound_offer` 交出去。已經有聲音就什麼都不做
+    OfferSound,
+    /// 主機對那份邀請的回答。之後聲音從 `SessionCallbacks::on_sound` 來
+    AcceptSound { answer_sdp: String },
     ReleaseAllAndShutdown,
 }
 
@@ -202,6 +206,11 @@ pub trait SessionCallbacks: Send + 'static {
 
     /// 關鍵幀的 SPS 讀出來的畫面大小，第一次和每次改變時呼叫，在那一張的 `on_video_frame` 之前
     fn on_video_size(&mut self, _width: u32, _height: u32) {}
+
+    /// `EngineCommand::OfferSound` 的結果：要送給主機的邀請（SDP）
+    ///
+    /// 空的代表主機的回答不能用，這條連線要不到聲音
+    fn on_sound_offer(&mut self, _offer_sdp: String) {}
 
     /// 主機的聲音，一次一個 Opus 封包（48 kHz 立體聲，通常 20 毫秒）。邀請裡有要聲音才會來；掉的封包不會補
     fn on_sound(&mut self, _opus: &[u8]) {}
@@ -245,6 +254,7 @@ pub struct PreparedRtcSession {
     ch_input_id: ChannelId,
     ch_mouse_id: ChannelId,
     video_mid: Mid,
+    has_sound: bool,
     pub offer_sdp: String,
     /// M0 煙測開關：若為 true，即使收到首幀關鍵幀或外部通知也不自動送出 video-ready
     pub hold_video_ready: bool,
@@ -304,10 +314,8 @@ impl PreparedRtcSession {
             .set_rtp_mode(false)
             .set_stats_interval(Some(STATS_INTERVAL))
             .set_crypto_provider(crypto)
+            .set_reordering_size_audio(SOUND_REORDERING)
             .clear_codecs();
-        if enable_audio {
-            cfg = cfg.set_reordering_size_audio(SOUND_REORDERING);
-        }
 
         {
             let codecs = cfg.codec_config();
@@ -318,16 +326,15 @@ impl PreparedRtcSession {
             // 保底 H.264：packetization_mode = true (Host 硬性要求 mode 1)
             codecs.add_h264(96.into(), Some(97.into()), true, 0x42e01f);
             codecs.add_h264(98.into(), Some(99.into()), true, 0x640033);
-            if enable_audio {
-                // 和官方網頁端一樣講明要立體聲；其餘是 str0m 自己的 `enable_opus`
-                let format = FormatParams {
-                    min_p_time: Some(10),
-                    use_inband_fec: Some(true),
-                    stereo: Some(true),
-                    ..Default::default()
-                };
-                codecs.add_config(111.into(), None, Codec::Opus, Frequency::FORTY_EIGHT_KHZ, Some(2), format);
-            }
+            // 一定要先備好：連線中途才開聲音時不能再加編碼。邀請裡沒有聲音那一段的話，這個不會寫出去。
+            // 和官方網頁端一樣講明要立體聲；其餘是 str0m 自己的 `enable_opus`
+            let format = FormatParams {
+                min_p_time: Some(10),
+                use_inband_fec: Some(true),
+                stereo: Some(true),
+                ..Default::default()
+            };
+            codecs.add_config(111.into(), None, Codec::Opus, Frequency::FORTY_EIGHT_KHZ, Some(2), format);
         }
 
         let mut rtc = cfg.build(now);
@@ -375,6 +382,7 @@ impl PreparedRtcSession {
             ch_input_id,
             ch_mouse_id,
             video_mid,
+            has_sound: enable_audio,
             offer_sdp,
             hold_video_ready: false,
             host_platform: HostPlatform::Unknown,
@@ -423,6 +431,9 @@ impl PreparedRtcSession {
                     ch_input_id: self.ch_input_id,
                     ch_mouse_id: self.ch_mouse_id,
                     video_mid: self.video_mid,
+                    has_sound: self.has_sound,
+                    wants_sound: false,
+                    pending_sound: None,
                     input_open: false,
                     mouse_open: false,
                     awaiting_keyframe: true,
@@ -481,6 +492,11 @@ struct IoLoopRunner<C: SessionCallbacks> {
     ch_input_id: ChannelId,
     ch_mouse_id: ChannelId,
     video_mid: Mid,
+    has_sound: bool,
+    /// 要聲音，還沒去談
+    wants_sound: bool,
+    /// 等主機回答的那一份聲音邀請
+    pending_sound: Option<SdpPendingOffer>,
     input_open: bool,
     mouse_open: bool,
     awaiting_keyframe: bool,
@@ -681,6 +697,33 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
         });
     }
 
+    /// 在同一條連線上多要一條聲音，畫面不中斷
+    fn offer_sound(&mut self) {
+        if self.has_sound || self.pending_sound.is_some() {
+            return;
+        }
+        let mut change = self.rtc.sdp_api();
+        change.add_media(MediaKind::Audio, Direction::RecvOnly, None, None, None);
+        if let Some((offer, pending)) = change.apply() {
+            self.pending_sound = Some(pending);
+            self.callbacks.on_sound_offer(offer.to_sdp_string());
+        }
+    }
+
+    /// 空的回答代表不要了，放掉這一次的邀請，之後可以再要一次。讀不懂或對不上的回答也放掉，
+    /// 再用空的邀請告訴上層這條連線要不到聲音。畫面和輸入都不受影響
+    fn accept_sound(&mut self, answer_sdp: &str) {
+        let Some(pending) = self.pending_sound.take() else { return };
+        if answer_sdp.is_empty() {
+            return;
+        }
+        self.has_sound = str0m::change::SdpAnswer::from_sdp_string(answer_sdp)
+            .is_ok_and(|answer| self.rtc.sdp_api().accept_answer(pending, answer).is_ok());
+        if !self.has_sound {
+            self.callbacks.on_sound_offer(String::new());
+        }
+    }
+
     fn enqueue_video_ready(&mut self) {
         if self.sent_video_ready || self.hold_video_ready {
             return;
@@ -868,11 +911,20 @@ impl<C: SessionCallbacks> IoLoopRunner<C> {
                         }
                         self.alive.check(Instant::now());
                     }
+                    // 兩個都改動 Rtc 的狀態；下面第 2 步的 flush 會重新抽乾
+                    EngineCommand::OfferSound => self.wants_sound = true,
+                    EngineCommand::AcceptSound { answer_sdp } => self.accept_sound(&answer_sdp),
                     EngineCommand::ReleaseAllAndShutdown => {
                         self.gateway.release_all_held();
                         shutting_down = true;
                     }
                 }
+            }
+
+            // 還沒連上就先記著：第一份邀請和回答都還沒用完，這時不能再談一次
+            if self.wants_sound && self.ever_connected {
+                self.wants_sound = false;
+                self.offer_sound();
             }
 
             // 2. 推進滾輪合併與停手補送計時器，並逐筆單步寫入 SCTP

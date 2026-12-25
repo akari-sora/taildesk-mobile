@@ -217,6 +217,12 @@ impl SessionCallbacks for AndroidCallbacks {
         self.reporter.size((width, height));
     }
 
+    fn on_sound_offer(&mut self, offer_sdp: String) {
+        if let Some(l) = &self.reporter.listener {
+            l.call_int_string(listener::ON_HOST_MESSAGE, event_kind::SOUND_OFFER, &offer_sdp);
+        }
+    }
+
     fn on_sound(&mut self, opus: &[u8]) {
         if let Some(l) = &self.reporter.listener {
             l.sound(opus);
@@ -579,6 +585,35 @@ pub extern "system" fn Java_com_taildesk_mobile_NativeBridge_sendSas(
     handle: jlong,
 ) {
     tr_session_send_sas(handle as *mut TrSessionHandle);
+}
+
+/// 連線中途才要主機的聲音。邀請從 onHostMessage 的 `event_kind::SOUND_OFFER` 回來；已經有聲音就什麼都不做
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_taildesk_mobile_NativeBridge_offerSound(
+    _env: JNIEnv<'_>,
+    _cls: JClass<'_>,
+    handle: jlong,
+) {
+    crate::send_to(handle as *mut TrSessionHandle, EngineCommand::OfferSound);
+}
+
+/// 主機對那份邀請的回答（SDP）
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_com_taildesk_mobile_NativeBridge_acceptSound<'a>(
+    mut env: JNIEnv<'a>,
+    _cls: JClass<'a>,
+    handle: jlong,
+    answer_sdp: JString<'a>,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if answer_sdp.is_null() {
+            return;
+        }
+        if let Ok(s) = env.get_string(&answer_sdp) {
+            let answer_sdp = String::from(s);
+            crate::send_to(handle as *mut TrSessionHandle, EngineCommand::AcceptSound { answer_sdp });
+        }
+    }));
 }
 
 /// 回 -1 代表不要再重連

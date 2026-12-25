@@ -10,7 +10,9 @@
 //!   POST /test/network         {"delayMs", "jitterMs", "loss"}: for the sessions that start afterwards; with
 //!                              "running": true for the running one as well. A loss of 1 is a link that died silently
 //!   POST /test/refuse          {"status": 503, "error": "..."}: the answer to the next offer;
-//!                              {"changes": true}: answer /display and /stream with 500 from now on
+//!                              {"changes": true}: answer /display, /stream and /audio with 500 from now on
+//!   POST /test/copy            {"files": [{"name": "a.pdf", "size": 1000}]}: as if these files were copied on the
+//!                              computer. The content is made up. {"files": [], "bytesPerSecond": N}: how fast files move
 //!   POST /test/drop            ends the session without a word, as when a host disappears
 
 mod http;
@@ -98,6 +100,12 @@ struct State {
     /// Who holds the session: another client ID takes it over
     client: Value,
     refusal: Option<(u16, Value)>,
+    /// Files copied here, by their token: name and size
+    offered: Vec<(String, String, u64)>,
+    /// What arrived: name, destination, size, checksum
+    uploads: Vec<Value>,
+    clipboard_files: Value,
+    file_pace: Option<u64>,
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -155,10 +163,12 @@ fn main() {
         let (options, state) = (options.clone(), state.clone());
         thread::spawn(move || {
             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-            let Ok(request) = http::read(&stream) else { return };
+            let pace = lock(&state).file_pace;
+            let Ok(request) = http::read(&stream, pace) else { return };
             let (status, headers, body) = respond(&options, &state, &request, &stream);
             println!("{} {} {status}", request.method, request.path);
-            let _ = http::write(&stream, status, &headers, &body);
+            let pace = pace.filter(|_| request.path == "/api/files/download");
+            let _ = http::write(&stream, status, &headers, &body, pace);
         });
     }
 }
@@ -203,6 +213,10 @@ fn parse_arguments() -> Result<(Options, State), String> {
         requests: Vec::new(),
         client: Value::Null,
         refusal: None,
+        offered: Vec::new(),
+        uploads: Vec::new(),
+        clipboard_files: Value::Null,
+        file_pace: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(name) = args.next() {
@@ -269,6 +283,7 @@ fn respond(o: &Options, state: &Shared, r: &Request, stream: &TcpStream) -> Resp
                 "ms": s.start.elapsed().as_secs_f64() * 1e3, "sessions": s.sessions, "connected": s.connected,
                 "frames": s.frames, "keyframeRequests": s.keyframe_requests, "log": s.log.len(),
                 "display": o.displays[s.display].id, "size": fitted(o.displays[s.display].size, s.most), "fps": s.fps, "clipboard": s.clipboard, "requests": s.requests,
+                "uploads": s.uploads, "clipboardFiles": s.clipboard_files,
             }));
         }
         ("POST", "/test/send") => {
@@ -278,6 +293,28 @@ fn respond(o: &Options, state: &Shared, r: &Request, stream: &TcpStream) -> Resp
                 _ => return status(400),
             };
             let sent = lock(state).session.as_ref().is_some_and(|(_, session)| session.send(message));
+            return status(if sent { 200 } else { 409 });
+        }
+        ("POST", "/test/copy") => {
+            let mut s = lock(state);
+            if let Some(pace) = body["bytesPerSecond"].as_u64() {
+                s.file_pace = (pace > 0).then_some(pace);
+            }
+            let files: Vec<(String, u64)> = body["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|f| (f["name"].as_str().unwrap_or("file").to_string(), f["size"].as_u64().unwrap_or(1000)))
+                .collect();
+            if files.is_empty() {
+                return status(200);
+            }
+            let first = s.offered.len();
+            for (i, (name, size)) in files.into_iter().enumerate() {
+                s.offered.push((format!("token-{}", first + i), name, size));
+            }
+            let message = announce(&s.offered[first..], &o.version);
+            let sent = s.session.as_ref().is_some_and(|(_, session)| session.send(message));
             return status(if sent { 200 } else { 409 });
         }
         ("POST", "/test/network") => {
@@ -394,6 +431,30 @@ fn respond(o: &Options, state: &Shared, r: &Request, stream: &TcpStream) -> Resp
             }
         }
         ("GET", "/api/clipboard") => json(json!({"text": lock(state).clipboard})),
+        ("POST", "/api/files/upload") => {
+            let header = |name: &str| r.headers.get(name).cloned().unwrap_or_default();
+            let (name, to) = (http::percent_decoded(&header("x-filename")), header("x-destination"));
+            let path = if to == "clipboard" { format!("{}/{name}", header("x-transfer-id")) } else { format!("/{to}/{name}") };
+            lock(state).uploads.push(json!({
+                "name": name, "destination": to, "size": r.body.len(), "sum": checksum(&r.body), "path": path,
+            }));
+            json(json!({"name": name, "path": path, "destination": to, "size": r.body.len()}))
+        }
+        ("GET", "/api/files/download") => {
+            let token = http::percent_decoded(r.query.strip_prefix("token=").unwrap_or(""));
+            let found = lock(state).offered.iter().find(|(t, ..)| *t == token).map(|(_, _, size)| *size);
+            match found {
+                Some(size) => (200, vec![], made_up_content(size)),
+                None => {
+                    let words = json!({"error": "File is no longer available."}).to_string().into_bytes();
+                    (404, vec![("Content-Type", "application/json".to_string())], words)
+                }
+            }
+        }
+        ("POST", "/api/clipboard") if body["files"].is_array() => {
+            lock(state).clipboard_files = body["files"].clone();
+            json(json!({}))
+        }
         ("POST", "/api/clipboard") => {
             lock(state).clipboard = body["text"].as_str().unwrap_or_default().to_string();
             json(json!({"ok": true}))
@@ -411,6 +472,26 @@ fn respond(o: &Options, state: &Shared, r: &Request, stream: &TcpStream) -> Resp
                     drop(s);
                     drop(session);
                     json(json!({"ok": true}))
+                }
+                ("POST", "audio") if s.refuse_changes => {
+                    s.requests.push(json!({ "refused": action }));
+                    status(500)
+                }
+                ("POST", "audio") => {
+                    let own = s.sessions;
+                    s.requests.push(json!({ "audio": {} }));
+                    let answer = s.session.as_ref().map(|(_, session)| {
+                        session.renegotiate(body["sdp"].as_str().unwrap_or_default())
+                    });
+                    drop(s);
+                    match answer {
+                        Some(Ok(sdp)) => {
+                            let state = state.clone();
+                            thread::spawn(move || stream_tone(&state, own));
+                            json(json!({ "sdp": sdp }))
+                        }
+                        _ => status(400),
+                    }
                 }
                 ("POST", "display" | "stream") if s.refuse_changes => {
                     s.requests.push(json!({ "refused": action }));
@@ -458,6 +539,43 @@ fn watch_session(state: &Shared, own: u32, events: &Receiver<FromPeer>) {
             FromPeer::InputOpen => {}
         }
     }
+}
+
+/// The way hosts say it from 2.4.0 on, and before that
+fn announce(files: &[(String, String, u64)], version: &str) -> ToPeer {
+    if !speaks_binary(version) {
+        let rows: Vec<Value> = files.iter().map(|(t, n, s)| json!({"name": n, "size": s, "token": t})).collect();
+        let mut message = rows[0].clone();
+        message["type"] = json!("clipboard-file");
+        if rows.len() > 1 {
+            message["files"] = json!(rows);
+        }
+        return ToPeer::Text(message.to_string());
+    }
+    let mut frame = vec![0x13];
+    frame.extend((files.len() as u16).to_le_bytes());
+    for (token, name, size) in files {
+        frame.extend(size.to_le_bytes());
+        for text in [token, name] {
+            frame.extend((text.len() as u16).to_le_bytes());
+            frame.extend(text.as_bytes());
+        }
+    }
+    ToPeer::Binary(frame)
+}
+
+fn speaks_binary(version: &str) -> bool {
+    let mut numbers = version.split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+    (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0)) >= (2, 4)
+}
+
+/// Repeats with a period of 251, so a piece that is lost or doubled shows in the checksum
+fn made_up_content(size: u64) -> Vec<u8> {
+    (0..size).map(|i| (i % 251) as u8).collect()
+}
+
+fn checksum(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |sum, b| (sum ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// Real hosts tell the old client from 2.3.0 on; before that it only sees the link end

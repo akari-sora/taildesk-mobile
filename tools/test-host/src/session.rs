@@ -2,7 +2,7 @@
 
 use crate::input::{Input, Received, parse_binary};
 use crate::net::{ImpairedSocket, Impairment};
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
@@ -24,6 +24,8 @@ pub enum ToPeer {
     Sound { opus: Arc<[u8]>, rtp_time: u64 },
     Binary(Vec<u8>),
     Text(String),
+    /// A new offer on the same connection, as when the client turns the sound on later. The answer goes to `reply`
+    Offer { sdp: String, reply: Sender<Result<String, String>> },
     /// True: the network is gone, nothing goes out or comes in any more. False: it is back
     Silence(bool),
     /// From now on the network is like this
@@ -49,10 +51,18 @@ pub struct Session {
 }
 
 impl Session {
-    /// Answers an offer and starts the thread. `bind` is the address the peer can reach.
+    /// Answers an offer and starts the thread. `bind` is the address the peer can reach. It need not be one of this
+    /// computer: an Android emulator reaches it at 10.0.2.2 and hands the packets to the loopback interface.
     pub fn answer(offer_sdp: &str, bind: SocketAddr, how: Impairment, events: Sender<FromPeer>) -> Result<Self, String> {
-        let socket = ImpairedSocket::bind(bind, how).map_err(|e| format!("bind {bind}: {e}"))?;
-        let local = socket.local_addr().map_err(|e| e.to_string())?;
+        let socket = match ImpairedSocket::bind(bind, how) {
+            Err(e) if e.kind() == std::io::ErrorKind::AddrNotAvailable => {
+                ImpairedSocket::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, bind.port())), how)
+            }
+            bound => bound,
+        }
+        .map_err(|e| format!("bind {bind}: {e}"))?;
+        let port = socket.local_addr().map_err(|e| e.to_string())?.port();
+        let local = SocketAddr::new(bind.ip(), port);
         let mut config = Rtc::builder()
             .set_crypto_provider(Arc::new(str0m::crypto::from_feature_flags()))
             .clear_codecs();
@@ -78,6 +88,13 @@ impl Session {
             })
             .map_err(|e| e.to_string())?;
         Ok(Self { answer_sdp: answer.to_sdp_string(), to_peer, thread: Some(thread) })
+    }
+
+    /// Answers a new offer without ending the session
+    pub fn renegotiate(&self, offer_sdp: &str) -> Result<String, String> {
+        let (reply, answer) = mpsc::channel();
+        self.send(ToPeer::Offer { sdp: offer_sdp.to_string(), reply });
+        answer.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?
     }
 
     /// False when the session is over
@@ -159,6 +176,12 @@ impl Worker {
             }
             ToPeer::Binary(bytes) => self.write_input(true, &bytes)?,
             ToPeer::Text(text) => self.write_input(false, text.as_bytes())?,
+            ToPeer::Offer { sdp, reply } => {
+                let answer = SdpOffer::from_sdp_string(&sdp)
+                    .map_err(|e| e.to_string())
+                    .and_then(|offer| self.rtc.sdp_api().accept_offer(offer).map_err(|e| e.to_string()));
+                let _ = reply.send(answer.map(|a| a.to_sdp_string()));
+            }
             ToPeer::Silence(on) => self.socket.silent = on,
             ToPeer::Network(how) => self.socket.how = how,
             ToPeer::Stop => {}

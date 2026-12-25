@@ -162,6 +162,18 @@ fn an_event_whose_detail_holds_a_nul_is_still_delivered() {
 }
 
 #[test]
+fn files_copied_on_the_host_reach_the_app_as_json() {
+    let files = InboundHostMessage::ClipboardFiles(vec![tr_proto::control::OfferedFile {
+        name: "報告 \"1\".pdf".into(),
+        size: 5_000_000_000,
+        token: "t1".into(),
+    }]);
+    let (kind, detail) = host_event(files).unwrap();
+    assert_eq!(kind, event_kind::CLIPBOARD_FILES);
+    assert_eq!(detail, r#"[{"name":"報告 \"1\".pdf","size":5000000000,"token":"t1"}]"#);
+}
+
+#[test]
 fn a_null_or_non_utf8_answer_leaves_the_session_startable() {
     let events = Events::default();
     let (handle, offer) = loopback_handle();
