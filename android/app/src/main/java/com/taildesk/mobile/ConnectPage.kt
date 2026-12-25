@@ -46,6 +46,7 @@ class ConnectPage(
         /** [address] 是不含 token 的位址，[displayId] 是上次在這台選的螢幕（沒選過是 null） */
         fun startSession(endpoint: HostEndpoint, address: String, token: String, displayId: String?)
         fun chooseDisplay(displays: List<HostDisplay>, selectedId: String?, address: String)
+        fun openFiles(host: SavedHost)
         fun openSettings()
         fun openDemo()
     }
@@ -447,6 +448,7 @@ class ConnectPage(
                 true
             }
         }
+        item(R.string.files_title) { actions.openFiles(host) }
         item(R.string.device_rename) {
             askName(R.string.device_rename, host.name) {
                 save(SavedHosts.rename(settings.savedHosts, address, it))

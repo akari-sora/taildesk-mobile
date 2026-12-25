@@ -84,6 +84,15 @@ class RemoteSessionView @JvmOverloads constructor(
      */
     private var session: SessionHandle? = null
 
+    /**
+     * 只看不動：手指、滑鼠、筆和鍵盤什麼都不送給主機，單指和雙指移動改成平移放大的畫面。
+     * 打開之前先 [releaseHeldInput]，按著的東西才放得開。
+     */
+    var viewOnly = false
+
+    /** 要送輸入時用的工作階段 */
+    private val input: SessionHandle? get() = if (viewOnly) null else session
+
     private var videoWidth = 0
     private var videoHeight = 0
 
@@ -125,6 +134,15 @@ class RemoteSessionView @JvmOverloads constructor(
             field = value
             onZoomChanged()
         }
+
+    /** 畫面佔的矩形變了（影像大小、縮放、旋轉、摺疊）。排版途中也會來，收到之後不要馬上重排 */
+    var onPictureChanged: () -> Unit = {}
+    private val lastPicture = Rect()
+
+    /** 畫面現在佔的矩形；還不知道影像多大是 null */
+    val pictureEdges: SideKeys.Edges?
+        get() = if (videoWidth <= 0 || videoHeight <= 0) null
+        else SideKeys.Edges(picture.left, picture.top, picture.right, picture.bottom)
 
     /** 現在往上移了多少像素（正值） */
     private var liftPx = 0f
@@ -173,6 +191,19 @@ class RemoteSessionView @JvmOverloads constructor(
     private var debugMovesSent = 0
 
     /** 捲動方向反過來 */
+    /** 指哪點哪（[GestureLogic.direct]）。鎖住滑鼠時的觸控板不受影響 */
+    var directTouch: Boolean
+        get() = gesture.direct
+        set(value) {
+            if (gesture.direct == value) return
+            execute(gesture.invalidateGesture())
+            gesture.direct = value
+            onPicture = true
+        }
+
+    /** 指哪點哪時，這一下有沒有點在畫面上。點在黑邊上的什麼都不送 */
+    private var onPicture = true
+
     var reverseScroll: Boolean
         get() = gesture.reverseScroll
         set(value) {
@@ -404,7 +435,7 @@ class RemoteSessionView @JvmOverloads constructor(
     /** 放開筆按住的鍵（送給目前工作階段）並清筆狀態。沒落筆就什麼都不做 */
     private fun releaseStylusButton() {
         if (stylusButton < 0) return
-        session?.use { NativeBridge.mouseButton(it, false, stylusButton, cursorX, cursorY) }
+        input?.use { NativeBridge.mouseButton(it, false, stylusButton, cursorX, cursorY) }
         stylusButton = -1
         stylusPointerId = -1
     }
@@ -502,7 +533,14 @@ class RemoteSessionView @JvmOverloads constructor(
             (picLeft + width).roundToInt(),
             (picTop + height).roundToInt()
         )
+        if (picture != lastPicture) {
+            lastPicture.set(picture)
+            removeCallbacks(tellPicture)
+            post(tellPicture)
+        }
     }
+
+    private val tellPicture = Runnable { onPictureChanged() }
 
     private val roomX: Float
         get() = ZoomMath.room(measuredWidth.toFloat(), basePicture.width().toFloat())
@@ -708,8 +746,15 @@ class RemoteSessionView @JvmOverloads constructor(
         if (actions.isEmpty()) return
         for (action in actions) {
             when (action) {
-                is GestureLogic.Action.MoveCursor -> moveCursor(action.dxFraction, action.dyFraction)
-                is GestureLogic.Action.Click -> {
+                is GestureLogic.Action.MoveCursor ->
+                    if (viewOnly) dragPicture(action.dxFraction * picture.width(), action.dyFraction * picture.height())
+                    else moveCursor(action.dxFraction, action.dyFraction)
+                is GestureLogic.Action.PointAt -> if (!viewOnly) {
+                    // 拖曳中拉到黑邊上，就停在畫面的邊緣
+                    onPicture = moveCursorTo(action.x, action.y, clampOutside = dragging)
+                    followCursorLater = true
+                }
+                is GestureLogic.Action.Click -> if (!viewOnly && (fromPad || onPicture)) {
                     click(action.button)
                     if (action.button == NativeBridge.BUTTON_LEFT) {
                         haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -719,19 +764,21 @@ class RemoteSessionView @JvmOverloads constructor(
                         startRipple(RIPPLE_RIGHT)
                     }
                 }
-                GestureLogic.Action.StartDrag -> {
+                GestureLogic.Action.StartDrag -> if (!viewOnly && (fromPad || onPicture)) {
+                    dragging = true
                     session?.use {
                         NativeBridge.mouseButton(it, true, NativeBridge.BUTTON_LEFT, cursorX, cursorY)
                     }
                     DebugLog.d { "drag start at=$cursorX,$cursorY" }
                     haptic(HapticFeedbackConstants.LONG_PRESS)
                 }
-                GestureLogic.Action.ReleaseDrag -> {
-                    session?.use {
+                GestureLogic.Action.ReleaseDrag -> if (dragging) {
+                    dragging = false
+                    input?.use {
                         NativeBridge.mouseButton(it, false, NativeBridge.BUTTON_LEFT, cursorX, cursorY)
                     }
                 }
-                is GestureLogic.Action.Scroll -> {
+                is GestureLogic.Action.Scroll -> if (viewOnly) dragPicture(-action.dxPx, -action.dyPx) else {
                     session?.use { NativeBridge.wheel(it, action.dxPx, action.dyPx, true) }
                     noteScroll(action.dxPx, action.dyPx)
                 }
@@ -751,6 +798,26 @@ class RemoteSessionView @JvmOverloads constructor(
             }
         }
         postInvalidateOnAnimation()
+    }
+
+    /** 左鍵真的按下去了 */
+    private var dragging = false
+
+    /** 直接觸控、下面被鍵盤蓋住：畫面要跟著游標上下移，但手指還在上面時不能動，不然指的位置會一直跑掉 */
+    private var followCursorLater = false
+
+    private fun followCursorNow() {
+        if (!followCursorLater) return
+        followCursorLater = false
+        if (coveredBottom > 0) onZoomChanged()
+    }
+
+    /** 只看不動時，放大的畫面跟著手指走 */
+    private fun dragPicture(dx: Float, dy: Float) {
+        if (zoomScale <= 1f || basePicture.width() <= 0 || basePicture.height() <= 0) return
+        panFractionX += ZoomMath.panFractionFromPx(dx, basePicture.width().toFloat())
+        panFractionY += ZoomMath.panFractionFromPx(dy, basePicture.height().toFloat())
+        onZoomChanged()
     }
 
     /** 游標移動一段（畫面比例）：更新位置、邊緣跟隨、把位置送給主機 */
@@ -834,7 +901,7 @@ class RemoteSessionView @JvmOverloads constructor(
      * 主機的 mouse move 本來就支援無按鍵移動，這條路不用新協定。
      */
     override fun onHoverEvent(event: MotionEvent): Boolean {
-        if (session == null && !demoMode) return false
+        if (!acceptsInput) return false
         if (hardware.isMouse(event)) return hardware.onMouseMotion(event)
         if (!StylusLogic.isStylus(event.getToolType(0))) return super.onHoverEvent(event)
         pointWith(Pointing.FINGER)
@@ -874,7 +941,7 @@ class RemoteSessionView @JvmOverloads constructor(
         ) ?: return false
         cursorX = norm.first
         cursorY = norm.second
-        session?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
+        input?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
         if (redraw) postInvalidateOnAnimation()
         return true
     }
@@ -917,7 +984,7 @@ class RemoteSessionView @JvmOverloads constructor(
             // 側鍵在落筆當下判讀、整筆不換鍵；寫到一半按側鍵（ACTION_BUTTON_PRESS）不處理，
             // 部分裝置 DOWN 的 buttonState 帶不帶得到側鍵未實機驗證
             stylusButton = StylusLogic.buttonFor(event.getToolType(index), event.buttonState)
-            session?.use { NativeBridge.mouseButton(it, true, stylusButton, cursorX, cursorY) }
+            input?.use { NativeBridge.mouseButton(it, true, stylusButton, cursorX, cursorY) }
             return true
         }
         // 筆已落下：只認筆的那個 pointer，其餘（手掌、手指）一律吞掉
@@ -961,9 +1028,10 @@ class RemoteSessionView @JvmOverloads constructor(
             return false
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) takeFocus()
-        if (hardware.isMouse(event)) return hardware.onMouseTouch(event)
+        if (hardware.isMouse(event)) return viewOnly || hardware.onMouseTouch(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) pointWith(Pointing.FINGER)
-        if (handleStylusEvent(event)) return true
+        // 只看不動時，筆和手指一樣用來縮放和平移
+        if (!viewOnly && handleStylusEvent(event)) return true
         if (swallowFingersUntilAllLifted) {
             if (event.actionMasked == MotionEvent.ACTION_UP ||
                 event.actionMasked == MotionEvent.ACTION_CANCEL
@@ -971,6 +1039,7 @@ class RemoteSessionView @JvmOverloads constructor(
             return true
         }
         fingerEvent(event, gesture, fromPad = false)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) followCursorNow()
         return true
     }
 
@@ -1057,7 +1126,7 @@ class RemoteSessionView @JvmOverloads constructor(
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = hardware.onKey(event) || super.dispatchKeyEvent(event)
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if ((session != null || demoMode) && hardware.isMouse(event)) return hardware.onMouseMotion(event)
+        if (acceptsInput && hardware.isMouse(event)) return hardware.onMouseMotion(event)
         return super.onGenericMotionEvent(event)
     }
 
@@ -1092,7 +1161,7 @@ class RemoteSessionView @JvmOverloads constructor(
     }
 
     /** 有工作階段（或示範）時才收實體鍵盤和滑鼠 */
-    val acceptsInput: Boolean get() = session != null || demoMode
+    val acceptsInput: Boolean get() = (session != null || demoMode) && !viewOnly
 
     private fun pointWith(what: Pointing) {
         if (pointing == what) return
@@ -1112,7 +1181,7 @@ class RemoteSessionView @JvmOverloads constructor(
             panFractionY = MouseMath.panForPointer(y, zoomScale, roomY)
             onZoomChanged()
         }
-        session?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
+        input?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
     }
 
     /** 鎖住的滑鼠移動了幾個像素 */
@@ -1124,16 +1193,16 @@ class RemoteSessionView @JvmOverloads constructor(
     }
 
     fun mouseButton(button: Int, down: Boolean) {
-        session?.use { NativeBridge.mouseButton(it, down, button, cursorX, cursorY) }
+        input?.use { NativeBridge.mouseButton(it, down, button, cursorX, cursorY) }
     }
 
     /** dy 正值往下捲。捲動指示只給手指看，滑鼠不用 */
     fun wheel(dx: Float, dy: Float) {
-        session?.use { NativeBridge.wheel(it, dx, dy, true) }
+        input?.use { NativeBridge.wheel(it, dx, dy, true) }
     }
 
     fun magnifyHost(phase: Int, amount: Float) {
-        session?.use { NativeBridge.magnify(it, phase, amount) }
+        input?.use { NativeBridge.magnify(it, phase, amount) }
     }
 
     /** 本機放大，游標底下的那一點不動 */
@@ -1152,7 +1221,7 @@ class RemoteSessionView @JvmOverloads constructor(
 
     fun sendKeys(ops: List<HardwareKeyboard.Op>) {
         if (ops.isEmpty()) return
-        session?.use {
+        input?.use {
             for (op in ops) when (op) {
                 is HardwareKeyboard.Op.Mask -> NativeBridge.setModifiers(it, op.mods or stickyMask)
                 is HardwareKeyboard.Op.Key -> NativeBridge.sendKey(it, op.down, op.repeat, op.code)
@@ -1162,7 +1231,7 @@ class RemoteSessionView @JvmOverloads constructor(
 
     fun sendText(text: String) {
         val clean = text.replace("\u0000", "")
-        if (clean.isNotEmpty()) session?.use { NativeBridge.sendText(it, clean) }
+        if (clean.isNotEmpty()) input?.use { NativeBridge.sendText(it, clean) }
     }
 
     /** 鎖住滑鼠時觸控板的原始手指，座標已經換成畫面像素 */

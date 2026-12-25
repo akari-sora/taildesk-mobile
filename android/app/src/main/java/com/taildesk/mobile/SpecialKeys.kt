@@ -122,11 +122,13 @@ enum class DemoState(val id: String) {
     UNSTABLE("unstable"),
     SESSION("session"),
     KEYS("keys"),
+    SHORTCUTS("shortcuts"),
+    COMPUTER_KEYS("computer-keys"),
     SETTINGS("settings");
 
     /** 這個狀態是不是顯示工作階段的畫面（其他的是連線頁或設定頁） */
     val showsSession: Boolean
-        get() = this == CONNECTING || this == RECONNECTING || this == UNSTABLE || this == SESSION || this == KEYS
+        get() = this != CONNECT && this != COMPUTERS && this != ERROR && this != SETTINGS
 
     companion object {
         const val EXTRA = "demo"

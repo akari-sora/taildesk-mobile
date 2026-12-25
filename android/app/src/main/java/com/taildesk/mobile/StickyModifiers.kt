@@ -8,6 +8,8 @@ package com.taildesk.mobile
  * - 再點一下同一個：放開。
  * - 送出下一個不是修飾鍵的按鍵或一段文字之後，按住的全部放開（一次性）。
  * - 中斷連線、退到背景、工作階段結束時，全部放開。
+ * - 電腦鍵盤那一頁也可以像實體鍵盤一樣，一指按著修飾鍵、另一指按別的鍵（[press]、[lift]）：
+ *   手指還按著的不會因為送了一個鍵就放開；手指放開時，用過就放開，沒用過就變成黏著。
  *
  * 這裡只算「該送什麼」，回傳 [Op] 的清單，真正的送出由呼叫端做。
  * 按下和放開用真的按鍵事件（W3C 的 code），同時更新之後事件要帶的修飾鍵遮罩。
@@ -46,20 +48,48 @@ class StickyModifiers {
         return listOf(Op.Mask(held), Op.Key(modifier.code, down))
     }
 
+    /** 手指正按著的修飾鍵，和按著的期間有沒有用過；值是按下之前是不是已經黏著 */
+    private val fingers = HashMap<Modifier, Boolean>()
+    private var usedWithFingers = 0
+
+    /** 手指按下修飾鍵 */
+    fun press(modifier: Modifier): List<Op> {
+        if (modifier in fingers) return emptyList()
+        fingers[modifier] = isHeld(modifier)
+        usedWithFingers = usedWithFingers and modifier.bit.inv()
+        return if (isHeld(modifier)) emptyList() else toggle(modifier)
+    }
+
+    /** 手指放開修飾鍵。[cancelled]：觸控被系統拿走，不算點了一下 */
+    fun lift(modifier: Modifier, cancelled: Boolean = false): List<Op> {
+        val wasSticky = fingers.remove(modifier) ?: return emptyList()
+        val used = usedWithFingers and modifier.bit != 0
+        return if (isHeld(modifier) && (wasSticky || used || cancelled)) toggle(modifier) else emptyList()
+    }
+
+    /** 送過一個一般鍵了：黏著的放開，手指還按著的留著 */
+    fun afterKey(): List<Op> {
+        val kept = fingers.keys.fold(0) { mask, modifier -> mask or modifier.bit }
+        usedWithFingers = usedWithFingers or kept
+        return releaseExcept(kept)
+    }
+
     /** 放開全部按住的修飾鍵。沒有按住任何一個時回空的清單 */
     fun releaseAll(): List<Op> {
-        if (held == 0) return emptyList()
-        val ops = ArrayList<Op>(5)
-        ops.add(Op.Mask(0))
-        for (modifier in Modifier.values()) {
-            if (isHeld(modifier)) ops.add(Op.Key(modifier.code, false))
-        }
-        held = 0
-        return ops
+        fingers.clear()
+        return releaseExcept(0)
+    }
+
+    private fun releaseExcept(kept: Int): List<Op> {
+        val gone = Modifier.values().filter { isHeld(it) && it.bit and kept == 0 }
+        if (gone.isEmpty()) return emptyList()
+        held = held and kept
+        return listOf(Op.Mask(held)) + gone.map { Op.Key(it.code, false) }
     }
 
     /** 主機那邊的工作階段已經不在了（重連、結束）：只清掉本地的狀態，不用送任何東西 */
     fun forget() {
         held = 0
+        fingers.clear()
     }
 }

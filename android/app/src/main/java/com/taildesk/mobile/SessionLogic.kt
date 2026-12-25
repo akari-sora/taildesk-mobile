@@ -190,6 +190,9 @@ class SessionLogic(
         /** 主機剪貼簿現在的文字；空的代表裡面沒有文字（例如換成圖片） */
         data class HostText(val text: String) : Action()
 
+        /** 主機上複製了檔案；json 見 [HostFiles.parse] */
+        data class HostFilesOffered(val json: String) : Action()
+
         /** 主機的剪貼簿換了，文字太長或是別的格式：用 `GET /api/clipboard` 拿 */
         data object FetchHostText : Action()
         data class Report(val status: Status) : Action()
@@ -368,6 +371,8 @@ class SessionLogic(
         // Direct 模式是沒加密的 http：剪貼簿內容不走那條路
         NativeBridge.HOST_CLIPBOARD_CHANGED ->
             listOf(if (isDirectMode) Action.HostText("") else Action.FetchHostText)
+        // 剪貼簿裡現在是檔案，之前那段文字不在了
+        NativeBridge.HOST_CLIPBOARD_FILES -> listOf(Action.HostText(""), Action.HostFilesOffered(event.detail))
         // SAS 成功：看畫面就知道
         else -> emptyList()
     }

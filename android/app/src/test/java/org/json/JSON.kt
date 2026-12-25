@@ -39,6 +39,11 @@ class JSONObject() {
         is String -> value.toDoubleOrNull()?.toInt() ?: fallback
         else -> fallback
     }
+    fun optLong(name: String, fallback: Long): Long = when (val value = map[name]) {
+        is Number -> value.toLong()
+        is String -> value.toLongOrNull() ?: fallback
+        else -> fallback
+    }
     fun optJSONObject(name: String): JSONObject? = map[name] as? JSONObject
     fun optJSONArray(name: String): JSONArray? = map[name] as? JSONArray
 

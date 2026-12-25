@@ -711,6 +711,11 @@ class SessionLogicTest {
             listOf<Action>(Action.RefreshDisplays(1)),
             logic.handle(Event.HostMessage(1, NativeBridge.HOST_DISPLAY_CHANGED, ""))
         )
+        // 檔案蓋掉了剪貼簿裡的文字：不能再把舊的文字給使用者
+        assertEquals(
+            listOf(Action.HostText(""), Action.HostFilesOffered("[]")),
+            logic.handle(Event.HostMessage(1, NativeBridge.HOST_CLIPBOARD_FILES, "[]"))
+        )
         for (kind in listOf(NativeBridge.HOST_SAS_OK, 77)) {
             assertEquals(emptyList<Action>(), logic.handle(Event.HostMessage(1, kind, "x")))
         }

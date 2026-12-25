@@ -58,8 +58,9 @@ class HardwareInput(private val view: RemoteSessionView) {
 
     /** 在輸入法之前。回 true 代表吃掉了 */
     fun onKeyBeforeInputMethod(event: KeyEvent): Boolean {
-        if (!view.acceptsInput) return false
-        if (isMouseMadeKey(event)) return true
+        // 只看不動時，App 自己的快速鍵（全螢幕、中斷連線）還是要能用
+        if (!view.acceptsInput && !view.viewOnly) return false
+        if (view.acceptsInput && isMouseMadeKey(event)) return true
         val shortcut = LocalShortcut.match(event.keyCode, event.metaState)
         if (shortcut != null && event.action == KeyEvent.ACTION_DOWN) {
             if (event.repeatCount == 0) {
@@ -74,6 +75,7 @@ class HardwareInput(private val view: RemoteSessionView) {
             if (event.action == KeyEvent.ACTION_UP) swallowedKey = 0
             return true
         }
+        if (!view.acceptsInput) return false
         if (!usesInputMethod) return onKey(event)
         if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.repeatCount == 0) {
             if (event.action == KeyEvent.ACTION_DOWN) {

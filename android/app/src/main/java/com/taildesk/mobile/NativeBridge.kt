@@ -70,6 +70,12 @@ object NativeBridge {
     /** 主機上的人開始控制別台，這個工作階段馬上會被主機關掉 */
     const val HOST_DIRECTION_SWITCHED = 15
 
+    /** 主機上複製了檔案；detail 是 JSON 陣列（[HostFiles.parse]），裡面有通行證，不寫紀錄 */
+    const val HOST_CLIPBOARD_FILES = 16
+
+    /** [offerSound] 的結果：要送去 `POST /api/sessions/{id}/audio` 的邀請（SDP），回答交給 [acceptSound] */
+    const val HOST_SOUND_OFFER = 17
+
     // ---- Listener.onError 的 kind（Rust 的 decoder_logic::error_kind）----
 
     /** 引擎錯誤，工作階段已經結束；接著會有 onSessionEnded(END_ENGINE_ERROR) */
@@ -267,6 +273,17 @@ object NativeBridge {
     /** 要主機送 Ctrl+Alt+Del（只有 Windows 主機支援），結果用 HOST_SAS_OK／HOST_SAS_FAIL 回報 */
     @JvmStatic
     external fun sendSas(handle: Long)
+
+    /**
+     * 連線中途才要主機的聲音，不用重連。邀請從 [Listener.onHostMessage]（[HOST_SOUND_OFFER]）回來；
+     * 還沒連上會等連上再做，已經有聲音就什麼都不做。
+     */
+    @JvmStatic
+    external fun offerSound(handle: Long)
+
+    /** 主機對那份邀請的回答（SDP）。讀不懂的話當成沒開成，工作階段照常 */
+    @JvmStatic
+    external fun acceptSound(handle: Long, answerSdp: String)
 
     /** 第 attempt 次重連（從 0 算）之前要等幾毫秒；負數代表不要再試 */
     @JvmStatic

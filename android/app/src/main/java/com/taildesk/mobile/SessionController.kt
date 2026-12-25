@@ -49,7 +49,7 @@ class SessionController(
     initialStreamMode: StreamMode = StreamMode.STANDARD,
     /** 畫面要多大。之後可用 [setPictureChoice] 改 */
     initialPictureChoice: PictureChoice = PictureChoice.DEFAULT,
-    /** 要不要主機的聲音。整個連線期間（包括重連）都一樣 */
+    /** 要不要主機的聲音。之後可用 [setSound] 改 */
     hostSound: Boolean = false
 ) {
     /** 都在主執行緒上呼叫；[stop] 之後不會再被呼叫 */
@@ -77,6 +77,9 @@ class SessionController(
 
         /** 主機上複製了文字；空字串代表主機的剪貼簿現在沒有文字。內容可能是密碼，不要寫紀錄 */
         fun onHostText(text: String)
+
+        /** 主機上複製了檔案，要使用者按了才拿 */
+        fun onHostFiles(files: List<HostFile>)
     }
 
     /** @property params 主機現在用的（或已經請它換成的）參數 */
@@ -108,8 +111,13 @@ class SessionController(
     /** 使用者另外填的 token；沒填就用網址裡的（由 [TailRemoteApiClient] 自己取）。只留在記憶體裡，不寫紀錄 */
     private val token: String? = token?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** 主機的聲音；null 是設定裡沒開，邀請裡就不要 */
-    private val soundPlayer = if (hostSound) SoundPlayer(appContext) else null
+    /** 主機的聲音；null 是沒開，邀請裡就不要。主執行緒寫，工作執行緒和原生的 IO 執行緒讀 */
+    @Volatile
+    private var soundPlayer = if (hostSound) SoundPlayer(appContext) else null
+
+    /** 只看不動：打字、按鍵和貼上都不送（滑鼠和手指在 [RemoteSessionView.viewOnly]） */
+    @Volatile
+    var viewOnly = false
 
     // ---- 只在主執行緒上用 ----
     private var started = false
@@ -196,11 +204,13 @@ class SessionController(
     fun start() {
         if (started || closed) return
         started = true
+        wifi.hold(true)
         submit(SessionLogic.Event.Connect)
         connectivity?.registerDefaultNetworkCallback(networkChanged)
     }
 
     private val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+    private val wifi = FastWifi(appContext)
 
     /** 註冊當下和每次換網路都會來一次；正在等重連時才有作用 */
     private val networkChanged = object : ConnectivityManager.NetworkCallback() {
@@ -223,6 +233,7 @@ class SessionController(
         closed = true
         cancelled = true
         liveHandle = null
+        wifi.hold(false)
         if (started) runCatching { connectivity?.unregisterNetworkCallback(networkChanged) }
         soundPlayer?.release()
         view.bindSession(null)
@@ -242,12 +253,26 @@ class SessionController(
     fun onForeground() {
         if (closed) return
         soundPlayer?.setForeground(true)
+        if (started) wifi.hold(true)
         submit(SessionLogic.Event.Foregrounded)
     }
 
     /** App 到背景：聲音停掉，回到前景再繼續 */
     fun onBackground() {
         soundPlayer?.setForeground(false)
+        wifi.hold(false)
+    }
+
+    /**
+     * 開或關主機的聲音，不用重連。關是這邊不播：主機沒有停送的方法，下一次連線才不要。
+     * 開的時候這條連線還沒有聲音就跟主機要一條；主機不肯的話照新的選擇重連。
+     */
+    fun setSound(on: Boolean) {
+        if (closed || on == (soundPlayer != null)) return
+        soundPlayer?.release()
+        soundPlayer = if (on) SoundPlayer(appContext) else null
+        if (!on) return
+        onWorker { active?.handle?.use { NativeBridge.offerSound(it) } }
     }
 
     /** 連線面板的數字 */
@@ -258,7 +283,7 @@ class SessionController(
 
     /** 送出已經確定的文字。沒有可用的工作階段時回 false */
     fun sendText(text: String): Boolean {
-        if (closed || hostSilent) return false
+        if (!takesInput) return false
         // 原生那邊遇到 U+0000 會整段不送
         val clean = text.replace("\u0000", "")
         if (clean.isEmpty()) return false
@@ -267,7 +292,7 @@ class SessionController(
 
     /** 按一下再放開一個鍵。code 是 W3C KeyboardEvent.code，例如 "Enter"、"Backspace" */
     fun tapKey(code: String): Boolean {
-        if (closed || hostSilent) return false
+        if (!takesInput) return false
         return liveHandle?.use {
             NativeBridge.sendKey(it, true, false, code)
             NativeBridge.sendKey(it, false, false, code)
@@ -279,15 +304,21 @@ class SessionController(
      * code 是 W3C KeyboardEvent.code，例如 "ControlLeft"。沒有可用的工作階段時回 false
      */
     fun sendKey(code: String, down: Boolean): Boolean {
-        if (closed || (hostSilent && down)) return false
+        if (closed || (down && !takesInput)) return false
         return liveHandle?.use { NativeBridge.sendKey(it, down, false, code) } != null
     }
 
     /** 設定之後送出的按鍵和滑鼠事件要帶的修飾鍵（NativeBridge.MOD_* 的組合） */
     fun setModifiers(mods: Int): Boolean {
-        if (closed) return false
+        // 現在不送輸入（僅觀看、沒有回應）的話只能放開，不能多按：多按的會留到之後的點擊上
+        if (closed || (mods and modifiers.inv() != 0 && !takesInput)) return false
+        modifiers = mods
         return liveHandle?.use { NativeBridge.setModifiers(it, mods) } != null
     }
+
+    /** 最近一次 [setModifiers] 的值 */
+    @Volatile
+    private var modifiers = 0
 
     /**
      * 切換文字輸入模式。活著的工作階段馬上生效，之後的重連也套用同一個選擇。
@@ -301,7 +332,7 @@ class SessionController(
 
     /** 要主機送 Ctrl+Alt+Del。只有 Windows 主機支援，呼叫端自己看平台 */
     fun sendSas(): Boolean {
-        if (closed || hostSilent) return false
+        if (!takesInput) return false
         return liveHandle?.use { NativeBridge.sendSas(it) } != null
     }
 
@@ -349,8 +380,10 @@ class SessionController(
     val pasteMode: TextInputMode
         get() = if (hostPlatform.equals("linux", ignoreCase = true)) TextInputMode.KEYS else TextInputMode.TEXT
 
+    private val takesInput: Boolean get() = !closed && !hostSilent && !viewOnly
+
     private fun sendAs(mode: TextInputMode, text: String): Boolean {
-        if (closed || hostSilent) return false
+        if (!takesInput) return false
         val clean = text.replace("\u0000", "")
         if (clean.isEmpty()) return false
         val restore = textInputMode ?: if (hostPlatform.equals("linux", ignoreCase = true)) {
@@ -436,6 +469,10 @@ class SessionController(
             is SessionLogic.Action.HostText -> {
                 hostTextNumber += 1
                 postMain { callbacks.onHostText(action.text) }
+            }
+            is SessionLogic.Action.HostFilesOffered -> {
+                val files = HostFiles.parse(action.json)
+                if (files.isNotEmpty()) postMain { callbacks.onHostFiles(files) }
             }
             SessionLogic.Action.FetchHostText -> fetchHostText()
             is SessionLogic.Action.Report -> {
@@ -580,6 +617,9 @@ class SessionController(
             ?: NativeBridge.START_NOT_PREPARED
         if (code != NativeBridge.START_OK) throw Abort(SessionLogic.Failure.StartRejected(code))
 
+        // 做邀請之後使用者才打開聲音
+        if (!sound && soundPlayer != null) handle.use { NativeBridge.offerSound(it) }
+
         // 這一行排在這個工作階段任何回呼之前：回呼要等這個工作執行緒的工作做完才輪得到
         events.add(SessionLogic.Event.AttemptSucceeded(generation, hevcLevel > 0))
     }
@@ -611,12 +651,23 @@ class SessionController(
         )
     }
 
+    /** 縮成小窗了沒有。主執行緒設，工作執行緒看 */
+    @Volatile
+    var inSmallWindow = false
+
+    /** 還沒縮成小窗時的大小 */
+    private var fullWindow: PixelSize? = null
+
     private fun paramsFor(display: HostDisplay, hevcLevel: Int): StreamParams {
         val mode = streamMode
         val metrics = appContext.resources.displayMetrics
+        val now = PixelSize(metrics.widthPixels, metrics.heightPixels)
+        // 縮成小窗時重連：照放大回來的大小要，不然回來之後畫面是糊的
+        val device = if (inSmallWindow) fullWindow ?: now else now
+        if (!inSmallWindow) fullWindow = now
         val size = PictureSize.request(
             mode, pictureChoice, displays, display,
-            device = PixelSize(metrics.widthPixels, metrics.heightPixels),
+            device = device,
             decoder = decoderLimit(hevc = hevcLevel > 0)
         )
         return StreamParams(display.id, mode.fpsFor(display), mode.maxBitrateMbps, size)
@@ -685,6 +736,31 @@ class SessionController(
             tellHostInfo(status, session.params.displayId)
             // 正在看的那台不在了：換到主螢幕
             if (displays.isNotEmpty() && displays.none { it.id == session.params.displayId }) applyChoices()
+        }
+    }
+
+    /** 原生做好了聲音的邀請：送給主機，回答交回去。主機不肯或太舊就重連，新的邀請裡本來就有聲音 */
+    private fun askForSound(generation: Int, offerSdp: String) = onWorker {
+        val session = active
+        val remoteId = session?.remoteId
+        if (session == null || session.generation != generation || remoteId == null) return@onWorker
+        // 空的：主機回了，但那個回答不能用
+        if (offerSdp.isEmpty()) {
+            if (soundPlayer != null) dispatch(SessionLogic.Event.ReconnectRequested)
+            return@onWorker
+        }
+        inBackground {
+            val answer = runCatching { api.enableSound(remoteId, offerSdp) }.getOrNull()
+            DebugLog.d { "sound: asked, answered=${answer != null}" }
+            onWorker {
+                when {
+                    active !== session -> Unit
+                    answer != null -> session.handle.use { NativeBridge.acceptSound(it, answer) }
+                    soundPlayer != null -> dispatch(SessionLogic.Event.ReconnectRequested)
+                    // 等的時候又關掉了：告訴原生沒有回答，不然再打開時它以為還在等
+                    else -> session.handle.use { NativeBridge.acceptSound(it, "") }
+                }
+            }
         }
     }
 
@@ -774,6 +850,7 @@ class SessionController(
                 val shown = if (kind == NativeBridge.HOST_CURSOR_EMBEDDED) detail else "len=${detail.length}"
                 "hostMessage kind=$kind $shown"
             }
+            if (kind == NativeBridge.HOST_SOUND_OFFER) return askForSound(generation, detail)
             submit(SessionLogic.Event.HostMessage(generation, kind, detail))
         }
 

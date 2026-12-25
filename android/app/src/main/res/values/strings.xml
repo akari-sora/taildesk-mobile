@@ -265,4 +265,91 @@
     <string name="picture_sharp_detail">The computer\'s own size</string>
     <string name="picture_fast_detail">This device\'s size</string>
     <string name="picture_caption">Sharp sends the computer\'s own size, so text stays clear when you zoom in. Fast sends this device\'s size and is lighter for the computer and the network. Changing it during a session reconnects.</string>
+
+    <!-- 傳檔案（TransferPanel、TransferService、ShareActivity） -->
+    <string name="files_title">Files</string>
+    <string name="files_title_detail">Send photos and files, save files copied on the computer</string>
+    <string name="files_with">Files · %1$s</string>
+    <string name="files_photos">Send photos</string>
+    <string name="files_pick">Send files</string>
+    <string name="files_send_to">Where they go on the computer</string>
+    <string name="files_to_downloads">Downloads</string>
+    <string name="files_to_desktop">Desktop</string>
+    <string name="files_to_clipboard">Clipboard</string>
+    <string name="files_copy_hint">Copy files on the computer, and you can save them to this phone here.</string>
+    <string name="files_host_too_old">Files copied on this computer can\'t be saved here: on Linux that needs TailRemote 2.5.0 or later.</string>
+    <string name="files_unencrypted">This connection isn\'t encrypted (http). Someone on the same network could read the files.</string>
+    <string name="files_offered">%1$d files copied on the computer · %2$s</string>
+    <string name="files_save">Save to phone</string>
+    <string name="files_saving">Saving to %1$s. The progress is under Files in the menu.</string>
+    <string name="files_running">In progress</string>
+    <string name="files_received">Received</string>
+    <string name="files_sent">Sent</string>
+    <string name="files_clear">Clear finished</string>
+    <string name="files_waiting">Waiting</string>
+    <string name="files_progress">%1$s of %2$s</string>
+    <string name="files_speed">%1$s/s</string>
+    <string name="files_left">%1$s left</string>
+    <string name="files_saved_in">in %1$s</string>
+    <string name="files_cancelled">Cancelled</string>
+    <string name="files_failed_network">The connection broke off</string>
+    <string name="files_failed_stalled">No data moved for 30 seconds</string>
+    <string name="files_failed_refused">The computer refused: %1$s</string>
+    <string name="files_failed_token">The computer asks for its token. Connect to it once, then try again.</string>
+    <string name="files_failed_gone">The computer no longer offers this file. Copy it there again.</string>
+    <string name="files_failed_space">Not enough space on this phone</string>
+    <string name="files_failed_unreadable">This file couldn\'t be read on the phone</string>
+    <string name="files_failed_not_saved">The file couldn\'t be saved on this phone</string>
+    <string name="files_storage_needed">Without the storage permission, files can\'t be saved on this phone.</string>
+    <string name="files_no_picker">This phone has no app to choose files with</string>
+    <string name="files_no_viewer">No app on this phone can open this file</string>
+    <string name="files_channel">File transfers</string>
+    <string name="files_notification_progress">Files: %1$d of %2$d done</string>
+    <string name="files_notification_done">Files done: %1$d</string>
+    <string name="files_notification_failed">Files done: %1$d, failed: %2$d</string>
+    <string name="share_label">Send to computer</string>
+    <string name="share_title">Send %1$d file(s) to</string>
+    <string name="share_none">There is no saved computer yet. Open TailDesk and connect to one first.</string>
+    <string name="share_nothing">There is no file in what was shared</string>
+    <string name="share_sending">Sending to %1$s</string>
+
+    <!-- 鍵盤面板的三頁（KeyPanel） -->
+    <string name="keys_tab_ime">Type text</string>
+    <string name="keys_tab_shortcuts">Shortcuts</string>
+    <string name="keys_tab_computer">Computer keyboard</string>
+    <string name="keys_close">Close the keyboard</string>
+    <string name="key_fn">Fn, switches to the function keys</string>
+    <string name="shortcuts_edit">Edit</string>
+    <string name="shortcuts_edit_all">Add, remove or reorder</string>
+    <string name="shortcuts_done">Done</string>
+    <string name="shortcuts_add">Add</string>
+    <string name="shortcuts_earlier">Move left</string>
+    <string name="shortcuts_later">Move right</string>
+    <string name="shortcuts_remove">Remove</string>
+    <string name="shortcuts_reset">Reset</string>
+    <string name="shortcuts_own">Your own keys…</string>
+    <string name="shortcuts_record">Press the keys together, for example Ctrl and then K. Nothing is sent to the computer.</string>
+    <string name="shortcuts_name_hint">What it does (optional)</string>
+    <string name="shortcut_copy">Copy</string>
+    <string name="shortcut_paste">Paste there</string>
+    <string name="shortcut_cut">Cut</string>
+    <string name="shortcut_select_all">Select all</string>
+    <string name="shortcut_undo">Undo</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_find">Find</string>
+
+    <!-- 黑邊上的按鈕（SideButtons） -->
+    <string name="side_operations">Menu</string>
+    <string name="side_buttons">Buttons beside the picture</string>
+    <string name="side_buttons_detail">Menu, keyboard, show desktop and all windows, where the black edge is wide enough</string>
+
+    <!-- 選單最上面的一鍵開關 -->
+    <string name="tile_touch">Direct touch</string>
+    <string name="tile_sound">Sound</string>
+    <string name="tile_view_only">View only</string>
+    <string name="tile_small_window">Small window</string>
+    <string name="touch_direct">Direct touch: the pointer goes where you tap. Hold, then slide to drag. Two fingers scroll.</string>
+    <string name="touch_trackpad">Trackpad: slide anywhere to move the pointer, tap to click.</string>
+    <string name="view_only_on">View only is on, so nothing is sent to the computer. One finger moves the zoomed picture.</string>
+    <string name="small_window_refused">Allow picture-in-picture for TailDesk in the phone\'s settings first.</string>
 </resources>

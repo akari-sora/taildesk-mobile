@@ -18,6 +18,17 @@
         <item name="android:colorEdgeEffect">@color/stroke</item>
     </style>
 
+    <!-- 從別的 App 分享過來時的小視窗 -->
+    <style name="Theme.TailDesk.Share" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@drawable/bg_card</item>
+        <item name="android:windowMinWidthMajor">50%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlHighlight">@color/press_ripple</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
+
     <style name="Text.Title">
         <item name="android:textSize">28sp</item>
         <item name="android:textColor">@color/text_primary</item>
@@ -112,7 +123,20 @@
         <item name="android:gravity">center</item>
     </style>
 
-    <!-- 按鍵面板的一顆鍵。特殊鍵是 SessionScreen.addKeyCap 用程式建的，長得一樣 -->
+    <!-- 鍵盤面板的分頁 -->
+    <style name="KeyTab" parent="Segment">
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:focusable">true</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+    </style>
+
+    <!-- 按鍵面板的一顆鍵。程式建的鍵（KeyPanel）也用它 -->
     <style name="KeyCap">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">48dp</item>
@@ -125,7 +149,7 @@
         <item name="android:minWidth">44dp</item>
         <item name="android:paddingStart">12dp</item>
         <item name="android:paddingEnd">12dp</item>
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">@color/keycap_text</item>
         <item name="android:textSize">14sp</item>
     </style>
 </resources>

@@ -5,12 +5,12 @@ package com.taildesk.mobile
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Typeface
+import android.graphics.Rect
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.SystemClock
-import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -25,7 +25,6 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.animation.DecelerateInterpolator
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -34,7 +33,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import java.util.EnumMap
 import kotlin.math.abs
 
 /**
@@ -62,8 +60,20 @@ class SessionScreen(
         /** 從工作階段裡直接換到另一台 */
         fun onSwitchComputer(target: SavedHost)
 
+        /** 打開傳檔案的面板 */
+        fun onOpenFiles(peer: TransferPeer, offer: TransferPanel.Offer)
+
+        /** 把電腦上複製的檔案存到手機 */
+        fun onSaveFiles(peer: TransferPeer, files: List<HostFile>)
+
+        /** 電腦提供的檔案換了，面板開著的話要更新 */
+        fun onFilesOffered()
+
         /** 系統列要藏還是要顯示，內縮要重算 */
         fun onInsetsNeeded()
+
+        /** 縮成浮在別的 App 上面的小窗。[picture] 是遠端畫面在視窗裡的位置。系統不給就回 false */
+        fun onSmallWindow(picture: Rect): Boolean
     }
 
     /** [error] 是給使用者看的一句話；是 null 代表使用者自己離開的 */
@@ -107,15 +117,6 @@ class SessionScreen(
     private val menu: View = page.findViewById(R.id.menu)
     private val menuRows: LinearLayout = page.findViewById(R.id.menu_rows)
 
-    private val keyPanel: View = page.findViewById(R.id.key_panel)
-    private val keyRowScroll: View = page.findViewById(R.id.key_row_scroll)
-    private val keyRow: LinearLayout = page.findViewById(R.id.key_row)
-    private val textInput: EditText = page.findViewById(R.id.text_input)
-    private val passwordButton: ImageView = page.findViewById(R.id.password_button)
-    private val textModeButton: Button = page.findViewById(R.id.text_mode_button)
-    private val sendButton: Button = page.findViewById(R.id.send_button)
-
-    private val inputMethods = activity.getSystemService(InputMethodManager::class.java)
     private val inputDevices = activity.getSystemService(InputManager::class.java)
     private val accessibility = activity.getSystemService(AccessibilityManager::class.java)
     private val systemKeys = SystemKeys(activity)
@@ -124,7 +125,37 @@ class SessionScreen(
 
     private var controller: SessionController? = null
     private val connection = ConnectionPanel(activity) { controller }
-    private val clipboard = ClipboardPanel(activity, page, { controller }, { releaseModifiers() }, { explain(it) })
+    private val keys: KeyPanel = KeyPanel(
+        activity, page, settings,
+        object : KeyPanel.Host {
+            override val controller get() = this@SessionScreen.controller
+            override val demo get() = this@SessionScreen.demo
+            override val platform get() = this@SessionScreen.platform
+            override val view get() = this@SessionScreen.view
+            override fun send(shortcut: RemoteShortcut) = sendShortcut(shortcut)
+            override fun reportIfNotSent(sent: Boolean?) = this@SessionScreen.reportIfNotSent(sent)
+            override fun onKeyPanelChanged() = keyPanelChanged()
+            override fun onKeyPanelBuilt(panel: View) = clipboard.attachKeys(panel)
+        }
+    )
+    private val sideButtons: SideButtons = SideButtons(
+        activity, page.findViewById(R.id.side_buttons),
+        object : SideButtons.Actions {
+            override fun onOperations() = toggleMenu(MenuPage.MAIN)
+            override fun onKeyboard() = toggleKeyPanel(raiseKeyboard = !demo)
+            override fun onShortcut(meaning: RemoteShortcut.Meaning) {
+                val shortcut = RemoteShortcut.find(platform, meaning) ?: return this@SessionScreen.reportIfNotSent(false)
+                sendShortcut(shortcut)
+            }
+        }
+    )
+    private val clipboard: ClipboardPanel = ClipboardPanel(
+        activity, page, { controller }, { keys.releaseModifiers() }, { explain(it) },
+        saveFiles = { files ->
+            filePeer?.let { host.onSaveFiles(it, files) }
+            explain(activity.getString(R.string.files_saving, TransferPanel.FOLDER))
+        }
+    )
     private var target: Target? = null
 
     /** 示範：不連網路，什麼都不會送出去；[controller] 一定是 null */
@@ -135,6 +166,7 @@ class SessionScreen(
     val isDemo: Boolean get() = demo
 
     private var platform: String? = null
+    private var hostVersion = ""
     private var displays: List<HostDisplay> = emptyList()
     private var displayId: String? = null
 
@@ -162,7 +194,15 @@ class SessionScreen(
                 override fun onStatus(status: SessionLogic.Status) = showStatus(status)
                 override fun onNotice(notice: SessionLogic.Notice) = showNotice(notice)
                 override fun onStreamChanged() = toast(R.string.quality_applied)
-                override fun onHostText(text: String) = clipboard.onHostText(text)
+                override fun onHostText(text: String) {
+                    clipboard.onHostText(text)
+                    host.onFilesOffered()
+                }
+
+                override fun onHostFiles(files: List<HostFile>) {
+                    clipboard.onHostFiles(files)
+                    host.onFilesOffered()
+                }
 
                 override fun onHostInfo(
                     platform: String,
@@ -195,21 +235,19 @@ class SessionScreen(
     private fun prepare(name: String, demo: Boolean) {
         this.demo = demo
         platform = null
+        hostVersion = ""
         displays = emptyList()
         displayId = null
         view.hardware.hostPlatform = null
+        viewOnly = false
+        view.viewOnly = false
         clipboard.clear()
         connection.close()
-        sticky.forget()
-        view.stickyMask = 0
-        refreshModifierCaps()
         val leaveLabel = if (demo) R.string.demo_exit else R.string.disconnect
         disconnectButton.setText(leaveLabel)
         overlayDisconnect.setText(leaveLabel)
         setComputerName(name)
-        setPasswordMode(false)
-        textInput.setText("")
-        setKeyPanelOpen(false, raiseKeyboard = false)
+        keys.reset()
         closeMenu()
         hideOverlay(animated = false)
         fullScreen = true
@@ -246,8 +284,7 @@ class SessionScreen(
         demo = false
         stopCountdown()
         closeMenu()
-        setPasswordMode(false)
-        setKeyPanelOpen(false, raiseKeyboard = false)
+        keys.close()
         hideOverlay(animated = false)
         view.hardware.setLock(false)
         inputDevices?.unregisterInputDeviceListener(deviceListener)
@@ -257,6 +294,7 @@ class SessionScreen(
         page.removeCallbacks(hideOldBars)
         activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         showSystemBars()
+        placeSideButtons()
         host.onInsetsNeeded()
     }
 
@@ -272,8 +310,8 @@ class SessionScreen(
     }
 
     private fun releaseEverything() {
-        cancelKeyRepeats()
-        releaseModifiers()
+        keys.cancelRepeats()
+        keys.releaseModifiers()
         view.releaseHeldInput()
     }
 
@@ -285,7 +323,7 @@ class SessionScreen(
         when {
             view.hardware.wantsLock -> view.hardware.setLock(false)
             menu.visibility == View.VISIBLE -> if (menuPage == MenuPage.MAIN || !menuFromMain) closeMenu() else openMenu(MenuPage.MAIN)
-            keyPanelOpen -> setKeyPanelOpen(false, raiseKeyboard = false)
+            keys.isOpen -> keys.back()
             view.isZoomed -> view.resetZoom()
             demo || overlay.visibility == View.VISIBLE -> leave()
             leaveAgain.pressed(SystemClock.uptimeMillis()) -> leave()
@@ -329,7 +367,7 @@ class SessionScreen(
         activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         stopCountdown()
         closeMenu()
-        setKeyPanelOpen(false, raiseKeyboard = false)
+        keys.close()
         view.hardware.setLock(false)
         renderDot(R.string.end_taken_over, R.color.warning, steady = false)
         showOverlay(
@@ -388,7 +426,7 @@ class SessionScreen(
     }
 
     private fun renderDot(textRes: Int, colorRes: Int, steady: Boolean) {
-        statusText.setText(if (demo) R.string.demo_mode else textRes)
+        statusText.setText(if (demo) R.string.demo_mode else if (steady && viewOnly) R.string.tile_view_only else textRes)
         statusDot.backgroundTintList = ColorStateList.valueOf(activity.getColor(colorRes))
         barLogic.steady = steady
         renderBar()
@@ -415,6 +453,7 @@ class SessionScreen(
             overlay.visibility = View.VISIBLE
         }
         overlay.animate().alpha(1f).setDuration(FADE_MS).setInterpolator(decelerate)
+        placeSideButtons()
     }
 
     private fun hideOverlay(animated: Boolean = true) {
@@ -422,11 +461,16 @@ class SessionScreen(
         if (overlay.visibility != View.VISIBLE) return
         if (!animated) {
             overlay.visibility = View.GONE
+            placeSideButtons()
             return
         }
         overlay.animate().alpha(0f).setDuration(FADE_MS).setInterpolator(decelerate)
-            .withEndAction { overlay.visibility = View.GONE }
-        if (textInput.isFocused.not()) view.requestFocus()
+            .withEndAction {
+                overlay.visibility = View.GONE
+                placeSideButtons()
+                renderBar()
+            }
+        if (!keys.isTyping) view.requestFocus()
     }
 
     /** 結束原因換成給使用者看的字 */
@@ -466,12 +510,12 @@ class SessionScreen(
 
     private fun showHostInfo(info: HostInfo) {
         platform = info.platform
+        hostVersion = info.hostVersion
         displays = info.displays
         displayId = info.displayId
         view.hardware.hostPlatform = info.platform
         if (info.hostName.isNotEmpty() && target?.name == target?.address) setComputerName(info.hostName)
-        refreshTextModeButton()
-        refreshModifierCaps()
+        keys.onPlatform()
         if (menu.visibility == View.VISIBLE) openMenu(menuPage)
         warnAboutVersion(info.hostVersion)
         host.onHostInfo(info)
@@ -538,7 +582,7 @@ class SessionScreen(
         page.removeCallbacks(recheckBar)
         barLogic.forReader = accessibility?.isTouchExplorationEnabled == true
         barLogic.menuOpen = menu.visibility == View.VISIBLE
-        barLogic.crowded = keyPanelOpen && isCrowded
+        barLogic.crowded = keys.isOpen && keys.isCrowded
         val now = SystemClock.uptimeMillis()
         val visible = barLogic.isVisible(now)
         fade(bar, visible, 1f)
@@ -549,7 +593,8 @@ class SessionScreen(
         fade(
             handle,
             // 鎖住滑鼠時一直在：這是看得見的出口
-            (locked || !visible) && !barLogic.crowded && overlay.visibility != View.VISIBLE,
+            // 黑邊上有按鈕時不用把手，「操作」就是打開控制列
+            !inSmallWindow && (locked || (!visible && !sideButtons.isShown)) && !barLogic.crowded && overlay.visibility != View.VISIBLE,
             when {
                 locked -> 0.9f
                 mouseSeen -> HANDLE_ALPHA_WITH_MOUSE
@@ -654,9 +699,10 @@ class SessionScreen(
         view.softKeyboardOpen = ime > 0
         barArea.setPadding(left, top, right, maxOf(bottom, ime))
         placeConnection()
-        layoutKeyPanel()
+        keys.onInsets(left, right, bottom, ime)
         placeHandle()
         updateCovered()
+        placeSideButtons()
         if (wasOpen != (ime > 0)) renderBar()
         if (wasOpen && ime == 0) hideOldSystemBarsAgain()
     }
@@ -759,7 +805,7 @@ class SessionScreen(
         menu.visibility = View.GONE
         barLogic.show(SystemClock.uptimeMillis())
         renderBar()
-        if (isOpen && !keyPanelOpen) view.requestFocus()
+        if (isOpen && !keys.isOpen) view.requestFocus()
     }
 
     private fun openMenu(which: MenuPage) {
@@ -784,7 +830,125 @@ class SessionScreen(
         menuRows.getChildAt(0)?.requestFocus()
     }
 
+    /** 傳檔案要送去的電腦。token 帶著：清單滿了的時候它沒有存下來 */
+    private val filePeer: TransferPeer?
+        get() = target?.let { TransferPeer(it.address, computerName.text.toString(), it.token.takeIf { t -> t.isNotEmpty() }) }
+
+    private fun openFiles() {
+        closeMenu()
+        val peer = filePeer ?: return reportIfNotSent(false)
+        releaseEverything()
+        keys.close()
+        host.onOpenFiles(peer, TransferPanel.Offer(clipboard.hostFiles, HostFiles.offeredBy(platform, hostVersion)))
+    }
+
+    /** 傳檔案的面板關掉了 */
+    fun onFilesClosed() {
+        if (!isOpen) return
+        clipboard.refresh()
+        view.requestFocus()
+    }
+
+    // ---- 一鍵開關 ----
+
+    /** 只看不動。每次連線都從關著開始：忘了它開著，會以為連線壞了 */
+    private var viewOnly = false
+
+    private fun changeViewOnly(on: Boolean) {
+        if (viewOnly == on) return
+        // 先放開再關：關了之後就送不出去了
+        if (on) releaseEverything()
+        viewOnly = on
+        view.viewOnly = on
+        controller?.viewOnly = on
+        if (on) {
+            keys.close()
+            view.hardware.setLock(false)
+            explain(activity.getString(R.string.view_only_on))
+        }
+        if (barLogic.steady) renderDot(R.string.chip_connected, R.color.success, steady = true)
+    }
+
+    /** 小窗裡只有遠端畫面 */
+    private var inSmallWindow = false
+
+    private fun shrink() {
+        closeMenu()
+        val at = IntArray(2)
+        view.getLocationInWindow(at)
+        val edges = view.pictureEdges ?: SideKeys.Edges(0, 0, view.width, view.height)
+        val rect = Rect(edges.left, edges.top, edges.right, edges.bottom)
+        if (!rect.intersect(0, 0, view.width, view.height)) return
+        rect.offset(at[0], at[1])
+        releaseEverything()
+        if (!host.onSmallWindow(rect)) explain(activity.getString(R.string.small_window_refused))
+    }
+
+    /** 進了小窗，或回到整個視窗 */
+    fun onSmallWindowChanged(small: Boolean) {
+        if (inSmallWindow == small) return
+        inSmallWindow = small
+        controller?.inSmallWindow = small
+        if (small) {
+            closeMenu()
+            keys.close()
+            connection.close()
+            view.resetZoom()
+        }
+        barArea.visibility = if (small) View.GONE else View.VISIBLE
+        placeSideButtons()
+        renderBar()
+    }
+
+    private class Tile(val icon: Int, val title: Int, val on: Boolean?, val action: () -> Unit)
+
+    /** 選單最上面的一排：點一下就開或關，選單留著 */
+    private fun buildTiles() {
+        val tiles = ArrayList<Tile>()
+        tiles += Tile(R.drawable.ic_touch, R.string.tile_touch, settings.directTouch) {
+            settings.directTouch = !settings.directTouch
+            view.directTouch = settings.directTouch
+            explain(activity.getString(if (settings.directTouch) R.string.touch_direct else R.string.touch_trackpad))
+        }
+        tiles += Tile(R.drawable.ic_sound, R.string.tile_sound, settings.hostSound) {
+            settings.hostSound = !settings.hostSound
+            controller?.setSound(settings.hostSound)
+        }
+        tiles += Tile(R.drawable.ic_view, R.string.tile_view_only, viewOnly) { changeViewOnly(!viewOnly) }
+        if (activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            tiles += Tile(R.drawable.ic_small_window, R.string.tile_small_window, null) { shrink() }
+        }
+        val row = LinearLayout(activity)
+        row.orientation = LinearLayout.HORIZONTAL
+        for (tile in tiles) {
+            val text = TextView(activity)
+            text.setText(tile.title)
+            text.gravity = Gravity.CENTER_HORIZONTAL
+            text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            text.maxLines = 2
+            val color = activity.getColor(if (tile.on == true) R.color.accent else R.color.text_primary)
+            text.setTextColor(color)
+            text.setCompoundDrawablesWithIntrinsicBounds(0, tile.icon, 0, 0)
+            text.compoundDrawableTintList = ColorStateList.valueOf(color)
+            text.compoundDrawablePadding = dp(6)
+            text.setBackgroundResource(R.drawable.bg_menu_row)
+            text.setPadding(dp(4), dp(10), dp(4), dp(10))
+            text.minHeight = dp(64)
+            text.isFocusable = true
+            val state = tile.on?.let { activity.getString(if (it) R.string.option_on else R.string.option_off) }
+            text.contentDescription = listOfNotNull(activity.getString(tile.title), state).joinToString(", ")
+            text.setOnClickListener {
+                tile.action()
+                if (tile.on != null && menu.visibility == View.VISIBLE) openMenu(MenuPage.MAIN)
+            }
+            row.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+        menuRows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
     private fun buildMainMenu() {
+        buildTiles()
+        row(R.string.files_title, detail = activity.getString(R.string.files_title_detail)) { openFiles() }
         if (displays.isNotEmpty() || !demo) {
             row(R.string.menu_display, detail = displays.firstOrNull { it.id == displayId }?.let { displayLabel(it) }, leads = true) {
                 openMenu(MenuPage.DISPLAY)
@@ -820,6 +984,11 @@ class SessionScreen(
         row(R.string.pin_bar, checked = barLogic.pinned) {
             settings.barPinned = !barLogic.pinned
             barLogic.pinned = settings.barPinned
+            openMenu(MenuPage.MAIN)
+        }
+        row(R.string.side_buttons, detail = activity.getString(R.string.side_buttons_detail), checked = settings.sideButtons) {
+            settings.sideButtons = !settings.sideButtons
+            placeSideButtons()
             openMenu(MenuPage.MAIN)
         }
     }
@@ -874,16 +1043,26 @@ class SessionScreen(
         }
     }
 
+    /** 先放開手上按著的，組合鍵才不會混到別的修飾鍵 */
+    private fun sendShortcut(shortcut: RemoteShortcut) {
+        releaseEverything()
+        if (controller != null && !viewOnly) view.sendKeys(shortcut.ops()) else reportIfNotSent(demo)
+    }
+
     private fun buildShortcutsMenu() {
         backRow()
-        val remote = RemoteShortcut.forHost(platform)
+        val remote = ShortcutGrid.of(platform, settings.shortcuts(platform)).items
         if (remote.isNotEmpty()) header(R.string.shortcuts_remote)
         for (shortcut in remote) {
-            row(shortcutTitle(shortcut.meaning), note = shortcut.label) {
+            row(keys.title(shortcut), note = shortcut.label) {
                 closeMenu()
-                releaseEverything()
-                if (controller != null) view.sendKeys(shortcut.ops()) else reportIfNotSent(demo)
+                sendShortcut(shortcut)
             }
+        }
+        row(R.string.shortcuts_edit_all, leads = true) {
+            closeMenu()
+            settings.keyTab = KeyPanel.Tab.SHORTCUTS.id
+            keys.open(raiseKeyboard = false)
         }
         header(R.string.shortcuts_app)
         for (shortcut in LocalShortcut.entries) {
@@ -1008,26 +1187,6 @@ class SessionScreen(
         menuRows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    private fun shortcutTitle(meaning: RemoteShortcut.Meaning): String = activity.getString(
-        when (meaning) {
-            RemoteShortcut.Meaning.SWITCH_WINDOW -> R.string.shortcut_switch_window
-            RemoteShortcut.Meaning.START_MENU -> R.string.shortcut_start_menu
-            RemoteShortcut.Meaning.TASK_VIEW -> R.string.shortcut_task_view
-            RemoteShortcut.Meaning.SHOW_DESKTOP -> R.string.shortcut_show_desktop
-            RemoteShortcut.Meaning.FILES -> R.string.shortcut_files
-            RemoteShortcut.Meaning.TASK_MANAGER -> R.string.shortcut_task_manager
-            RemoteShortcut.Meaning.CLOSE_WINDOW -> R.string.shortcut_close_window
-            RemoteShortcut.Meaning.SCREENSHOT -> R.string.shortcut_screenshot
-            RemoteShortcut.Meaning.SCREENSHOT_AREA -> R.string.shortcut_screenshot_area
-            RemoteShortcut.Meaning.SETTINGS -> R.string.settings
-            RemoteShortcut.Meaning.SEARCH -> R.string.shortcut_search
-            RemoteShortcut.Meaning.LOCK -> R.string.shortcut_lock
-            RemoteShortcut.Meaning.FORCE_QUIT -> R.string.shortcut_force_quit
-            RemoteShortcut.Meaning.FULL_SCREEN -> R.string.full_screen
-            RemoteShortcut.Meaning.TERMINAL -> R.string.shortcut_terminal
-        }
-    )
-
     private fun localTitle(shortcut: LocalShortcut): String = activity.getString(
         when (shortcut) {
             LocalShortcut.MOUSE_LOCK -> R.string.mouse_lock
@@ -1090,7 +1249,7 @@ class SessionScreen(
         view.hardware.listener = object : HardwareInput.Listener {
             override fun onLocalShortcut(shortcut: LocalShortcut) = perform(shortcut)
             override fun onMouseLockChanged(locked: Boolean) = renderBar()
-            override fun onKeySent() = releaseModifiers()
+            override fun onKeySent() = keys.releaseModifiers()
             override fun onMouseUsed() {
                 if (mouseSeen) return
                 mouseSeen = true
@@ -1107,12 +1266,12 @@ class SessionScreen(
 
     private fun perform(shortcut: LocalShortcut) {
         when (shortcut) {
-            LocalShortcut.MOUSE_LOCK -> {
+            LocalShortcut.MOUSE_LOCK -> if (viewOnly) explain(activity.getString(R.string.view_only_on)) else {
                 view.hardware.setLock(!view.hardware.wantsLock)
                 renderBar()
             }
             LocalShortcut.FULL_SCREEN -> toggleFullScreen()
-            LocalShortcut.KEY_PANEL -> setKeyPanelOpen(!keyPanelOpen, raiseKeyboard = false)
+            LocalShortcut.KEY_PANEL -> toggleKeyPanel(raiseKeyboard = false)
             LocalShortcut.INPUT_METHOD -> {
                 settings.keyboardUsesIme = !settings.keyboardUsesIme
                 applySettings()
@@ -1136,7 +1295,7 @@ class SessionScreen(
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) perform(shortcut)
             return true
         }
-        if (event.keyCode != KeyEvent.KEYCODE_ESCAPE || (menu.visibility != View.VISIBLE && !keyPanelOpen)) return false
+        if (event.keyCode != KeyEvent.KEYCODE_ESCAPE || (menu.visibility != View.VISIBLE && !keys.isOpen)) return false
         if (event.action == KeyEvent.ACTION_UP) onBack()
         return true
     }
@@ -1156,9 +1315,11 @@ class SessionScreen(
         view.pointerGainMultiplier = settings.pointerSpeed.multiplier
         view.reverseScroll = settings.reverseScroll
         view.hapticsEnabled = settings.haptics
+        view.directTouch = settings.directTouch
         view.hardware.modifierMapping = settings.modifierMapping
         view.hardware.usesInputMethod = settings.keyboardUsesIme
-        refreshTextModeButton()
+        keys.refreshTextMode()
+        placeSideButtons()
         if (controller == null) return
         if (settings.keepScreenOn) {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1167,256 +1328,34 @@ class SessionScreen(
         }
     }
 
-    // ---- 按鍵面板 ----
+    // ---- 鍵盤面板和黑邊按鈕 ----
 
-    private val sticky = StickyModifiers()
-    private val modifierCaps = EnumMap<StickyModifiers.Modifier, TextView>(StickyModifiers.Modifier::class.java)
-
-    /** 連發的取消函式，每個可連發的鍵帽一個 */
-    private val keyRepeatCancellers = mutableListOf<() -> Unit>()
-    private var passwordMode = false
-
-    private val keyPanelOpen: Boolean get() = keyPanel.visibility == View.VISIBLE
-
-    /** 螢幕鍵盤開著、視窗又矮（橫放的手機）：只留打字那一列，畫面才看得到 */
-    private val isCrowded: Boolean get() = imeBottom > 0 && page.height < dp(CROWDED_HEIGHT_DP)
-
-    private fun installKeyPanel() {
-        for (key in SpecialKeys.ROW) addKeyCap(key)
-        sendButton.setOnClickListener { sendTypedText() }
-        // 沒打字時送出鈕停用，看得出現在按了沒用
-        enableSend(false)
-        textInput.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) = enableSend(!s.isNullOrEmpty())
-        })
-        textInput.onEnter(EditorInfo.IME_ACTION_SEND) { sendTypedText() }
-        textModeButton.setOnClickListener { toggleTextInputMode() }
-        passwordButton.setOnClickListener { setPasswordMode(!passwordMode) }
+    private fun toggleKeyPanel(raiseKeyboard: Boolean) {
+        if (keys.isOpen) return keys.close()
+        connection.close()
+        keys.open(raiseKeyboard)
     }
 
-    private fun enableSend(on: Boolean) {
-        sendButton.isEnabled = on
-        sendButton.alpha = if (on) 1f else DISABLED_ALPHA
-    }
-
-    private fun setKeyPanelOpen(open: Boolean, raiseKeyboard: Boolean) {
-        if (!open) cancelKeyRepeats()
+    private fun keyPanelChanged() {
         keyboardButton.imageTintList =
-            ColorStateList.valueOf(activity.getColor(if (open) R.color.accent else R.color.text_primary))
-        if (open) {
-            connection.close()
-            keyPanel.visibility = View.VISIBLE
-            layoutKeyPanel()
-            if (raiseKeyboard) {
-                textInput.requestFocus()
-                inputMethods?.showSoftInput(textInput, InputMethodManager.SHOW_IMPLICIT)
-            }
-        } else if (keyPanelOpen) {
-            inputMethods?.hideSoftInputFromWindow(textInput.windowToken, 0)
-            setPasswordMode(false)
-            keyPanel.visibility = View.GONE
-            view.requestFocus()
-        }
+            ColorStateList.valueOf(activity.getColor(if (keys.isOpen) R.color.accent else R.color.text_primary))
         updateCovered()
+        placeSideButtons()
         renderBar()
-    }
-
-    private fun layoutKeyPanel() {
-        keyRowScroll.visibility = if (isCrowded) View.GONE else View.VISIBLE
-        val gap = dp(if (isCrowded) 3 else 8)
-        keyPanel.setPadding(safeLeft, gap, safeRight, maxOf(safeBottom, imeBottom) + gap)
     }
 
     /** 面板和螢幕鍵盤蓋住的高度告訴遠端畫面，它自己往上移到看得見游標 */
     private fun updateCovered() {
-        view.coveredBottom = if (keyPanelOpen && keyPanel.height > 0) page.height - keyPanel.top else imeBottom
+        view.coveredBottom = maxOf(keys.covered, imeBottom)
     }
 
-    /** 密碼：字不顯示、用按鍵送（鎖定畫面不收整段文字）、送完就清掉 */
-    private fun setPasswordMode(on: Boolean) {
-        if (passwordMode == on) return
-        passwordMode = on
-        if (!on) textInput.setText("")
-        textInput.inputType = InputType.TYPE_CLASS_TEXT or
-            if (on) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_NORMAL
-        textInput.typeface = Typeface.DEFAULT
-        textInput.setSelection(textInput.text.length)
-        textInput.setHint(if (on) R.string.text_hint_password else R.string.text_hint)
-        passwordButton.isActivated = on
-        textModeButton.visibility = if (on) View.GONE else View.VISIBLE
-    }
-
-    private fun addKeyCap(key: SpecialKeys.Key) {
-        val cap = TextView(activity)
-        cap.text = key.label
-        cap.contentDescription = when (key.code) {
-            "Enter" -> activity.getString(R.string.key_enter)
-            "Backspace" -> activity.getString(R.string.key_backspace)
-            else -> key.label
-        }
-        cap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        cap.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        cap.setTextColor(activity.getColorStateList(R.color.keycap_text))
-        cap.setBackgroundResource(R.drawable.bg_keycap)
-        cap.gravity = Gravity.CENTER
-        cap.maxLines = 1
-        cap.minWidth = dp(44)
-        cap.setPadding(dp(12), 0, dp(12), 0)
-        cap.setOnClickListener { onKeyCap(key, it) }
-        if (key.repeatable) installKeyRepeat(cap, key)
-        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48))
-        params.marginEnd = dp(6)
-        keyRow.addView(cap, params)
-        key.modifier?.let { modifierCaps[it] = cap }
-    }
-
-    /**
-     * 按住超過首延遲後連發，放開、取消或手指滑出鍵帽就停。整列可以橫向捲動，所以按下先不送：
-     * 放開時確認是輕點才送一次，按住到首延遲確認是長按才送第一次並開始連發；
-     * 開始捲動時父層攔截觸控、這裡收到取消，什麼都不送，滑動找鍵不會誤送。
-     */
-    private fun installKeyRepeat(cap: TextView, key: SpecialKeys.Key) {
-        var pending: Runnable? = null
-        var sentOrCancelled = false
-        fun cancelRepeat() {
-            pending?.let { cap.removeCallbacks(it) }
-            pending = null
-            cap.isPressed = false
-        }
-        keyRepeatCancellers += { cancelRepeat() }
-        cap.setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.isPressed = true
-                    sentOrCancelled = false
-                    val runnable = object : Runnable {
-                        override fun run() {
-                            onKeyCap(key, v, repeat = sentOrCancelled)
-                            sentOrCancelled = true
-                            v.postDelayed(this, SpecialKeys.REPEAT_INTERVAL_MS)
-                        }
-                    }
-                    pending = runnable
-                    v.postDelayed(runnable, SpecialKeys.REPEAT_INITIAL_DELAY_MS)
-                }
-                MotionEvent.ACTION_MOVE ->
-                    if (event.x < 0f || event.y < 0f || event.x > v.width || event.y > v.height) {
-                        sentOrCancelled = true
-                        cancelRepeat()
-                    }
-                MotionEvent.ACTION_UP -> {
-                    cancelRepeat()
-                    if (!sentOrCancelled) onKeyCap(key, v)
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    sentOrCancelled = true
-                    cancelRepeat()
-                }
-            }
-            true
-        }
-    }
-
-    private fun cancelKeyRepeats() {
-        for (cancel in keyRepeatCancellers) cancel()
-    }
-
-    private fun onKeyCap(key: SpecialKeys.Key, cap: View, repeat: Boolean = false) {
-        // 連發時不每下都震，按下那一下震就夠了
-        if (!repeat && view.hapticsEnabled) cap.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        val modifier = key.modifier
-        if (modifier != null) {
-            val turningOn = !sticky.isHeld(modifier)
-            val sent = applyOps(sticky.toggle(modifier))
-            if (turningOn && !sent && !demo) {
-                // 沒送出去就不要顯示成按住
-                sticky.forget()
-                view.stickyMask = 0
-                reportIfNotSent(false)
-            }
-            refreshModifierCaps()
-            return
-        }
-        // 輸入框裡還有字就先送字再送 Enter：打完密碼直接按 ⏎ 應該是送出，不是只送一個 Enter
-        if (key.code == "Enter" && textInput.text.isNotEmpty()) sendTypedText()
-        // 連發送不出去不要每 50 ms 跳一次提示，按下那一下提示就夠了
-        val sent = controller?.tapKey(key.code)
-        if (!repeat) reportIfNotSent(sent)
-        // 一般鍵按完，黏住的修飾鍵就放開
-        releaseModifiers()
-    }
-
-    /** 把 [StickyModifiers] 算出來的動作送到主機。只有全部送出去才回傳 true */
-    private fun applyOps(ops: List<StickyModifiers.Op>): Boolean {
-        view.stickyMask = sticky.mask
-        val session = controller ?: return false
-        var allSent = true
-        for (op in ops) {
-            val sent = when (op) {
-                is StickyModifiers.Op.Mask -> session.setModifiers(op.mods or view.hardware.mask)
-                is StickyModifiers.Op.Key -> session.sendKey(op.code, op.down)
-            }
-            if (!sent) allSent = false
-        }
-        return allSent
-    }
-
-    /** 放開所有黏住的修飾鍵。送不出去也把本機的狀態清掉，畫面不會卡在按住 */
-    private fun releaseModifiers() {
-        if (!sticky.anyHeld) return
-        applyOps(sticky.releaseAll())
-        refreshModifierCaps()
-    }
-
-    private fun refreshModifierCaps() {
-        modifierCaps[StickyModifiers.Modifier.META]?.text = SpecialKeys.metaLabel(platform)
-        for ((modifier, cap) in modifierCaps) {
-            val held = sticky.isHeld(modifier)
-            cap.isActivated = held
-            cap.contentDescription = if (held) activity.getString(R.string.key_sticky_on, cap.text) else cap.text
-        }
-    }
-
-    /**
-     * 切換文字的送法：文字（整段送）⇄ 按鍵（一個字元一組按鍵）。還沒選過時顯示「自動」（依主機平台），
-     * 第一次點就切到跟自動相反的那種。選擇存進設定，重連也套用。
-     */
-    private fun toggleTextInputMode() {
-        val current = settings.textInputMode
-            ?: if (platform.equals("linux", ignoreCase = true)) TextInputMode.KEYS else TextInputMode.TEXT
-        val next = if (current == TextInputMode.TEXT) TextInputMode.KEYS else TextInputMode.TEXT
-        settings.textInputMode = next
-        controller?.setTextInputMode(next)
-        refreshTextModeButton()
-    }
-
-    private fun refreshTextModeButton() = textModeButton.setText(
-        when (settings.textInputMode) {
-            null -> R.string.text_mode_auto
-            TextInputMode.TEXT -> R.string.text_mode_text
-            TextInputMode.KEYS -> R.string.text_mode_keys
-        }
-    )
-
-    private fun sendTypedText() {
-        val text = textInput.text.toString()
-        if (text.isEmpty()) return
-        val session = controller
-        // 有修飾鍵黏著、又只打一個字母或數字：當成按鍵送，Ctrl+C 這類快速鍵才會成立
-        val code = if (sticky.anyHeld && text.length == 1) SpecialKeys.codeForChar(text[0]) else null
-        val sent = when {
-            demo -> true
-            session == null -> false
-            code != null -> session.tapKey(code)
-            passwordMode -> session.typeClipboardText(text)
-            else -> session.sendText(text)
-        }
-        // 密碼送不出去也不留著
-        if (sent || passwordMode) textInput.setText("")
-        reportIfNotSent(sent)
-        releaseModifiers()
+    /** 黑邊夠寬就把常用的四個按鈕放上去。打字、卡片蓋著、還沒有畫面的時候不放 */
+    private fun placeSideButtons() {
+        val allowed = isOpen && !inSmallWindow && settings.sideButtons && !keys.isOpen && imeBottom == 0 && overlay.visibility != View.VISIBLE
+        val changed = sideButtons.update(
+            allowed, page.width, page.height, view.pictureEdges, SideKeys.Edges(safeLeft, safeTop, safeRight, safeBottom)
+        )
+        if (changed) renderBar()
     }
 
     /**
@@ -1432,7 +1371,7 @@ class SessionScreen(
             plan.isEmpty -> toast(R.string.clipboard_empty)
             plan.typeable == 0 -> explain(activity.getString(R.string.clipboard_untyped_only, plan.untypeable))
             else -> {
-                releaseModifiers()
+                keys.releaseModifiers()
                 if (controller?.typeClipboardText(plan.text) != true) {
                     reportIfNotSent(false)
                 } else if (plan.truncated > 0) {
@@ -1452,17 +1391,21 @@ class SessionScreen(
         prepare(activity.getString(R.string.demo_host), demo = true)
         platform = "windows"
         view.hardware.hostPlatform = platform
-        refreshModifierCaps()
+        keys.onPlatform()
         view.setDemoMode(true)
         when (state) {
             DemoState.CONNECTING -> renderConnecting()
             DemoState.RECONNECTING -> renderReconnecting(DEMO_RETRY_ATTEMPT, DEMO_RETRY_DELAY_MS)
             DemoState.UNSTABLE -> renderDot(R.string.chip_unstable, R.color.warning, steady = false)
-            DemoState.KEYS -> {
+            DemoState.KEYS, DemoState.SHORTCUTS, DemoState.COMPUTER_KEYS -> {
                 renderSteady()
-                setKeyPanelOpen(true, raiseKeyboard = false)
-                sticky.toggle(StickyModifiers.Modifier.CTRL)
-                refreshModifierCaps()
+                keys.openInDemo(
+                    when (state) {
+                        DemoState.SHORTCUTS -> KeyPanel.Tab.SHORTCUTS
+                        DemoState.COMPUTER_KEYS -> KeyPanel.Tab.KEYS
+                        else -> KeyPanel.Tab.IME
+                    }
+                )
             }
             else -> renderSteady()
         }
@@ -1472,6 +1415,7 @@ class SessionScreen(
     // ---- 小工具 ----
 
     private fun reportIfNotSent(sent: Boolean?) {
+        if (viewOnly) return explain(activity.getString(R.string.view_only_on))
         if (sent != true && !(demo && sent == null)) toast(R.string.notice_not_sent)
     }
 
@@ -1496,7 +1440,7 @@ class SessionScreen(
         keyboardButton.setOnClickListener {
             closeMenu()
             // 示範模式不自動叫出螢幕鍵盤，要打字再自己點輸入框
-            setKeyPanelOpen(!keyPanelOpen, raiseKeyboard = !demo)
+            toggleKeyPanel(raiseKeyboard = !demo)
         }
         bar.setOnHoverListener { _, _ ->
             wakeBar()
@@ -1510,15 +1454,19 @@ class SessionScreen(
         }
         notice.setOnClickListener { hideNotice.run() }
         installHandle()
-        installKeyPanel()
         installHardware()
-        page.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft) page.post { fitComputerName() }
+        page.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            // 旋轉、摺疊展開：等這一次排版做完再換
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) page.post {
+                fitComputerName()
+                keys.onResized()
+                placeSideButtons()
+            }
             placeHandle()
             placeConnection()
             updateCovered()
         }
-        keyPanel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateCovered() }
+        view.onPictureChanged = { placeSideButtons() }
         applySettings()
     }
 
@@ -1526,9 +1474,7 @@ class SessionScreen(
         const val FADE_MS = 160L
         const val HANDLE_ALPHA = 0.6f
         const val HANDLE_ALPHA_WITH_MOUSE = 0.35f
-        const val DISABLED_ALPHA = 0.45f
         const val NOTICE_MS = 8000L
-        const val CROWDED_HEIGHT_DP = 480
         const val NAME_SP = 15f
         const val NAME_MIN_SCALE = 0.72f
 

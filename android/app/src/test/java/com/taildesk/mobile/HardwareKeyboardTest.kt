@@ -208,7 +208,7 @@ class HardwareKeyboardTest {
 
     @Test
     fun aRemoteShortcutPressesInOrderAndReleasesInReverse() {
-        val altTab = RemoteShortcut.forHost("windows").first()
+        val altTab = RemoteShortcut.find("windows", RemoteShortcut.Meaning.SWITCH_WINDOW)!!
         assertEquals(
             listOf(mask(4), down("AltLeft"), down("Tab"), up("Tab"), mask(0), up("AltLeft")),
             altTab.ops()

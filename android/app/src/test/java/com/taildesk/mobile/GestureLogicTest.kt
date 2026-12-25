@@ -536,4 +536,84 @@ class GestureLogicTest {
         assertTrue(moves[0].dxFraction < -0.05f)
         assertEquals(0.0, moves[0].dyFraction.toDouble(), 0.001)
     }
+
+    // ---- 指哪點哪 ----
+
+    private fun direct() = logic().apply { direct = true }
+
+    private fun input(actions: List<GestureLogic.Action>) = actions.filter {
+        it is GestureLogic.Action.PointAt || it is GestureLogic.Action.Click || it is GestureLogic.Action.MoveCursor ||
+            it is GestureLogic.Action.Scroll || it == GestureLogic.Action.StartDrag || it == GestureLogic.Action.ReleaseDrag
+    }
+
+    private fun at(x: Float, y: Float) = GestureLogic.Action.PointAt(x, y)
+    private val left = GestureLogic.Action.Click(NativeBridge.BUTTON_LEFT)
+
+    @Test
+    fun directTapClicksWhereTheFingerIs() {
+        val logic = direct()
+        assertTrue(input(down(logic, 300f, 400f, 0L)).isEmpty())
+        assertTrue(input(moveSingle(logic, 304f, 401f)).isEmpty())
+        assertEquals(listOf(at(300f, 400f), left), input(logic.handle(GestureLogic.Event.Up(304f, 401f, 80L))))
+    }
+
+    @Test
+    fun directDoubleTapStaysOnTheFirstSpot() {
+        val logic = direct()
+        down(logic, 300f, 400f, 0L)
+        logic.handle(GestureLogic.Event.Up(300f, 400f, 60L))
+        down(logic, 312f, 396f, 160L)
+        assertEquals(listOf(left), input(logic.handle(GestureLogic.Event.Up(312f, 396f, 220L))))
+    }
+
+    @Test
+    fun directSlideTakesThePointerAlong() {
+        val logic = direct()
+        down(logic, 100f, 100f, 0L)
+        assertEquals(listOf(at(150f, 100f)), input(moveSingle(logic, 150f, 100f)))
+        assertEquals(listOf(at(152f, 101f)), input(moveSingle(logic, 152f, 101f)))
+        assertTrue(input(logic.handle(GestureLogic.Event.Up(152f, 101f, 500L))).isEmpty())
+    }
+
+    @Test
+    fun directHoldDragsFromTheSpotThatWasPressed() {
+        val logic = direct()
+        down(logic, 100f, 100f, 0L)
+        moveSingle(logic, 104f, 100f)
+        val held = logic.handle(GestureLogic.Event.LongPressTimer(GestureLogic.LONG_PRESS_MS))
+        assertEquals(listOf(at(100f, 100f), GestureLogic.Action.StartDrag), held)
+        assertEquals(listOf(at(180f, 140f)), input(moveSingle(logic, 180f, 140f)))
+        assertEquals(listOf(GestureLogic.Action.ReleaseDrag), input(logic.handle(GestureLogic.Event.Up(180f, 140f, 900L))))
+    }
+
+    @Test
+    fun directTapThenSlideDragsFromTheTap() {
+        val logic = direct()
+        down(logic, 100f, 100f, 0L)
+        logic.handle(GestureLogic.Event.Up(100f, 100f, 60L))
+        down(logic, 105f, 100f, 160L)
+        assertEquals(listOf(GestureLogic.Action.StartDrag, at(160f, 100f)), input(moveSingle(logic, 160f, 100f)))
+    }
+
+    @Test
+    fun directTwoFingerTapRightClicksAtTheFirstFinger() {
+        val logic = direct()
+        down(logic)
+        twoFingersDown(logic)
+        val expected = listOf(at(100f, 100f), GestureLogic.Action.Click(NativeBridge.BUTTON_RIGHT))
+        assertEquals(expected, input(twoFingersUp(logic, 200L)))
+        assertTrue(input(logic.handle(GestureLogic.Event.Up(100f, 100f, 210L))).isEmpty())
+    }
+
+    @Test
+    fun directScrollHappensUnderTheFingers() {
+        val logic = direct()
+        down(logic)
+        twoFingersDown(logic)
+        fun slide(y: Float) = input(
+            logic.handle(GestureLogic.Event.MoveMulti(listOf(pointer(0, 100f, y), pointer(1, 200f, y))))
+        )
+        assertEquals(listOf(at(150f, 100f), GestureLogic.Action.Scroll(-0f, -60f)), slide(160f))
+        assertEquals(listOf(GestureLogic.Action.Scroll(-0f, -10f)), slide(170f))
+    }
 }

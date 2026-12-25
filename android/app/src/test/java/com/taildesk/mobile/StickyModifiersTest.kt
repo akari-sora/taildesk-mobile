@@ -110,6 +110,59 @@ class StickyModifiersTest {
         assertNull(SpecialKeys.codeForChar('-'))
     }
 
+    // ---- 一指按著、另一指按別的鍵 ----
+
+    @Test
+    fun aFingerOnShiftKeepsItForSeveralKeys() {
+        val sticky = StickyModifiers()
+        val shift = StickyModifiers.Modifier.SHIFT
+        assertEquals(listOf(mask(1), key(shift.code, true)), sticky.press(shift))
+        assertEquals(emptyList<StickyModifiers.Op>(), sticky.press(shift))
+        repeat(2) { assertEquals(emptyList<StickyModifiers.Op>(), sticky.afterKey()) }
+        assertTrue(sticky.isHeld(shift))
+        assertEquals(listOf(mask(0), key(shift.code, false)), sticky.lift(shift))
+        assertFalse(sticky.anyHeld)
+    }
+
+    @Test
+    fun aTapWithoutAnotherKeySticksUntilTheNextKey() {
+        val sticky = StickyModifiers()
+        val ctrl = StickyModifiers.Modifier.CTRL
+        sticky.press(ctrl)
+        assertEquals(emptyList<StickyModifiers.Op>(), sticky.lift(ctrl))
+        assertTrue(sticky.isHeld(ctrl))
+        assertEquals(listOf(mask(0), key(ctrl.code, false)), sticky.afterKey())
+        // 再點一次已經黏著的：放開
+        sticky.press(ctrl)
+        sticky.lift(ctrl)
+        assertEquals(emptyList<StickyModifiers.Op>(), sticky.press(ctrl))
+        assertEquals(listOf(mask(0), key(ctrl.code, false)), sticky.lift(ctrl))
+    }
+
+    @Test
+    fun aStickyOneGoesWhileTheFingerKeepsTheOther() {
+        val sticky = StickyModifiers()
+        val ctrl = StickyModifiers.Modifier.CTRL
+        val shift = StickyModifiers.Modifier.SHIFT
+        sticky.toggle(ctrl)
+        sticky.press(shift)
+        assertEquals(3, sticky.mask)
+        assertEquals(listOf(mask(1), key(ctrl.code, false)), sticky.afterKey())
+        assertEquals(listOf(mask(0), key(shift.code, false)), sticky.lift(shift))
+    }
+
+    @Test
+    fun aTouchTheSystemTookAwayLeavesNothingHeld() {
+        val sticky = StickyModifiers()
+        val meta = StickyModifiers.Modifier.META
+        sticky.press(meta)
+        assertEquals(listOf(mask(0), key(meta.code, false)), sticky.lift(meta, cancelled = true))
+        // 全部放開之後手指才抬起來：不能又送一次
+        sticky.press(meta)
+        assertEquals(listOf(mask(0), key(meta.code, false)), sticky.releaseAll())
+        assertEquals(emptyList<StickyModifiers.Op>(), sticky.lift(meta))
+    }
+
     @Test
     fun textInputModeFromId() {
         assertEquals(TextInputMode.TEXT, TextInputMode.fromId("text"))
@@ -140,7 +193,9 @@ class StickyModifiersTest {
         assertTrue(DemoState.SESSION.showsSession)
         assertFalse(DemoState.ERROR.showsSession)
         assertFalse(DemoState.SETTINGS.showsSession)
-        assertEquals(9, DemoState.values().size)
+        assertEquals(DemoState.COMPUTER_KEYS, DemoState.fromId("computer-keys"))
+        assertTrue(DemoState.SHORTCUTS.showsSession)
+        assertEquals(11, DemoState.values().size)
         assertEquals(DemoState.COMPUTERS, DemoState.fromId("computers"))
         assertFalse(DemoState.COMPUTERS.showsSession)
     }

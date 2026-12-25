@@ -94,111 +94,21 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- 按鍵面板：一列可以捲動的特殊鍵，下面是文字 -->
-    <LinearLayout
-        android:id="@+id/key_panel"
+    <!-- 鍵盤面板（key_panel.xml），第一次打開才建（KeyPanel） -->
+    <ViewStub
+        android:id="@+id/key_panel_stub"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="@color/top_bar"
-        android:clickable="true"
-        android:focusable="false"
-        android:orientation="vertical"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:visibility="gone">
+        android:layout="@layout/key_panel" />
 
-        <HorizontalScrollView
-            android:id="@+id/key_row_scroll"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:clipToPadding="false"
-            android:overScrollMode="never"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:requiresFadingEdge="horizontal"
-            android:fadingEdgeLength="24dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/key_row"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <!-- 剪貼簿（ClipboardPanel）。後面的特殊鍵由 SessionScreen 加 -->
-                <TextView
-                    android:id="@+id/copy_to_phone_button"
-                    style="@style/KeyCap"
-                    android:text="@string/copy_to_phone"
-                    android:textColor="@color/accent"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/paste_button"
-                    style="@style/KeyCap"
-                    android:contentDescription="@string/paste_description"
-                    android:text="@string/paste" />
-            </LinearLayout>
-        </HorizontalScrollView>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
-
-            <ImageButton
-                android:id="@+id/password_button"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_keycap"
-                android:contentDescription="@string/password_mode_description"
-                android:src="@drawable/ic_password"
-                android:tint="@color/text_primary" />
-
-            <EditText
-                android:id="@+id/text_input"
-                style="@style/Field"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:hint="@string/text_hint"
-                android:imeOptions="actionSend|flagNoExtractUi|flagNoFullscreen"
-                android:importantForAutofill="no"
-                android:inputType="text"
-                android:minHeight="48dp" />
-
-            <Button
-                android:id="@+id/text_mode_button"
-                style="@style/Button.Quiet"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginStart="4dp"
-                android:contentDescription="@string/text_mode_description"
-                android:minWidth="48dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="@string/text_mode_auto"
-                android:textSize="15sp" />
-
-            <Button
-                android:id="@+id/send_button"
-                style="@style/Button.Primary"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginStart="4dp"
-                android:minWidth="0dp"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:text="@string/send"
-                android:textSize="15sp" />
-        </LinearLayout>
-    </LinearLayout>
+    <!-- 黑邊上的按鈕，放得下才出現（SideButtons） -->
+    <LinearLayout
+        android:id="@+id/side_buttons"
+        android:layout_gravity="top|left"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
 
     <!-- 控制列收起來時留下的把手；拖得動，鎖住滑鼠時點它放開 -->
     <TextView
@@ -219,193 +129,204 @@
         android:visibility="gone" />
 
     <!-- 上方的控制列和「更多」選單。沒有開新視窗，滑鼠鎖和按著的鍵不會因為開選單就掉 -->
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/bar_area"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:clipChildren="false"
-        android:gravity="center_horizontal"
-        android:orientation="vertical">
+        android:clipChildren="false">
 
         <LinearLayout
-            android:id="@+id/top_bar"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_bar"
-            android:clickable="true"
-            android:elevation="6dp"
-            android:focusable="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="4dp">
+            android:clipChildren="false"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-            <!-- 狀態點：開關連線的數字（ConnectionPanel） -->
-            <FrameLayout
-                android:id="@+id/status_button"
-                android:layout_width="40dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_button_quiet"
-                android:contentDescription="@string/panel_open_description"
-                android:focusable="true">
-
-                <View
-                    android:id="@+id/status_dot"
-                    android:layout_width="10dp"
-                    android:layout_height="10dp"
-                    android:layout_gravity="center"
-                    android:background="@drawable/dot" />
-            </FrameLayout>
-
-            <!-- 名稱最後才縮：放不下時省略的是名稱的尾巴，按鈕永遠完整 -->
             <LinearLayout
-                android:id="@+id/computer_button"
-                android:layout_width="0dp"
+                android:id="@+id/top_bar"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_button_quiet"
-                android:focusable="true"
+                android:layout_marginStart="8dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_bar"
+                android:clickable="true"
+                android:elevation="6dp"
+                android:focusable="false"
                 android:gravity="center_vertical"
-                android:minHeight="48dp"
-                android:minWidth="96dp"
                 android:orientation="horizontal"
-                android:paddingStart="4dp"
-                android:paddingEnd="10dp">
+                android:padding="4dp">
 
+                <!-- 狀態點：開關連線的數字（ConnectionPanel） -->
+                <FrameLayout
+                    android:id="@+id/status_button"
+                    android:layout_width="40dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_button_quiet"
+                    android:contentDescription="@string/panel_open_description"
+                    android:focusable="true">
+
+                    <View
+                        android:id="@+id/status_dot"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/dot" />
+                </FrameLayout>
+
+                <!-- 名稱最後才縮：放不下時省略的是名稱的尾巴，按鈕永遠完整 -->
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:id="@+id/computer_button"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_button_quiet"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:minWidth="96dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="10dp">
 
-                    <TextView
-                        android:id="@+id/computer_name"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:fontFamily="sans-serif-medium"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp" />
+                        android:orientation="vertical">
 
-                    <TextView
-                        android:id="@+id/status_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:accessibilityLiveRegion="polite"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
+                        <TextView
+                            android:id="@+id/computer_name"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/status_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:accessibilityLiveRegion="polite"
+                            android:ellipsize="end"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
                 </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/keyboard_button"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_button_quiet"
+                    android:contentDescription="@string/keyboard"
+                    android:src="@drawable/ic_keyboard"
+                    android:tint="@color/text_primary" />
+
+                <ImageButton
+                    android:id="@+id/more_button"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_button_quiet"
+                    android:contentDescription="@string/more"
+                    android:src="@drawable/ic_more"
+                    android:tint="@color/text_primary" />
+
+                <Button
+                    android:id="@+id/disconnect_button"
+                    style="@style/Button.Danger"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="4dp"
+                    android:text="@string/disconnect" />
             </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/keyboard_button"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_button_quiet"
-                android:contentDescription="@string/keyboard"
-                android:src="@drawable/ic_keyboard"
-                android:tint="@color/text_primary" />
+            <!-- 緊接在控制列下面，底下的說明和提示出現、收掉時，選單才不會在手指底下移位。
+                 放不下時由它（weight）縮短，內容自己捲 -->
+            <ScrollView
+                android:id="@+id/menu"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_card"
+                android:clickable="true"
+                android:elevation="6dp"
+                android:visibility="gone">
 
-            <ImageButton
-                android:id="@+id/more_button"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_button_quiet"
-                android:contentDescription="@string/more"
-                android:src="@drawable/ic_more"
-                android:tint="@color/text_primary" />
+                <LinearLayout
+                    android:id="@+id/menu_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="8dp" />
+            </ScrollView>
 
-            <Button
-                android:id="@+id/disconnect_button"
-                style="@style/Button.Danger"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginStart="4dp"
-                android:text="@string/disconnect" />
-        </LinearLayout>
-
-        <!-- 一兩句說明，幾秒後自己收掉，點了也收掉 -->
-        <TextView
-            android:id="@+id/session_notice"
-            style="@style/Text.Caption"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="8dp"
-            android:accessibilityLiveRegion="polite"
-            android:background="@drawable/bg_bar"
-            android:elevation="6dp"
-            android:maxWidth="480dp"
-            android:paddingStart="16dp"
-            android:paddingTop="12dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="12dp"
-            android:textColor="@color/text_primary"
-            android:visibility="gone" />
-
-        <!-- 主機上複製了文字：按了才寫進手機的剪貼簿 -->
-        <LinearLayout
-            android:id="@+id/host_copied_bar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="8dp"
-            android:accessibilityLiveRegion="polite"
-            android:background="@drawable/bg_bar"
-            android:clickable="true"
-            android:elevation="6dp"
-            android:focusable="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="4dp"
-            android:visibility="gone">
-
+            <!-- 一兩句說明，幾秒後自己收掉，點了也收掉 -->
             <TextView
+                android:id="@+id/session_notice"
                 style="@style/Text.Caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/host_copied"
-                android:textColor="@color/text_primary" />
+                android:layout_marginStart="8dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:background="@drawable/bg_bar"
+                android:elevation="6dp"
+                android:maxWidth="480dp"
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="12dp"
+                android:textColor="@color/text_primary"
+                android:visibility="gone" />
 
-            <Button
-                android:id="@+id/host_copied_button"
-                style="@style/Button.Quiet"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:text="@string/copy_to_phone"
-                android:textColor="@color/accent" />
-        </LinearLayout>
-
-        <!-- 高度由剩下的空間決定，內容多了自己捲 -->
-        <ScrollView
-            android:id="@+id/menu"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="8dp"
-            android:layout_marginBottom="8dp"
-            android:background="@drawable/bg_card"
-            android:clickable="true"
-            android:elevation="6dp"
-            android:visibility="gone">
-
+            <!-- 主機上複製了文字或檔案：按了才寫進手機 -->
             <LinearLayout
-                android:id="@+id/menu_rows"
-                android:layout_width="match_parent"
+                android:id="@+id/host_copied_bar"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="8dp" />
-        </ScrollView>
-    </LinearLayout>
+                android:layout_marginStart="8dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:background="@drawable/bg_bar"
+                android:clickable="true"
+                android:elevation="6dp"
+                android:focusable="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/host_copied_text"
+                    style="@style/Text.Caption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="middle"
+                    android:maxLines="2"
+                    android:text="@string/host_copied"
+                    android:textColor="@color/text_primary" />
+
+                <Button
+                    android:id="@+id/host_copied_button"
+                    style="@style/Button.Quiet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/copy_to_phone"
+                    android:textColor="@color/accent" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

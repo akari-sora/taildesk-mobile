@@ -46,10 +46,42 @@ class AppSettings(context: Context) {
         get() = PictureChoice.fromId(prefs.getString(KEY_PICTURE, null)) ?: PictureChoice.DEFAULT
         set(value) = prefs.edit().putString(KEY_PICTURE, value.id).apply()
 
-    /** 播主機的聲音；預設關。下次連線時套用 */
+    /** 手指：關是觸控板，開是指哪點哪 */
+    var directTouch: Boolean
+        get() = prefs.getBoolean(KEY_DIRECT_TOUCH, false)
+        set(value) = prefs.edit().putBoolean(KEY_DIRECT_TOUCH, value).apply()
+
+    /** 播主機的聲音；預設關 */
     var hostSound: Boolean
         get() = prefs.getBoolean(KEY_HOST_SOUND, false)
         set(value) = prefs.edit().putBoolean(KEY_HOST_SOUND, value).apply()
+
+    /** 檔案送到電腦的哪裡 */
+    var sendTo: SendTo
+        get() = SendTo.fromId(prefs.getString(KEY_SEND_TO, null))
+        set(value) = prefs.edit().putString(KEY_SEND_TO, value.id).apply()
+
+    /** 問過能不能顯示傳檔案的通知了 */
+    var askedToNotify: Boolean
+        get() = prefs.getBoolean(KEY_ASKED_TO_NOTIFY, false)
+        set(value) = prefs.edit().putBoolean(KEY_ASKED_TO_NOTIFY, value).apply()
+
+    /** 黑邊夠寬時把常用的按鈕放在上面 */
+    var sideButtons: Boolean
+        get() = prefs.getBoolean(KEY_SIDE_BUTTONS, true)
+        set(value) = prefs.edit().putBoolean(KEY_SIDE_BUTTONS, value).apply()
+
+    /** 鍵盤面板上次開在哪一頁（[KeyPanel.Tab]） */
+    var keyTab: String?
+        get() = prefs.getString(KEY_KEY_TAB, null)
+        set(value) = prefs.edit().putString(KEY_KEY_TAB, value).apply()
+
+    /** 使用者排過的快捷鍵，每一種電腦各一份；沒改過是 null。格式見 [ShortcutGrid] */
+    fun shortcuts(platform: String?): String? = prefs.getString(shortcutsKey(platform), null)
+
+    fun setShortcuts(platform: String?, value: String?) = prefs.edit().putString(shortcutsKey(platform), value).apply()
+
+    private fun shortcutsKey(platform: String?) = "shortcuts_${platform?.lowercase()}"
 
     /** 工作階段的控制列一直顯示 */
     var barPinned: Boolean
@@ -128,6 +160,11 @@ class AppSettings(context: Context) {
         const val KEY_STREAM_MODE = "stream_mode"
         const val KEY_PICTURE = "picture"
         const val KEY_HOST_SOUND = "host_sound"
+        const val KEY_DIRECT_TOUCH = "direct_touch"
+        const val KEY_SIDE_BUTTONS = "side_buttons"
+        const val KEY_KEY_TAB = "key_tab"
+        const val KEY_SEND_TO = "send_to"
+        const val KEY_ASKED_TO_NOTIFY = "asked_to_notify"
         const val KEY_BAR_PINNED = "bar_pinned"
         const val KEY_HANDLE_X = "handle_x"
         const val KEY_HANDLE_Y = "handle_y"

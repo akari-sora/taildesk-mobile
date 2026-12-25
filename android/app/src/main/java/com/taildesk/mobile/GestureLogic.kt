@@ -27,6 +27,9 @@ import kotlin.math.hypot
  * - 雙指輕點：右鍵點一下。放大時連續兩次雙指輕點：重置縮放（第二次不送右鍵）。
  * - 三指輕點：中鍵點一下。雙指／三指輕點都要在 400 ms 內、而且每一指的位移
  *   都不超過 touchSlop，按著不放或有一指滑掉都不算。
+ * - [direct]（指哪點哪）：游標直接到手指的位置，其他都一樣。輕點是到那裡點左鍵，移動是游標跟著手指，
+ *   按住是從按下的位置開始拖曳，雙指、三指輕點用第一指按下的位置，捲動用雙指的中心。
+ *   雙擊的第二下不再移游標：兩下差幾個像素，主機就不當成雙擊。
  * - 三指退回雙指（或四指退回三指再退回雙指）：用剩下兩指現在的位置重設雙指的
  *   基準中心和指距，模式回到未定，捲動和縮放不會因為基準點過期而跳一截。
  *
@@ -95,6 +98,9 @@ class GestureLogic(
         /** 游標移動多少（畫面比例，0 到 1 的座標系）。一批取樣點合併成一兩個 */
         data class MoveCursor(val dxFraction: Float, val dyFraction: Float) : Action()
 
+        /** 游標直接到這裡（View 座標），只有 [GestureLogic.direct] 會送 */
+        data class PointAt(val x: Float, val y: Float) : Action()
+
         /** 點一下某個按鈕（[NativeBridge.BUTTON_LEFT] 等） */
         data class Click(val button: Int) : Action()
 
@@ -144,6 +150,9 @@ class GestureLogic(
     /** 捲動方向反過來 */
     var reverseScroll = false
 
+    /** 指哪點哪：手指在哪裡，游標就到哪裡。關著是觸控板。手指按著的時候不要改（先 [invalidateGesture]） */
+    var direct = false
+
     /** 現在是不是按住左鍵拖曳中。呼叫端畫拖曳圓環用 */
     var isDraggingLeft = false
         private set
@@ -167,6 +176,10 @@ class GestureLogic(
     private var downX = 0f
     private var downY = 0f
     private var downTimeMs = 0L
+
+    /** 第一指按下的位置；[downX] 在多指抬起之後會換成剩下那一指的 */
+    private var firstDownX = 0f
+    private var firstDownY = 0f
     private var movedBeyondTap = false
 
     /** 上一次輕點放開的時間和位置，用來判雙擊按住拖曳。[NO_TAP_TIME] 是還沒點過 */
@@ -273,6 +286,8 @@ class GestureLogic(
         lastTouchY = event.y
         downX = event.x
         downY = event.y
+        firstDownX = event.x
+        firstDownY = event.y
         downTimeMs = event.timeMs
         pointerDownPositions[event.pointerId] = Pointer(event.pointerId, event.x, event.y)
         doubleTapDragCandidate = lastTapUpTimeMs != NO_TAP_TIME &&
@@ -337,6 +352,7 @@ class GestureLogic(
             lastTouchY = last.y
             return emptyList()
         }
+        if (direct) return onMoveDirect(event.samples)
         val actions = mutableListOf<Action>()
         // 逐點夾取的邏輯游標位置；flush 送的是這一段夾取後的淨位移
         var logicalX = event.cursorX.coerceIn(0f, 1f)
@@ -378,6 +394,32 @@ class GestureLogic(
         return actions
     }
 
+    /** 指哪點哪的單指移動：游標到最後一個取樣點就好，中間的不用送 */
+    private fun onMoveDirect(samples: List<Pointer>): List<Action> {
+        val actions = mutableListOf<Action>()
+        val last = samples.last()
+        lastTouchX = last.x
+        lastTouchY = last.y
+        if (!movedBeyondTap) {
+            if (samples.none { hypot(it.x - downX, it.y - downY) > touchSlopPx }) return actions
+            movedBeyondTap = true
+            if (doubleTapDragCandidate) {
+                actions += Action.StartDrag
+                isDraggingLeft = true
+                doubleTapDragCandidate = false
+            } else {
+                actions += Action.CancelLongPress
+            }
+        }
+        actions += Action.PointAt(last.x, last.y)
+        return actions
+    }
+
+    private fun MutableList<Action>.clickWhereItStarted(button: Int) {
+        if (direct) add(Action.PointAt(firstDownX, firstDownY))
+        add(Action.Click(button))
+    }
+
     private fun onMoveMulti(event: Event.MoveMulti): List<Action> {
         if (!gestureActive || event.pointers.isEmpty()) return emptyList()
         // 每一指的位移都檢查：有一指滑超過門檻，雙指／三指輕點就不成立
@@ -415,6 +457,7 @@ class GestureLogic(
                     twoFingerMode = GestureMath.TwoFingerMode.SCROLL
                     twoFingerTapPossible = false
                     justLockedScroll = true
+                    if (direct) actions += Action.PointAt(twoFingerStartCenterX, twoFingerStartCenterY)
                     // 門檻內累積的位移一次送出，捲動不跳一截、也不重複送最後一步
                     val sx = -(centerX - twoFingerStartCenterX) * scrollSign
                     val sy = -(centerY - twoFingerStartCenterY) * scrollSign
@@ -471,7 +514,7 @@ class GestureLogic(
             GestureMath.isTap(durationMs, 0f, touchSlopPx, TAP_MAX_MS)
         ) {
             // 三指輕點 = 中鍵點一下
-            actions += Action.Click(NativeBridge.BUTTON_MIDDLE)
+            actions.clickWhereItStarted(NativeBridge.BUTTON_MIDDLE)
         }
         threeFingerTapPossible = false
 
@@ -486,7 +529,7 @@ class GestureLogic(
                 lastTwoFingerTapTimeMs = NO_TAP_TIME
             } else {
                 // 雙指輕點 = 右鍵點一下
-                actions += Action.Click(NativeBridge.BUTTON_RIGHT)
+                actions.clickWhereItStarted(NativeBridge.BUTTON_RIGHT)
                 lastTwoFingerTapTimeMs = event.timeMs
             }
         }
@@ -542,7 +585,8 @@ class GestureLogic(
             lastTapUpTimeMs = NO_TAP_TIME
         } else if (!movedBeyondTap && !cancelled) {
             // 輕點，或雙擊的第二下（沒移動就放開，雙擊成立）
-            actions += Action.Click(NativeBridge.BUTTON_LEFT)
+            if (doubleTapDragCandidate) actions += Action.Click(NativeBridge.BUTTON_LEFT)
+            else actions.clickWhereItStarted(NativeBridge.BUTTON_LEFT)
             if (doubleTapDragCandidate) {
                 lastTapUpTimeMs = NO_TAP_TIME
             } else {
@@ -565,6 +609,8 @@ class GestureLogic(
         if (timeMs - downTimeMs < LONG_PRESS_MS) return emptyList()
         isDraggingLeft = true
         movedBeyondTap = true
+        // 雙擊的第二下按住不動：游標已經在第一下的位置
+        if (direct && !doubleTapDragCandidate) return listOf(Action.PointAt(firstDownX, firstDownY), Action.StartDrag)
         return listOf(Action.StartDrag)
     }
 

@@ -4,11 +4,14 @@ package com.taildesk.mobile
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -41,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var computers: ConnectPage
     private lateinit var session: SessionScreen
     private lateinit var settings: AppSettings
+    private lateinit var files: TransferPanel
 
     /** 這次連線的主機和 token；主機認證過了才存下來（[ConnectPage.onHostSeen]） */
     private var sessionAddress = ""
@@ -57,6 +61,8 @@ class MainActivity : Activity() {
         settingsPage = findViewById(R.id.settings_page)
         session = SessionScreen(this, sessionPage, settings, sessionHost)
         computers = ConnectPage(this, settings, SecureStore(this), computerActions)
+        files = TransferPanel(this, root as ViewGroup, settings) { session.onFilesClosed() }
+        files.restore(savedInstanceState)
 
         installInsets(root)
         capContentWidth(findViewById(R.id.settings_content))
@@ -68,30 +74,89 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.settings_back).setOnClickListener { closeSettings() }
         bindSettingsControls()
         handleDemoIntent(intent)
+        if (savedInstanceState == null) handleFilesIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDemoIntent(intent)
+        handleFilesIntent(intent)
+    }
+
+    /** 從傳檔案的通知進來。面板已經開著就不動，免得把「送去哪一台」弄丟 */
+    private fun handleFilesIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_FILES, false) == true && !files.isOpen) files.open(null)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        files.save(outState)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!files.onActivityResult(requestCode, resultCode, data)) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        files.onPermissionResult(requestCode, grantResults)
     }
 
     override fun onStart() {
         super.onStart()
+        started = true
+        noteVisible()
         computers.onStart()
         session.onForeground()
     }
 
     override fun onStop() {
+        started = false
+        noteVisible()
         session.onBackground()
         computers.onStop()
         super.onStop()
     }
 
     override fun onDestroy() {
+        files.release()
         computers.close()
         session.closeQuietly()
         super.onDestroy()
+    }
+
+    /** 系統不收太長或太扁的小窗。使用者在系統設定裡關掉這個功能的話回 false */
+    private fun enterSmallWindow(picture: Rect): Boolean {
+        val ratio = SmallWindow.ratio(picture.width(), picture.height())
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(ratio.first, ratio.second))
+            .setSourceRectHint(picture)
+            .build()
+        return try {
+            enterPictureInPictureMode(params)
+        } catch (e: IllegalStateException) {
+            false
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        // 從小窗按傳檔案的通知回來時，面板剛剛打開，不能關
+        if (isInPictureInPictureMode) files.close()
+        noteVisible()
+        session.onSmallWindowChanged(isInPictureInPictureMode)
+    }
+
+    private var started = false
+
+    /** 小窗裡看不到傳檔案的結果，跟在背景一樣。直接關掉小窗時，系統先叫 onStop 才說不是小窗了 */
+    private fun noteVisible() {
+        isVisible = started && !isInPictureInPictureMode
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -100,12 +165,13 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (session.isOpen && session.onKeyElsewhere(event)) || super.dispatchKeyEvent(event)
+        (session.isOpen && !files.isOpen && session.onKeyElsewhere(event)) || super.dispatchKeyEvent(event)
 
     /** 返回鍵：設定頁關掉；工作階段裡一層一層退，見 [SessionScreen.onBack]；連線頁先收表單；其他照系統原本的行為 */
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onBackPressed() {
         when {
+            files.isOpen -> files.close()
             settingsPage.visibility == View.VISIBLE -> closeSettings()
             session.isOpen -> session.onBack()
             computers.back() -> Unit
@@ -157,11 +223,16 @@ class MainActivity : Activity() {
                     maxOf(cutout.right - taken.right, 0), maxOf(cutout.bottom - taken.bottom, 0),
                     maxOf(ime - taken.bottom, 0)
                 )
+                files.onInsets(
+                    maxOf(cutout.left - taken.left, 0), maxOf(cutout.top - taken.top, 0),
+                    maxOf(cutout.right - taken.right, 0), maxOf(maxOf(cutout.bottom, ime) - taken.bottom, 0)
+                )
             } else {
                 view.setPadding(
                     maxOf(bars.left, cutout.left), maxOf(bars.top, cutout.top),
                     maxOf(bars.right, cutout.right), maxOf(bars.bottom, cutout.bottom, ime)
                 )
+                files.onInsets(0, 0, 0, 0)
             }
             insets
         }
@@ -237,12 +308,14 @@ class MainActivity : Activity() {
         override fun chooseDisplay(displays: List<HostDisplay>, selectedId: String?, address: String) =
             showDisplayChooser(displays, selectedId, address)
 
+        override fun openFiles(host: SavedHost) = files.open(TransferPeer(host.address, host.name))
         override fun openSettings() = showPage(settingsPage)
         override fun openDemo() = applyDemo(DemoState.SESSION)
     }
 
     private val sessionHost = object : SessionScreen.Host {
         override fun onSessionEnded(end: SessionScreen.End) {
+            files.forgetOffer()
             showPage(connectPage)
             if (sessionAddress.isEmpty()) return
             computers.onSessionEnded(sessionAddress, end.error, end.needsToken)
@@ -264,7 +337,13 @@ class MainActivity : Activity() {
             showPage(connectPage)
         }
 
+        override fun onOpenFiles(peer: TransferPeer, offer: TransferPanel.Offer) = files.open(peer, offer)
+        override fun onSaveFiles(peer: TransferPeer, files: List<HostFile>) =
+            this@MainActivity.files.receive(peer, files)
+
+        override fun onFilesOffered() = files.refreshOffer()
         override fun onInsetsNeeded() = root.requestApplyInsets()
+        override fun onSmallWindow(picture: Rect): Boolean = enterSmallWindow(picture)
     }
 
     private fun hideKeyboard(view: View) {
@@ -418,11 +497,7 @@ class MainActivity : Activity() {
                 showPage(connectPage)
             }
             DemoState.SETTINGS -> showPage(settingsPage)
-            DemoState.CONNECTING,
-            DemoState.RECONNECTING,
-            DemoState.UNSTABLE,
-            DemoState.SESSION,
-            DemoState.KEYS -> {
+            else -> {
                 session.openDemo(state)
                 showPage(sessionPage)
             }
@@ -431,9 +506,17 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
-    private companion object {
-        const val SCREEN_MS = 220L
-        const val SCREEN_START_SCALE = 0.98f
-        const val CONTENT_MAX_WIDTH_DP = 520
+    companion object {
+        /** 啟動時打開傳檔案的面板（通知用） */
+        const val EXTRA_FILES = "files"
+
+        /** 畫面看得到的時候，傳完不用再跳通知 */
+        @Volatile
+        var isVisible = false
+            private set
+
+        private const val SCREEN_MS = 220L
+        private const val SCREEN_START_SCALE = 0.98f
+        private const val CONTENT_MAX_WIDTH_DP = 520
     }
 }
