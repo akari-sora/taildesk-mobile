@@ -887,22 +887,12 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         view.endEditing(true)
         setError(nil)
         clearNotice()
-        hostText = address
+        let input = Discovery.connectionInput(
+            address: address, savedToken: tokenOverride, fieldToken: tokenField.text
+        )
+        hostText = input.hostText
+        sessionToken = input.token
         lastSavedHostSignature = ""
-        // token 優先序：參數（已存裝置）> 輸入框 > 位址 query 裡的
-        // 拆成具型別的區域變數，避免編譯器對串接的 ?? / flatMap 型別推斷逾時
-        let overrideToken: String = (tokenOverride ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let fieldToken: String = (tokenField.text ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let addressToken: String = Discovery.extractToken(address) ?? ""
-        if !overrideToken.isEmpty {
-            sessionToken = overrideToken
-        } else if !fieldToken.isEmpty {
-            sessionToken = fieldToken
-        } else {
-            sessionToken = addressToken
-        }
         controller.connect(address: address, token: sessionToken)
     }
 

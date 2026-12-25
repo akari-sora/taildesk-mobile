@@ -59,6 +59,18 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/?token="))
     }
 
+    func testConnectionLabelOmitsThePairingQueryAndKeepsTokenPriority() {
+        let origin = "http://192.168.1.8:8443"
+        let url = origin + "/?x=1&ToKeN=sample%20value"
+        let pasted = Discovery.connectionInput(address: url, savedToken: nil, fieldToken: " ")
+        XCTAssertTrue(pasted.hostText == origin)
+        XCTAssertTrue(pasted.token == "sample value")
+        let typed = Discovery.connectionInput(address: url, savedToken: nil, fieldToken: " typed ")
+        XCTAssertTrue(typed.hostText == origin && typed.token == "typed")
+        let saved = Discovery.connectionInput(address: url, savedToken: "saved", fieldToken: "typed")
+        XCTAssertTrue(saved.hostText == origin && saved.token == "saved")
+    }
+
     override func setUp() {
         super.setUp()
         SavedDevices.all = []

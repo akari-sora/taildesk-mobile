@@ -347,6 +347,16 @@ enum Discovery {
         return nil
     }
 
+    /// The connection screen uses hostText. Only the session needs the token.
+    static func connectionInput(
+        address: String, savedToken: String?, fieldToken: String?
+    ) -> (hostText: String, token: String) {
+        let saved = (savedToken ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = (fieldToken ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = [saved, typed].first { !$0.isEmpty } ?? extractToken(address) ?? ""
+        return (SavedDevices.identity(address), token)
+    }
+
     /// Tailscale API 回的一台裝置（只取發現需要的欄位）
     struct ApiDevice: Equatable {
         var name: String
