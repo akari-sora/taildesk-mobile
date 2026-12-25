@@ -90,17 +90,9 @@ jobs:
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
           rustup target add aarch64-linux-android x86_64-linux-android
           command -v cargo-ndk || cargo install cargo-ndk --locked
-      - name: Rust 核心（arm64-v8a，release）
-        run: cargo ndk -t arm64-v8a --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release
-      - name: Rust 核心（x86_64，給模擬器用）
-        run: cargo ndk -t x86_64 --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release
-      - name: 原生函式庫
-        run: |
-          ls -l android/app/src/main/jniLibs/*/
-          # 匯出的 JNI 符號，數量要和 NativeBridge.kt 的 external 一樣
-          nm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
-          "$nm" -D --defined-only android/app/src/main/jniLibs/arm64-v8a/libtr_ffi.so | grep -c ' Java_com_taildesk_mobile_NativeBridge_'
-          grep -c 'external fun' android/app/src/main/java/com/taildesk/mobile/NativeBridge.kt
+      - name: Rust 核心（arm64-v8a 給手機，x86_64 給模擬器）
+        # 和正式版用同一支腳本，編出來的才是同一個東西；匯出的函式數量和 16 KB 對齊也在裡面檢查
+        run: scripts/build-android.sh native
       - uses: actions/cache/save@v4
         if: steps.cache.outputs.cache-hit != 'true'
         with:
@@ -138,7 +130,7 @@ jobs:
         run: |
           ./gradlew --no-daemon --console=plain assembleRelease
           ls -l app/build/outputs/apk/release/
-          unzip -l app/build/outputs/apk/release/app-release.apk | grep -E 'libtr_ffi|classes'
+          for apk in app/build/outputs/apk/release/*.apk; do unzip -l "$apk" | grep -E 'libtr_ffi|classes'; done
       - name: 測試結果摘要
         if: always()
         run: |
@@ -154,7 +146,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: android-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/*.apk
           retention-days: 7
 
   release-apk:
@@ -177,17 +169,18 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          src="apk/app-release.apk"
-          test -f "$src"
-          out="taildesk-mobile-${TAG}-release.apk"
-          cp "$src" "$out"
-          sha256sum "$out"
-          ls -l "$out"
+          # 手機的那個沿用一直以來的檔名，x86_64 的另外標出來
+          phone="taildesk-mobile-${TAG}-release.apk"
+          x86="taildesk-mobile-${TAG}-x86_64-release.apk"
+          cp apk/app-arm64-v8a-release.apk "$phone"
+          cp apk/app-x86_64-release.apk "$x86"
+          sha256sum "$phone" "$x86"
+          ls -l "$phone" "$x86"
           # 沒有這個 tag 的 Release 才建，而且只建草稿；已經有的（草稿也算）就只補附檔
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --draft --prerelease --verify-tag --title "$TAG" --notes ""
           fi
-          gh release upload "$TAG" "$out" --clobber
+          gh release upload "$TAG" "$phone" "$x86" --clobber
           gh release view "$TAG" --json isDraft,isPrerelease,assets --jq '{isDraft, isPrerelease, assets: [.assets[] | {name, size}]}'
 
   android-emulator:
@@ -234,7 +227,7 @@ jobs:
             exit 1
           fi
           "$adb" shell input keyevent 82 || true
-          "$adb" install app-release.apk
+          "$adb" install app-x86_64-release.apk
           "$adb" logcat -c
           pkg=com.taildesk.mobile
           act=$pkg/.MainActivity

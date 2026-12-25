@@ -23,7 +23,7 @@ build:
                     - export PATH="$HOME/.cargo/bin:$PATH" && rustup target add aarch64-linux-android x86_64-linux-android && (command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked)
                 build_commands:
                     - export PATH="$HOME/.cargo/bin:$PATH" && cargo ndk -t arm64-v8a --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release && cargo ndk -t x86_64 --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release
-                    - mkdir -p /tmp/wrapper && cd /tmp/wrapper && touch settings.gradle && gradle wrapper --gradle-version 8.9 --distribution-type bin && cp -r gradlew gradle "$OLDPWD/android/" && cd "$OLDPWD/android" && ./gradlew --no-daemon --console=plain assembleDebug
+                    - mkdir -p /tmp/wrapper && cd /tmp/wrapper && touch settings.gradle && gradle wrapper --gradle-version 8.9 --distribution-type bin && cp -r gradlew gradle "$OLDPWD/android/" && cd "$OLDPWD/android" && ./gradlew --no-daemon --console=plain -PoneApk assembleDebug
                 output_path: android/app/build/outputs/apk/debug/app-debug.apk
 pr_review:
     enabled: true

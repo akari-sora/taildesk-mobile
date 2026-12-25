@@ -1,0 +1,83 @@
+# 打開 App 時一定會跑的程式，和畫面、觸控每一下都會跑的。Android 15 起，安裝的時候就先把這些編成機器碼，
+# 不用等用了幾次之後。只列常跑的：全部列進去，手機上會多佔一百萬個位元組，打開卻沒有比較快。
+# 用 ** 不寫完整的參數：R8 每次產生的名稱不一樣。對不到的行沒有害處，漏掉的只是照舊邊跑邊編。
+# 格式：https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure
+# 怎麼變成 APK 裡的檔案，見 build.gradle.kts 的 startupProfile。
+
+# 首頁，和每一下都會跑的畫面和手勢
+Lcom/taildesk/mobile/AppSettings;
+HSPLcom/taildesk/mobile/AppSettings;->**(**)**
+HSPLcom/taildesk/mobile/AppSettings$**;->**(**)**
+Lcom/taildesk/mobile/MainActivity;
+HSPLcom/taildesk/mobile/MainActivity;->**(**)**
+HSPLcom/taildesk/mobile/MainActivity$**;->**(**)**
+Lcom/taildesk/mobile/ConnectPage;
+HSPLcom/taildesk/mobile/ConnectPage;->**(**)**
+HSPLcom/taildesk/mobile/ConnectPage$**;->**(**)**
+Lcom/taildesk/mobile/HostProber;
+HSPLcom/taildesk/mobile/HostProber;->**(**)**
+HSPLcom/taildesk/mobile/HostProber$**;->**(**)**
+Lcom/taildesk/mobile/HostRows;
+HSPLcom/taildesk/mobile/HostRows;->**(**)**
+HSPLcom/taildesk/mobile/HostRows$**;->**(**)**
+Lcom/taildesk/mobile/PeerList;
+HSPLcom/taildesk/mobile/PeerList;->**(**)**
+HSPLcom/taildesk/mobile/PeerList$**;->**(**)**
+Lcom/taildesk/mobile/SavedHosts;
+HSPLcom/taildesk/mobile/SavedHosts;->**(**)**
+HSPLcom/taildesk/mobile/SavedHosts$**;->**(**)**
+Lcom/taildesk/mobile/Discovery;
+HSPLcom/taildesk/mobile/Discovery;->**(**)**
+HSPLcom/taildesk/mobile/Discovery$**;->**(**)**
+Lcom/taildesk/mobile/Displays;
+HSPLcom/taildesk/mobile/Displays;->**(**)**
+HSPLcom/taildesk/mobile/Displays$**;->**(**)**
+Lcom/taildesk/mobile/BarLogic;
+HSPLcom/taildesk/mobile/BarLogic;->**(**)**
+HSPLcom/taildesk/mobile/BarLogic$**;->**(**)**
+Lcom/taildesk/mobile/SideKeys;
+HSPLcom/taildesk/mobile/SideKeys;->**(**)**
+HSPLcom/taildesk/mobile/SideKeys$**;->**(**)**
+Lcom/taildesk/mobile/RemoteSessionView;
+HSPLcom/taildesk/mobile/RemoteSessionView;->**(**)**
+HSPLcom/taildesk/mobile/RemoteSessionView$**;->**(**)**
+Lcom/taildesk/mobile/GestureLogic;
+HSPLcom/taildesk/mobile/GestureLogic;->**(**)**
+HSPLcom/taildesk/mobile/GestureLogic$**;->**(**)**
+Lcom/taildesk/mobile/GestureMath;
+HSPLcom/taildesk/mobile/GestureMath;->**(**)**
+HSPLcom/taildesk/mobile/GestureMath$**;->**(**)**
+Lcom/taildesk/mobile/ZoomMath;
+HSPLcom/taildesk/mobile/ZoomMath;->**(**)**
+HSPLcom/taildesk/mobile/ZoomMath$**;->**(**)**
+Lcom/taildesk/mobile/StickyModifiers;
+HSPLcom/taildesk/mobile/StickyModifiers;->**(**)**
+HSPLcom/taildesk/mobile/StickyModifiers$**;->**(**)**
+
+# 打開時只會建立，還不會用到
+Lcom/taildesk/mobile/SessionScreen;
+HSPLcom/taildesk/mobile/SessionScreen;-><init>(**)**
+Lcom/taildesk/mobile/KeyPanel;
+HSPLcom/taildesk/mobile/KeyPanel;-><init>(**)**
+Lcom/taildesk/mobile/ConnectionPanel;
+HSPLcom/taildesk/mobile/ConnectionPanel;-><init>(**)**
+Lcom/taildesk/mobile/ClipboardPanel;
+HSPLcom/taildesk/mobile/ClipboardPanel;-><init>(**)**
+Lcom/taildesk/mobile/TransferPanel;
+HSPLcom/taildesk/mobile/TransferPanel;-><init>(**)**
+Lcom/taildesk/mobile/SideButtons;
+HSPLcom/taildesk/mobile/SideButtons;-><init>(**)**
+Lcom/taildesk/mobile/HardwareInput;
+HSPLcom/taildesk/mobile/HardwareInput;-><init>(**)**
+Lcom/taildesk/mobile/HardwareKeyboard;
+HSPLcom/taildesk/mobile/HardwareKeyboard;-><init>(**)**
+Lcom/taildesk/mobile/HostFiles;
+HSPLcom/taildesk/mobile/HostFiles;-><init>(**)**
+Lcom/taildesk/mobile/SystemKeys;
+HSPLcom/taildesk/mobile/SystemKeys;-><init>(**)**
+Lcom/taildesk/mobile/SecureStore;
+HSPLcom/taildesk/mobile/SecureStore;-><init>(**)**
+
+# 到處都在用的 Kotlin 函式
+HSPLkotlin/jvm/internal/**->**(**)**
+HSPLkotlin/collections/CollectionsKt**->**(**)**
