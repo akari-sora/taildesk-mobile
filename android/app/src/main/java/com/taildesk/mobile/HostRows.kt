@@ -6,6 +6,10 @@ package com.taildesk.mobile
 object HostRows {
     enum class State { CHECKING, WAITING_FOR_TAILSCALE, ONLINE, VIEWING, NEEDS_PAIRING, OFFLINE, WAKING }
 
+    /** A quick session can add a computer after the last round finished. */
+    fun needsProbe(hosts: List<SavedHost>, answers: Map<String, Discovery.ProbeResult>, stale: Boolean): Boolean =
+        stale || hosts.any { it.address !in answers }
+
     /**
      * @param answer 這一輪的答案；還沒回來是 null
      * @param tailscaleUp 手機上看得到 Tailscale 的位址

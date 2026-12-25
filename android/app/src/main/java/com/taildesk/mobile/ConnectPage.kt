@@ -476,7 +476,7 @@ class ConnectPage(
 
     private fun resume() {
         if (inSession || demo != null || closed) return
-        if (prober.isStale) probeAll()
+        if (HostRows.needsProbe(order, answers, prober.isStale)) probeAll()
     }
 
     /** 清單上的「重新整理」 */

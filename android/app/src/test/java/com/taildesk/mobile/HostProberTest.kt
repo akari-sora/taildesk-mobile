@@ -198,4 +198,31 @@ class HostProberTest {
         assertFalse(prober.isStale)
         assertEquals(1, seen.size)
     }
+
+    @Test
+    fun returningAfterAnInterruptedWakeRefreshesEvenARecentList() {
+        prober.probeAll(listOf("a"))
+        time.pass(0)
+        prober.watch("a") { throw AssertionError("ended while paused") }
+        prober.pause()
+        assertFalse(prober.isWatched("a"))
+        assertTrue(prober.isStale)
+    }
+
+    @Test
+    fun aLateWakeAnswerCannotFinishANewerWatchForTheSameComputer() {
+        pool.busy = true
+        online += "a"
+        prober.watch("a") { throw AssertionError("old watch ended") }
+        time.pass(HostProber.WATCH_EVERY_MS)
+        pool.drain() // HTTP finished, but the answer is still waiting on the main thread.
+        val ends = ArrayList<Boolean>()
+        prober.watch("a") { ends += it }
+        time.pass(0)
+        assertTrue(seen.isEmpty())
+        assertTrue(prober.isWatched("a"))
+        time.pass(HostProber.WATCH_EVERY_MS)
+        assertEquals(listOf(true), ends)
+        assertEquals(listOf("a" to true), seen)
+    }
 }

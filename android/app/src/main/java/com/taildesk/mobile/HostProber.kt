@@ -93,7 +93,7 @@ class HostProber(
 
     /** 清單不在畫面上了（正在連線或退到背景）：不再問，還沒回來的答案也不要 */
     fun pause() {
-        if (pending.isNotEmpty()) lastRoundAt = null
+        if (pending.isNotEmpty() || watched.isNotEmpty()) lastRoundAt = null
         cancelRound()
         watched.values.forEach { it() }
         watched.clear()

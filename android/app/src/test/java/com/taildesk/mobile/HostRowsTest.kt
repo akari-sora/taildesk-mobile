@@ -2,6 +2,7 @@ package com.taildesk.mobile
 
 import com.taildesk.mobile.HostRows.State
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -9,6 +10,14 @@ class HostRowsTest {
     private val tailnet = SavedHost("mac", "https://mac.tail1234.ts.net:7443")
     private val lan = SavedHost("lan", "http://192.168.1.10:7444")
     private val offline = Discovery.ProbeResult(online = false)
+
+    @Test
+    fun returningFromAQuickConnectionChecksANewlySavedComputer() {
+        val answers = mapOf(tailnet.address to offline)
+        assertFalse(HostRows.needsProbe(listOf(tailnet), answers, stale = false))
+        assertTrue(HostRows.needsProbe(listOf(tailnet, lan), answers, stale = false))
+        assertTrue(HostRows.needsProbe(listOf(tailnet), answers, stale = true))
+    }
 
     @Test
     fun withoutTailscaleAComputerIsWaitingNotOffline() {
