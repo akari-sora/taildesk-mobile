@@ -86,9 +86,11 @@ class AppSettings(context: Context) {
         get() = prefs.getStringSet(KEY_NOTICED_VERSIONS, null).orEmpty().toSet()
         set(value) = prefs.edit().putStringSet(KEY_NOTICED_VERSIONS, value).apply()
 
+    private val hostReader = SavedHosts.Reader()
+
     /** 記住的主機清單，最近使用的在最前面。序列化規則在 [SavedHosts] */
     var savedHosts: List<SavedHost>
-        get() = SavedHosts.deserialize(prefs.getString(KEY_SAVED_HOSTS, null))
+        get() = hostReader.read(prefs.getString(KEY_SAVED_HOSTS, null))
         set(value) = prefs.edit().putString(KEY_SAVED_HOSTS, SavedHosts.serialize(value)).apply()
 
     /** 從主機 /api/status 學到的 tailnet suffix（例如 tail1234.ts.net）；沒學到是 null */

@@ -396,6 +396,10 @@ class ConnectPage(
         rows[host.address]?.let { updateRow(host, it) }
     }
 
+    private fun updateRows(hosts: List<SavedHost>) {
+        for (host in hosts) rows[host.address]?.let { updateRow(host, it) }
+    }
+
     private fun updateRow(host: SavedHost, row: Row) {
         val fake = demo?.firstOrNull { it.first == host }?.second
         val answer = fake ?: answers[host.address]
@@ -493,7 +497,7 @@ class ConnectPage(
         if (inSession || demo != null || hosts.isEmpty()) return
         if (!tailscaleUp && !tailscaleWoken && hosts.any { SavedHosts.needsTailscale(it.address) }) wakeTailscale()
         answers.clear()
-        for (host in hosts) updateRow(host.address)
+        updateRows(hosts)
         prober.probeAll(hosts.map { it.address })
     }
 
@@ -538,7 +542,7 @@ class ConnectPage(
         val up = TailscaleNetProbe.findTailscaleVpnIpv4(activity) != null
         if (up == tailscaleUp) return
         tailscaleUp = up
-        for (host in settings.savedHosts) updateRow(host.address)
+        updateRows(settings.savedHosts)
         if (!up) return
         probeOnceMore = true
         handler.postDelayed({ if (started) probeAll() }, TAILSCALE_SETTLE_MS)

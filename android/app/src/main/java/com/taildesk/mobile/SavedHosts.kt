@@ -165,6 +165,21 @@ object SavedHosts {
                 .joinToString("\t") { escape(it) }
         }
 
+    /** Probe replies update rows one at a time. Reuse the last decoded list while the preference is unchanged. */
+    class Reader {
+        private var previous: String? = null
+        private var hosts: List<SavedHost> = emptyList()
+
+        @Synchronized
+        fun read(text: String?): List<SavedHost> {
+            if (text != previous) {
+                hosts = java.util.Collections.unmodifiableList(deserialize(text))
+                previous = text
+            }
+            return hosts
+        }
+    }
+
     fun deserialize(text: String?): List<SavedHost> {
         if (text.isNullOrEmpty()) return emptyList()
         val out = ArrayList<SavedHost>()

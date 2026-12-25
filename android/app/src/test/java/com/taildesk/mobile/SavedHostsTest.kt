@@ -12,6 +12,20 @@ import org.junit.Test
  */
 class SavedHostsTest {
     @Test
+    fun aFullListIsDecodedOnceAcrossRowUpdatesUntilThePreferenceChanges() {
+        val hosts = (1..SavedHosts.MAX_HOSTS).map { SavedHost("Desk $it", "https://desk$it.example") }
+        val text = SavedHosts.serialize(hosts)
+        val reader = SavedHosts.Reader()
+        val first = reader.read(text)
+        assertEquals(hosts, first)
+        assertEquals(0, hosts.count { reader.read(text) !== first })
+        val renamed = SavedHosts.rename(hosts, hosts.last().address, "Studio")
+        assertEquals(renamed, reader.read(SavedHosts.serialize(renamed)))
+        assertEquals(emptyList<SavedHost>(), reader.read(null))
+        assertEquals(hosts, reader.read(text))
+    }
+
+    @Test
     fun stripTokenRemovesOnlyTheTokenParameter() {
         assertEquals(
             "http://192.168.1.10:7443",
