@@ -398,13 +398,14 @@ enum Discovery {
         await withTaskGroup(of: (String, ProbeResult).self) { group in
             var waiting = addresses[...]
             for address in waiting.prefix(limit) {
-                group.addTask { (address, await probe(address)) }
+                guard group.addTaskUnlessCancelled(operation: { (address, await probe(address)) }) else { return }
             }
             waiting = waiting.dropFirst(limit)
             while let (address, result) = await group.next() {
+                guard !Task.isCancelled else { return }
                 await onResult(address, result)
                 if let next = waiting.popFirst() {
-                    group.addTask { (next, await probe(next)) }
+                    guard group.addTaskUnlessCancelled(operation: { (next, await probe(next)) }) else { return }
                 }
             }
         }

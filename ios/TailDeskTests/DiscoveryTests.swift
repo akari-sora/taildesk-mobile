@@ -127,9 +127,27 @@ final class DiscoveryTests: XCTestCase {
 
     private actor Busy {
         private(set) var most = 0
+        private(set) var started = 0
         private var now = 0
-        func start() { now += 1; most = max(most, now) }
+        func start() { started += 1; now += 1; most = max(most, now) }
         func end() { now -= 1 }
+    }
+
+    @MainActor
+    func testCancelledDiscoveryStartsNoMoreRequests() async {
+        let busy = Busy()
+        let scan = Task {
+            await Discovery.probeAll(["first", "second", "third"], limit: 1, probe: { _ in
+                await busy.start()
+                await busy.end()
+                return Discovery.ProbeResult(online: true)
+            }, onResult: { _, _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+            })
+        }
+        await scan.value
+        let started = await busy.started
+        XCTAssertEqual(started, 1)
     }
 
     @MainActor

@@ -32,7 +32,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     private var lastProbeAt: Date?
     private var probeStatusLabels: [String: UILabel] = [:]
     private var probeConnectButtons: [String: UIButton] = [:]
-    private var discoveryGeneration = 0
+    private var discoveryTask: Task<Void, Never>?
     /// 正在送喚醒封包的裝置位址；防連點，送完才移除
     private var wakingAddresses: Set<String> = []
     /// 上次存進裝置清單的 host 簽名；status 重複通知時不重存、不重探測
@@ -128,6 +128,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     deinit {
+        discoveryTask?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -700,8 +701,9 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     private func setPage(session: Bool, animated: Bool) {
         guard session != showingSession else { return }
         showingSession = session
-        if !session, devicesDirty {
-            devicesDirty = false
+        if session {
+            pauseDiscovery()
+        } else if devicesDirty {
             refreshDevices()
         }
         pageToken += 1
@@ -887,9 +889,6 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
         clearNotice()
         hostText = address
         lastSavedHostSignature = ""
-        // 連線時不探測：還沒回來的答案作廢，回到清單再問
-        discoveryGeneration += 1
-        devicesDirty = true
         // token 優先序：參數（已存裝置）> 輸入框 > 位址 query 裡的
         // 拆成具型別的區域變數，避免編譯器對串接的 ?? / flatMap 型別推斷逾時
         let overrideToken: String = (tokenOverride ?? "")
@@ -980,28 +979,32 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             : L("device_online_latency", latency)
     }
 
-    /// 平行探測全部已存裝置（不帶 token）；世代編號擋晚到結果
+    private func pauseDiscovery() {
+        discoveryTask?.cancel()
+        discoveryTask = nil
+        devicesDirty = true
+    }
+
+    /// 平行探測全部已存裝置（不帶 token）；取消後不再發出下一批請求
     private func probeDevices(_ devices: [SavedDevice]) {
+        pauseDiscovery()
+        guard !showingSession, UIApplication.shared.applicationState != .background else { return }
+        devicesDirty = false
         guard !devices.isEmpty, demo == nil else { return }
-        guard !showingSession else {
-            devicesDirty = true
-            return
-        }
         lastProbeAt = Date()
-        discoveryGeneration += 1
-        let generation = discoveryGeneration
-        Task { @MainActor [weak self] in
+        discoveryTask = Task { @MainActor [weak self] in
             await Discovery.probeAll(devices.map(\.address), probe: { address in
                 guard let api = try? TailRemoteApiClient(rawUrl: address) else {
                     return Discovery.ProbeResult(online: false)
                 }
                 return await api.probeDevice()
             }, onResult: { address, result in
-                guard let self, generation == self.discoveryGeneration else { return }
+                guard let self, !Task.isCancelled else { return }
                 self.showProbe(result, of: address)
             })
             // 全部探完重建一次，讓喚醒按鈕依結果出現（不再探測，避免迴圈）
-            guard let self, generation == self.discoveryGeneration else { return }
+            guard let self, !Task.isCancelled else { return }
+            self.discoveryTask = nil
             self.refreshDevices(probe: false)
         }
     }
@@ -1507,6 +1510,7 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
     // MARK: App 的狀態
 
     @objc private func appDidEnterBackground() {
+        if discoveryTask != nil { pauseDiscovery() }
         // 退到背景時不能讓修飾鍵在主機上一直按著
         guard !sticky.isEmpty else { return }
         dispatchKeys(sticky.releaseAll())
@@ -1522,8 +1526,8 @@ final class MainViewController: UIViewController, SessionControllerDelegate, UIT
             overlaySpinner.startAnimating()
         }
         // 剛打開 App 時 viewDidLoad 已經問過了；離開一陣子再回來才重問
-        if !showingSession, let last = lastProbeAt,
-           Date().timeIntervalSince(last) >= Self.probeStaleSeconds {
+        let stale = lastProbeAt.map { Date().timeIntervalSince($0) >= Self.probeStaleSeconds } ?? false
+        if !showingSession, devicesDirty || stale {
             refreshDevices()
         }
     }
