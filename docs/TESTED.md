@@ -2,6 +2,12 @@
 
 This page says what was tried on what, so that you do not have to guess. "Not recorded" means: there is no record in this repository.
 
+## Version 0.3.1, 26 December 2026
+
+- All 159 core tests passed on rerun. The first run missed the sound timing limit (5.22 ms median, limit 5 ms). All 327 Android unit tests passed.
+- On an Android 16 emulator, a saved computer stayed in the list after updating from 0.3.0. Its status settled on Offline after a refresh, a quick return and a trip to the home screen. Both APKs used the same temporary test key. No real phone was used for this version.
+- The unsigned iOS simulator app compiled. All 101 tests passed on iOS 27.1. On iOS 18.5, cancelling a scan after the first reply still started a second check in the test. The same test failed on all five repeats.
+
 ## Version 0.3.0, 24 December 2026
 
 **Automatic tests:** 159 for the core (`scripts/test.sh`), 321 for the Android logic (`scripts/build-android.sh test`), 98 for the iOS logic (scheme `TailDeskTests`, on a Mac). They check decisions and message formats. They do not touch a screen.

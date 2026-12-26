@@ -31,10 +31,10 @@ TailDesk 是 Android、iPhone 和 iPad 上的 App，讓你看到自己電腦的�
 
 ## 安裝
 
-**Android 9 以上**，64 位元：從本專案的 Releases 下載 `TailDesk-0.3.0.apk`，在手機上打開，Android 會請你允許安裝。這個 App 沒有上架商店，也不會自動更新。要確認檔案是真的：
+**Android 9 以上**，64 位元：從本專案的 Releases 下載 `TailDesk-0.3.1.apk`，在手機上打開，Android 會請你允許安裝。這個 App 沒有上架商店，也不會自動更新。要確認檔案是真的：
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.0.apk
+apksigner verify --print-certs TailDesk-0.3.1.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

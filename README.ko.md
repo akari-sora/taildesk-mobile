@@ -31,10 +31,10 @@ TailDesk는 내 컴퓨터의 화면을 Android, iPhone, iPad에 보여 주고 �
 
 ## 설치
 
-**Android 9 이상**, 64비트: 이 프로젝트의 Releases에서 `TailDesk-0.3.0.apk`를 내려받아 휴대폰에서 엽니다. Android가 설치 허용을 묻습니다. 스토어에는 없으며 자동으로 업데이트되지 않습니다. 파일이 진짜인지 확인하려면:
+**Android 9 이상**, 64비트: 이 프로젝트의 Releases에서 `TailDesk-0.3.1.apk`를 내려받아 휴대폰에서 엽니다. Android가 설치 허용을 묻습니다. 스토어에는 없으며 자동으로 업데이트되지 않습니다. 파일이 진짜인지 확인하려면:
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.0.apk
+apksigner verify --print-certs TailDesk-0.3.1.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 
