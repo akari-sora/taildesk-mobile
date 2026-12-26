@@ -4,7 +4,7 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 
 ## Version 0.3.2, 26 December 2026
 
-- All 159 core tests and 330 Android unit tests passed. The wake tests cover returning before or after the original two-minute deadline and a wake request sent while the app was away. No Android phone or emulator was used for this version.
+- All 159 core tests and 330 Android unit tests passed. The wake tests cover returning before or after the original two-minute deadline and a wake request sent while the app was away. The signed APK was installed over 0.3.1 in emulators with Android 10 and Android 16; it opened, went to the home screen and came back without a crash. No real phone was used, and no computer was really woken.
 - The iOS logic tests passed on an iPhone 17e simulator running iOS 27.1 before the version bump. The cancellation test that failed on iOS 18.5 in 0.3.1 has not been rerun on 18.5.
 
 ## Version 0.3.1, 26 December 2026
