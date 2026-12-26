@@ -31,10 +31,10 @@ TailDesk は、自分のコンピューターの画面を Android、iPhone、iPa
 
 ## インストール
 
-**Android 9 以降**、64 ビット：このプロジェクトの Releases から `TailDesk-0.3.1.apk` をダウンロードし、スマートフォンで開きます。Android がインストールの許可を求めます。ストアでは配布しておらず、自動更新もありません。ファイルが本物か確かめるには：
+**Android 9 以降**、64 ビット：このプロジェクトの Releases から `TailDesk-0.3.2.apk` をダウンロードし、スマートフォンで開きます。Android がインストールの許可を求めます。ストアでは配布しておらず、自動更新もありません。ファイルが本物か確かめるには：
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.1.apk
+apksigner verify --print-certs TailDesk-0.3.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

@@ -31,10 +31,10 @@ It does **not** copy files, and it shows one computer at a time.
 
 ## Install
 
-**Android 9 or later**, 64-bit: download `TailDesk-0.3.1.apk` from the releases of this project and open it on the phone. Android asks you to allow the installation. The app is in no store and does not update itself. To check that the file is genuine:
+**Android 9 or later**, 64-bit: download `TailDesk-0.3.2.apk` from the releases of this project and open it on the phone. Android asks you to allow the installation. The app is in no store and does not update itself. To check that the file is genuine:
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.1.apk
+apksigner verify --print-certs TailDesk-0.3.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

@@ -1,11 +1,16 @@
 # Changelog
 
+## 0.3.2 (26 December 2026)
+
+- **Android** resumes checking whether a computer has woken up when you return to the app. The two minutes still count from when you sent the wake request.
+- **iPhone and iPad** no longer start another check after you cancel a scan.
+
+**Upgrading from 0.3.0 on iPhone or iPad?** If you connected to one computer and then added another, the second may have been saved with the first computer’s name and wake address. Updating keeps existing entries. Check the computer’s address, then press and hold the incorrect entry, remove it and connect to that computer again.
+
 ## 0.3.1 (26 December 2026)
 
 - **Android** resumes unfinished checks when you return quickly, so computers no longer stay stuck on “Checking”. Refreshing or leaving the list drops queued checks. Updating a row takes less work on long lists.
 - **iPhone and iPad** resume interrupted checks when you return to the list. Switching computers clears the previous computer’s name and wake details. The connecting screen hides pairing details from the link.
-
-**Upgrading from 0.3.0 on iPhone or iPad?** If you connected to one computer and then added another, the second may have been saved with the first computer’s name and wake address. Updating keeps existing entries. Check the computer’s address, then press and hold the incorrect entry, remove it and connect to that computer again.
 
 ## 0.3.0 (24 December 2026)
 

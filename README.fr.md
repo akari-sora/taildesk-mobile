@@ -31,10 +31,10 @@ Elle ne copie **pas** de fichiers et n'affiche qu'un ordinateur à la fois.
 
 ## Installer
 
-**Android 9 ou version ultérieure**, 64 bits : téléchargez `TailDesk-0.3.1.apk` dans les publications (Releases) de ce projet et ouvrez-le sur le téléphone. Android vous demande d'autoriser l'installation. L'application n'est dans aucun magasin et ne se met pas à jour seule. Pour vérifier que le fichier est authentique :
+**Android 9 ou version ultérieure**, 64 bits : téléchargez `TailDesk-0.3.2.apk` dans les publications (Releases) de ce projet et ouvrez-le sur le téléphone. Android vous demande d'autoriser l'installation. L'application n'est dans aucun magasin et ne se met pas à jour seule. Pour vérifier que le fichier est authentique :
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.1.apk
+apksigner verify --print-certs TailDesk-0.3.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

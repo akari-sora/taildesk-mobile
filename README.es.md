@@ -31,10 +31,10 @@ En el ordenador tiene que funcionar [TailRemote](https://github.com/LewisOrton/t
 
 ## Instalar
 
-**Android 9 o posterior**, 64 bits: descarga `TailDesk-0.3.1.apk` de las publicaciones (Releases) de este proyecto y ábrelo en el teléfono. Android te pedirá que permitas la instalación. La aplicación no está en ninguna tienda y no se actualiza sola. Para comprobar que el archivo es auténtico:
+**Android 9 o posterior**, 64 bits: descarga `TailDesk-0.3.2.apk` de las publicaciones (Releases) de este proyecto y ábrelo en el teléfono. Android te pedirá que permitas la instalación. La aplicación no está en ninguna tienda y no se actualiza sola. Para comprobar que el archivo es auténtico:
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.1.apk
+apksigner verify --print-certs TailDesk-0.3.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

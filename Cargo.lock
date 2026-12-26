@@ -430,7 +430,7 @@ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 
 [[package]]
 name = "desktop-smoke"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde_json",
  "tr-proto",
@@ -1616,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "test-host"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "font8x8",
  "mio",
@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "tr-ffi"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "jni",
  "libc",
@@ -1724,7 +1724,7 @@ dependencies = [
 
 [[package]]
 name = "tr-input"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde_json",
  "tr-proto",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "tr-proto"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1740,7 +1740,7 @@ dependencies = [
 
 [[package]]
 name = "tr-rtc"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "libc",
  "mio",
