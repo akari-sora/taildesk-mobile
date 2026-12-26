@@ -35,8 +35,12 @@ class HostProber(
     private val pending = mutableSetOf<() -> Unit>()
     private var lastRoundAt: Long? = null
 
+    // 暫停時只保留期限和回呼，回到清單再排探測。
+    private class Watch(val deadline: Long, val onEnd: (Boolean) -> Unit)
+    private val watches = mutableMapOf<String, Watch>()
+
     /** 正在等它醒來的電腦：位址 -> 取消下一次探測 */
-    private val watched = HashMap<String, () -> Unit>()
+    private val activeChecks = HashMap<String, () -> Unit>()
 
     /** 上一輪太久以前（或還沒有過）：回到清單時要再問一次 */
     val isStale: Boolean
@@ -47,11 +51,23 @@ class HostProber(
         if (closed) return
         cancelRound()
         lastRoundAt = later.now()
+        for ((address, watch) in watches.toMap()) {
+            if (isWatched(address)) continue
+            if (address in addresses && later.now() < watch.deadline) {
+                schedule(address, watch)
+            } else {
+                watches.remove(address)
+            }
+        }
         for (address in addresses) {
             lateinit var cancel: () -> Unit
+            val watch = watches[address]
             cancel = ask(address) { result ->
                 if (!pending.remove(cancel)) return@ask
                 listener.onProbed(address, result)
+                if (result.online && watch != null && watches[address] === watch) {
+                    finish(address, true)
+                }
                 if (pending.isEmpty()) listener.onRoundDone()
             }
             pending += cancel
@@ -63,45 +79,53 @@ class HostProber(
         pending.clear()
     }
 
-    fun isWatched(address: String): Boolean = address in watched
+    fun isWatched(address: String): Boolean = address in activeChecks
 
     /** 每 5 秒問一次，最多 2 分鐘；醒了或時間到就呼叫 [onEnd]。已經在等的那台重新計時 */
-    fun watch(address: String, onEnd: (awake: Boolean) -> Unit) {
+    fun watch(address: String, startPaused: Boolean = false, onEnd: (awake: Boolean) -> Unit) {
         if (closed) return
-        val deadline = later.now() + WATCH_MS
-        fun next() {
-            watched.remove(address)?.invoke()
-            lateinit var cancel: () -> Unit
-            cancel = later.post(WATCH_EVERY_MS) {
-                if (watched[address] !== cancel) return@post
-                cancel = ask(address) { result ->
-                    if (watched[address] !== cancel) return@ask
-                    listener.onProbed(address, result)
-                    if (!result.online && later.now() < deadline) {
-                        next()
-                    } else {
-                        watched.remove(address)
-                        onEnd(result.online)
-                    }
+        activeChecks.remove(address)?.invoke()
+        val watch = Watch(later.now() + WATCH_MS, onEnd)
+        watches[address] = watch
+        if (startPaused) lastRoundAt = null else schedule(address, watch)
+    }
+
+    private fun schedule(address: String, watch: Watch) {
+        lateinit var cancel: () -> Unit
+        val remaining = (watch.deadline - later.now()).coerceAtLeast(0)
+        cancel = later.post(minOf(WATCH_EVERY_MS, remaining)) {
+            if (activeChecks[address] !== cancel) return@post
+            cancel = ask(address) { result ->
+                if (activeChecks[address] !== cancel) return@ask
+                listener.onProbed(address, result)
+                if (result.online || later.now() >= watch.deadline) {
+                    finish(address, result.online)
+                } else {
+                    schedule(address, watch)
                 }
-                watched[address] = cancel
             }
-            watched[address] = cancel
+            activeChecks[address] = cancel
         }
-        next()
+        activeChecks[address] = cancel
+    }
+
+    private fun finish(address: String, awake: Boolean) {
+        activeChecks.remove(address)?.invoke()
+        watches.remove(address)?.onEnd?.invoke(awake)
     }
 
     /** 清單不在畫面上了（正在連線或退到背景）：不再問，還沒回來的答案也不要 */
     fun pause() {
-        if (pending.isNotEmpty() || watched.isNotEmpty()) lastRoundAt = null
+        if (pending.isNotEmpty() || activeChecks.isNotEmpty()) lastRoundAt = null
         cancelRound()
-        watched.values.forEach { it() }
-        watched.clear()
+        activeChecks.values.forEach { it() }
+        activeChecks.clear()
     }
 
     fun close() {
         if (closed) return
         pause()
+        watches.clear()
         closed = true
         pool.shutdownNow()
     }

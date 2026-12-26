@@ -27,7 +27,7 @@ Auf dem Computer muss [TailRemote](https://github.com/LewisOrton/tailremote) lau
 
 Es überträgt **keine** Dateien und zeigt immer nur einen Computer.
 
-**Wie weit es getestet ist:** Version 0.3.0 lief auf einem echten Telefon (Galaxy Note9, Android 10) mit einem echten Mac. Tastatur, Maus und Touchpad wurden im Emulator geprüft. Damit noch nicht ausprobiert: ein Computer mit Windows oder Linux, ein Tablet, eine echte Tastatur oder Maus, ein echtes iPhone. Einzelheiten stehen in [docs/TESTED.md](docs/TESTED.md) (Englisch).
+**Wie weit es getestet ist:** Version 0.3.0 lief auf einem echten Telefon (Galaxy Note9, Android 10) mit einem echten Mac. Tastatur, Maus und Touchpad wurden im Emulator geprüft. Version 0.3.1 wurde nur im Emulator getestet. Damit noch nicht ausprobiert: ein Computer mit Windows oder Linux, ein Tablet, eine echte Tastatur oder Maus, ein echtes iPhone. Einzelheiten stehen in [docs/TESTED.md](docs/TESTED.md) (Englisch).
 
 ## Installieren
 

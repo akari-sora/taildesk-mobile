@@ -27,7 +27,7 @@ The computer has to run [TailRemote](https://github.com/LewisOrton/tailremote), 
 
 It does **not** copy files, and it shows one computer at a time.
 
-**How far it is tested:** version 0.3.0 was used on one real phone (Galaxy Note9, Android 10) with one real Mac, and in emulators with keyboard, mouse and touchpad. Not tried with it: a Windows or Linux computer, a tablet, a real keyboard or mouse, a real iPhone. [docs/TESTED.md](docs/TESTED.md) has the details.
+**How far it is tested:** version 0.3.0 was used on one real phone (Galaxy Note9, Android 10) with one real Mac, and in emulators with keyboard, mouse and touchpad. Version 0.3.1 was tested only in an emulator. Not tried with it: a Windows or Linux computer, a tablet, a real keyboard or mouse, a real iPhone. [docs/TESTED.md](docs/TESTED.md) has the details.
 
 ## Install
 

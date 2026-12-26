@@ -27,7 +27,7 @@ L'ordinateur doit exécuter [TailRemote](https://github.com/LewisOrton/tailremot
 
 Elle ne copie **pas** de fichiers et n'affiche qu'un ordinateur à la fois.
 
-**Jusqu'où elle est testée :** la version 0.3.0 a servi sur un vrai téléphone (Galaxy Note9, Android 10) avec un vrai Mac ; le clavier, la souris et le pavé tactile ont été vérifiés dans un émulateur. Pas encore essayés : un ordinateur sous Windows ou Linux, une tablette, un vrai clavier ou une vraie souris, un vrai iPhone. Les détails sont dans [docs/TESTED.md](docs/TESTED.md) (en anglais).
+**Jusqu'où elle est testée :** la version 0.3.0 a servi sur un vrai téléphone (Galaxy Note9, Android 10) avec un vrai Mac ; le clavier, la souris et le pavé tactile ont été vérifiés dans un émulateur. La version 0.3.1 a été testée uniquement dans un émulateur. Pas encore essayés : un ordinateur sous Windows ou Linux, une tablette, un vrai clavier ou une vraie souris, un vrai iPhone. Les détails sont dans [docs/TESTED.md](docs/TESTED.md) (en anglais).
 
 ## Installer
 

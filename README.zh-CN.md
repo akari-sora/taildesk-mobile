@@ -27,7 +27,7 @@ TailDesk 是 Android、iPhone 和 iPad 上的应用，让你看到自己电脑�
 
 它**不会**传文件，一次只显示一台电脑。
 
-**测试到什么程度：** 0.3.0 在一部实体手机（Galaxy Note9，Android 10）上连接过一台真实的 Mac，键盘、鼠标和触控板是在模拟器里测的。还没试过：Windows 或 Linux 电脑、平板、真实的键盘鼠标、真实的 iPhone。详情见 [docs/TESTED.md](docs/TESTED.md)（英文）。
+**测试到什么程度：** 0.3.0 在一部实体手机（Galaxy Note9，Android 10）上连接过一台真实的 Mac，键盘、鼠标和触控板是在模拟器里测的。0.3.1 只在模拟器里测过。还没试过：Windows 或 Linux 电脑、平板、真实的键盘鼠标、真实的 iPhone。详情见 [docs/TESTED.md](docs/TESTED.md)（英文）。
 
 ## 安装
 

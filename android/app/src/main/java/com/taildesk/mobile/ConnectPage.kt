@@ -497,8 +497,8 @@ class ConnectPage(
         if (inSession || demo != null || hosts.isEmpty()) return
         if (!tailscaleUp && !tailscaleWoken && hosts.any { SavedHosts.needsTailscale(it.address) }) wakeTailscale()
         answers.clear()
-        updateRows(hosts)
         prober.probeAll(hosts.map { it.address })
+        updateRows(hosts)
     }
 
     private fun learn(address: String, result: Discovery.ProbeResult) {
@@ -567,7 +567,9 @@ class ConnectPage(
             when (result) {
                 is HostWaker.Result.Sent -> {
                     tell(activity.getString(R.string.device_wake_sent, result.via))
-                    if (started && !inSession) prober.watch(address) { awake -> wakeEnded(address, awake) }
+                    prober.watch(address, startPaused = !started || inSession || demo != null) { awake ->
+                        wakeEnded(address, awake)
+                    }
                 }
                 is HostWaker.Result.Failed -> tell(
                     activity.getString(

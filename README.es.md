@@ -27,7 +27,7 @@ En el ordenador tiene que funcionar [TailRemote](https://github.com/LewisOrton/t
 
 **No** copia archivos y muestra un solo ordenador a la vez.
 
-**Hasta dónde está probada:** la versión 0.3.0 se usó en un teléfono real (Galaxy Note9, Android 10) con un Mac real; el teclado, el ratón y el panel táctil se probaron en un emulador. Aún sin probar: un ordenador con Windows o Linux, una tableta, un teclado o ratón reales y un iPhone real. Los detalles están en [docs/TESTED.md](docs/TESTED.md) (en inglés).
+**Hasta dónde está probada:** la versión 0.3.0 se usó en un teléfono real (Galaxy Note9, Android 10) con un Mac real; el teclado, el ratón y el panel táctil se probaron en un emulador. La versión 0.3.1 solo se probó en un emulador. Aún sin probar: un ordenador con Windows o Linux, una tableta, un teclado o ratón reales y un iPhone real. Los detalles están en [docs/TESTED.md](docs/TESTED.md) (en inglés).
 
 ## Instalar
 
