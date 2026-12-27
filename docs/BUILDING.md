@@ -189,4 +189,4 @@ The version is written in three files: `Cargo.toml` (then `Cargo.lock` follows),
   ```
 - **After the build** two Java processes stay in memory for up to three hours, to make the next build faster. `(cd android && ./gradlew --stop)` ends them.
 - **Why a C compiler?** The encryption goes through `str0m` → `dimpl` → `aws-lc-rs`, and that contains C and assembly.
-- **GitHub Actions** are not needed for any of this. `.github/workflows/ci.yml` builds every push that changes more than documents. Without the signing key its Android job stops at the release APK, after the unit tests have run.
+- **GitHub Actions** are not needed for any of this. `.github/workflows/ci.yml` builds every push that changes more than documents. On a branch it signs the release APK with a key that it makes for that run and throws away, so that APK is for testing only and cannot update an installed TailDesk. On a version tag it makes none and, without the signing key, stops at the release APK.

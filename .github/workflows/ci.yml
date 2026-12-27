@@ -125,6 +125,16 @@ jobs:
       - name: 單元測試
         working-directory: android
         run: ./gradlew --no-daemon --console=plain testDebugUnitTest
+      - name: 測試用的簽章金鑰
+        # release 版沒有指定金鑰就會停（見 android/app/build.gradle.kts）。這裡沒有發佈用的那一把，
+        # 所以分支上每一輪現做一把用完就丟的，只為了把 release 版建出來測試、開模擬器。
+        # tag 不做：發佈的檔案不能用這種金鑰簽，沒有正式金鑰就照樣停在下一步
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          key="$RUNNER_TEMP/throwaway.keystore"
+          keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 30 -dname "CN=TailDesk CI throwaway"
+          echo "TAILDESK_KEYSTORE=$key" >> "$GITHUB_ENV"
       - name: 組出 release APK
         working-directory: android
         run: |
