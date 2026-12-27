@@ -149,7 +149,8 @@ fn sound_arrives_complete_in_order_and_at_once() {
     }
     waits.sort();
     println!("SOUND in the engine: median {:?}, longest {:?}", waits[50], waits[99]);
-    assert!(waits[50] < Duration::from_millis(5), "{:?}", waits[50]);
+    // An engine that kept a packet until the next one came would need 20 ms. Half of that leaves room for a busy computer
+    assert!(waits[50] < PACKET / 2, "{:?}", waits[50]);
 }
 
 /// Nobody sends a lost packet again. Waiting for it longer than one or two packets would turn 20 ms of silence into 300.
