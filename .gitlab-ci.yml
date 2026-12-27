@@ -1,0 +1,131 @@
+# The project's own CI: the core, the Android app and, started by hand, a walk through the screens in an emulator.
+#
+# Every job runs on the maintainer's own runner and none on GitLab's shared ones. A runner takes a job only if it has all
+# of the job's tags, so a pipeline waits until a runner with these four is registered for this project.
+# The emulator needs a runner that has the tag kvm as well and passes /dev/kvm into the container.
+#
+# Not here: iOS needs a Mac (docs/BUILDING.md), and a session with a real TailRemote host needs a computer that may be
+# taken over while the test runs (tools/realhost).
+
+stages: [test, android, emulator]
+
+workflow:
+  rules:
+    # A merge request from a fork never runs on the maintainer's computer
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: never
+    # A push to a branch with an open merge request makes one pipeline, not two
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+default:
+  tags: [r9700x, grok-box, ondemand, taildesk-mobile]
+  # A newer push to the same branch cancels what is still running
+  interruptible: true
+  retry:
+    max: 1
+    when: [runner_system_failure, stuck_or_timeout_failure]
+
+variables:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  GIT_DEPTH: "20"
+
+# What a change has to touch before anything runs. A change to documents alone makes no pipeline
+.code: &code
+  - .gitlab-ci.yml
+  - Cargo.toml
+  - Cargo.lock
+  - rust-toolchain.toml
+  - android/**/*
+  - crates/**/*
+  - include/**/*
+  # the check of the translations reads both apps
+  - ios/**/*
+  - scripts/**/*
+  - tools/desktop-smoke/**/*
+  - tools/l10n/**/*
+  - tools/test-host/**/*
+
+.when_code_changes:
+  rules:
+    - if: '$CI_COMMIT_TAG || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+    - changes: *code
+
+# Tests of the core, clippy, the type check of the Android modules, the translations, and the oldest supported Rust
+core:
+  extends: .when_code_changes
+  stage: test
+  image: rust:1.96.1-bookworm
+  timeout: 30m
+  cache:
+    key: cargo-core
+    paths: [.ci-cache/registry/]
+  script:
+    # GitLab keeps only folders of the project. CARGO_HOME itself cannot move there, because rustup lives in it
+    - mkdir -p .ci-cache/registry && ln -sfn "$CI_PROJECT_DIR/.ci-cache/registry" "$CARGO_HOME/registry"
+    - scripts/test.sh --msrv
+
+# The native library for both processor types, the unit tests, and the release APK
+android:
+  extends: .when_code_changes
+  stage: android
+  needs: [core]
+  # JDK 17 and an Android SDK. The licence texts that its maker accepted are in the image; this file accepts none
+  image: mobiledevops/android-sdk-image@sha256:e593140503932fc9f32ca5a8f01163713108f1649c5bb0f07bc9f9a968bdb8ec
+  timeout: 45m
+  variables:
+    CARGO_HOME: "$CI_PROJECT_DIR/.ci-cache/cargo"
+    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.ci-cache/gradle"
+  cache:
+    - key: cargo-android
+      paths: [.ci-cache/cargo/registry/, .ci-cache/cargo/bin/cargo-ndk*]
+    - key:
+        files: [android/gradle/wrapper/gradle-wrapper.properties, android/build.gradle.kts]
+      paths: [.ci-cache/gradle/wrapper/, .ci-cache/gradle/caches/]
+  script:
+    - . scripts/ci/android-tools.sh
+    - . scripts/ci/throwaway-key.sh
+    - scripts/build-android.sh native test release
+  artifacts:
+    when: always
+    # Signed with a key that is made for this job and thrown away: good for trying out, never for publishing
+    name: "taildesk-test-only-$CI_COMMIT_SHORT_SHA"
+    paths: [android/app/build/outputs/apk/release/*.apk]
+    reports:
+      junit: android/app/build/test-results/testDebugUnitTest/*.xml
+    expire_in: 7 days
+
+# Opens every screen of the release APK in the demo mode and takes pictures. Fails if the app is gone
+emulator:
+  stage: emulator
+  needs: [android]
+  tags: [r9700x, grok-box, ondemand, taildesk-mobile, kvm]
+  image:
+    name: mobiledevops/android-sdk-image@sha256:e593140503932fc9f32ca5a8f01163713108f1649c5bb0f07bc9f9a968bdb8ec
+    # /dev/kvm belongs to root
+    docker:
+      user: root
+  timeout: 30m
+  variables:
+    GIT_DEPTH: "1"
+  rules:
+    # [ci shot] in the message of the commit starts it without a hand
+    - if: '$CI_COMMIT_MESSAGE =~ /\[ci shot\]/ && $CI_COMMIT_TAG == null'
+      changes: *code
+    - if: '$CI_COMMIT_TAG || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+      when: manual
+      allow_failure: true
+    - changes: *code
+      when: manual
+      allow_failure: true
+  script:
+    - scripts/ci/emulator-start.sh
+    - scripts/ci/emulator-walk.sh android/app/build/outputs/apk/release/app-x86_64-release.apk screens
+  artifacts:
+    when: always
+    paths: [screens/, emulator.log]
+    expire_in: 7 days

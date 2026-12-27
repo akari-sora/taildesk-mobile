@@ -20,7 +20,8 @@ on:
       - "docs/**"
       - "tools/showcase/**"
       - "LICENSE"
-      - ".github/workflows/real-host.yml"
+      - ".gitlab-ci.yml"
+      - "scripts/ci/**"
       - "tools/realhost/**"
   workflow_dispatch:
 

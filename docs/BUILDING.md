@@ -175,7 +175,7 @@ The version is written in three files: `Cargo.toml` (then `Cargo.lock` follows),
 | `tools/test-host` | The stand-in for a TailRemote computer (above) |
 | `tools/desktop-smoke` | Connects to a TailRemote computer from the command line, without an app |
 | `tools/l10n` | Checks that every language has the same texts and placeholders |
-| `tools/realhost` | Scripts for `.github/workflows/real-host.yml`. **Do not run them on a computer somebody uses**: the macOS ones change privacy settings and replace an installed TailRemote. They stop unless `TAILDESK_DISPOSABLE_MACHINE=1` is set |
+| `tools/realhost` | Scripts that connect the apps with a real TailRemote computer. **Do not run them on a computer somebody uses**: the Windows ones change the screen resolution and the wallpaper and open the firewall, the macOS ones change privacy settings and replace an installed TailRemote. The macOS ones stop unless `TAILDESK_DISPOSABLE_MACHINE=1` is set. Up to version 0.3.2 a workflow ran them on GitHub's machines. It is gone, because [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) do not allow remote desktops in Actions, on your own runner neither |
 
 `desktop-smoke <URL> [normal|hold-video-ready|two-moves|kill-held-input]` ends with 0 when a keyframe arrived, 1 when a step before the connection failed, 2 for an engine error, 3 without a keyframe, 4 when the connection dropped. `kill-held-input` breaks off on purpose and always ends with 0.
 
@@ -189,4 +189,8 @@ The version is written in three files: `Cargo.toml` (then `Cargo.lock` follows),
   ```
 - **After the build** two Java processes stay in memory for up to three hours, to make the next build faster. `(cd android && ./gradlew --stop)` ends them.
 - **Why a C compiler?** The encryption goes through `str0m` → `dimpl` → `aws-lc-rs`, and that contains C and assembly.
-- **GitHub Actions** are not needed for any of this. `.github/workflows/ci.yml` builds every push that changes more than documents. On a branch it signs the release APK with a key that it makes for that run and throws away, so that APK is for testing only and cannot update an installed TailDesk. On a version tag it makes none and, without the signing key, stops at the release APK.
+- **Automatic tests** run on GitLab, where the project is developed. `.gitlab-ci.yml` tests the core and builds and tests the Android app after every push that changes more than documents. The job `emulator` opens every screen in an emulator and is started by hand. The release APK is signed with a key that is made for that run and thrown away, so it is for testing only and cannot update an installed TailDesk.
+  - The jobs run only on a runner of your own with the tags `r9700x`, `grok-box`, `ondemand` and `taildesk-mobile`. It needs Docker, 7 GB of memory and 15 GB of disk. In a fork, change the tags to those of your runner.
+  - `emulator` needs the tag `kvm` as well, and `devices = ["/dev/kvm"]` under `[runners.docker]` in the `config.toml` of the runner.
+  - iOS is not tested there, because that needs a Mac.
+- **GitHub Actions** are switched off in the copy on GitHub. `.github/workflows/ci.yml` does the same as the GitLab jobs and also builds the iOS app, for a fork that wants it.

@@ -4,3 +4,5 @@
 android/app/src/main/jniLibs/
 __pycache__/
 /dist
+# what .gitlab-ci.yml keeps between jobs
+/.ci-cache/
