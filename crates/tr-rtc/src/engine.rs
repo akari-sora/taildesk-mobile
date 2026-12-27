@@ -307,6 +307,7 @@ impl PreparedRtcSession {
         hevc_level_id: Option<u8>,
         enable_audio: bool,
     ) -> Result<Self, String> {
+        crate::net_probe::enlarge_receive_buffer(&socket);
         let now = Instant::now();
         let crypto = Arc::new(str0m::crypto::from_feature_flags());
 
@@ -1220,6 +1221,26 @@ mod tests {
         let socket = mio::net::UdpSocket::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let addr = socket.local_addr().unwrap();
         PreparedRtcSession::create(socket, &[addr], None, false).unwrap()
+    }
+
+    /// 一張 150 KB 的關鍵幀在執行緒忙的時候一口氣送到，一個封包都不能掉。系統原本的大小只放得下大約 90 個
+    #[test]
+    fn a_big_picture_fits_into_the_socket_while_the_thread_is_busy() {
+        const PACKETS: usize = 130;
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let addr = socket.local_addr().unwrap();
+        // 同一個 socket 的另一個入口，工作階段拿走原本那個之後還能讀
+        let reader = socket.try_clone().unwrap();
+        let _session =
+            PreparedRtcSession::create(mio::net::UdpSocket::from_std(socket), &[addr], None, false).unwrap();
+        let host = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        for _ in 0..PACKETS {
+            host.send_to(&[0x5A; 1200], addr).unwrap();
+        }
+        let mut buffer = [0u8; 2048];
+        let arrived = std::iter::from_fn(|| reader.recv(&mut buffer).ok()).count();
+        assert_eq!(arrived, PACKETS);
     }
 
     /// 用另一個本機的 str0m 實例產生語法正確的 answer。它沒有候選位址，所以連線永遠不會建立

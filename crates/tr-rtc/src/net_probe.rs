@@ -102,6 +102,47 @@ pub enum UdpBindPolicy {
     ExplicitInterfaceIp,
 }
 
+/// 接收緩衝區要多大。一張大的關鍵幀有幾百 KB，區域網路上幾毫秒就全部送到；這時執行緒可能還在把上一張交給
+/// 解碼器（最多等 5 ms），來不及讀的封包放不下就會被系統丟掉，畫面會停住等主機重送。
+/// 系統原本給的（Android、Linux 是 208 KB，記帳用的空間也算在裡面）只放得下大約 90 個封包。
+/// 1 MiB 和 WebRTC 現在的預設一樣（它也是為了突然湧進來的封包，從 256 KB 加上去的）。讀的時候會一次讀完、
+/// 只顯示最新的一張，所以變大不會多出延遲。
+#[cfg(unix)]
+const RECEIVE_BUFFER: libc::c_int = 1 << 20;
+
+/// 把接收緩衝區加大，已經夠大就不動。系統有上限，給多少算多少；不准也只是和以前一樣
+#[cfg(unix)]
+pub fn enlarge_receive_buffer(socket: &impl std::os::fd::AsRawFd) {
+    let fd = socket.as_raw_fd();
+    if receive_buffer(fd).is_some_and(|now| now >= RECEIVE_BUFFER) {
+        return;
+    }
+    let size = RECEIVE_BUFFER;
+    // SAFETY：fd 在這個函式期間有效，指標和長度是同一個 c_int
+    unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_RCVBUF,
+            (&raw const size).cast(),
+            size_of::<libc::c_int>() as libc::socklen_t,
+        );
+    }
+}
+
+#[cfg(not(unix))]
+pub fn enlarge_receive_buffer<T>(_: &T) {}
+
+#[cfg(unix)]
+fn receive_buffer(fd: std::os::fd::RawFd) -> Option<libc::c_int> {
+    let mut size: libc::c_int = 0;
+    let mut len = size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY：同上，系統最多寫 `len` 個位元組
+    let status =
+        unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, (&raw mut size).cast(), &mut len) };
+    (status == 0).then_some(size)
+}
+
 /// 綁定非阻塞 UDP Socket 並回傳要餵給 str0m 的真實 Local Candidate SocketAddrs
 pub fn bind_session_udp(
     require_tailscale: bool,
