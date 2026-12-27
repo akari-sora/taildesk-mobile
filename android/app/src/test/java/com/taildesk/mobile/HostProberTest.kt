@@ -225,4 +225,50 @@ class HostProberTest {
         assertEquals(listOf(true), ends)
         assertEquals(listOf("a" to true), seen)
     }
+
+    @Test
+    fun returningResumesWakeChecksOnlyUntilTheOriginalDeadline() {
+        val ends = ArrayList<Boolean>()
+        prober.watch("a") { ends += it }
+        time.pass(2_000)
+        prober.pause()
+        prober.pause()
+        time.pass(111_000)
+        assertTrue(asked.isEmpty())
+        prober.probeAll(listOf("a"))
+        time.pass(6_999)
+        assertEquals(listOf("a", "a"), asked)
+        assertTrue(ends.isEmpty())
+        time.pass(1)
+        assertEquals(listOf(false), ends)
+        assertFalse(prober.isWatched("a"))
+        assertEquals(0, time.waiting)
+    }
+
+    @Test
+    fun returningAfterTheDeadlineOnlyRefreshesTheList() {
+        prober.watch("a") { throw AssertionError("expired while away") }
+        prober.pause()
+        time.pass(HostProber.WATCH_MS)
+        prober.probeAll(listOf("a"))
+        time.pass(10_000)
+        assertEquals(listOf("a"), asked)
+        assertFalse(prober.isWatched("a"))
+    }
+
+    @Test
+    fun wakeSentWhileAwayCanFinishOnTheFirstRefresh() {
+        val ends = ArrayList<Boolean>()
+        prober.pause()
+        prober.watch("a", startPaused = true) { ends += it }
+        time.pass(20_000)
+        assertTrue(asked.isEmpty())
+        assertTrue(prober.isStale)
+        online += "a"
+        prober.probeAll(listOf("a"))
+        time.pass(10_000)
+        assertEquals(listOf("a"), asked)
+        assertEquals(listOf(true), ends)
+        assertFalse(prober.isWatched("a"))
+    }
 }

@@ -30,14 +30,14 @@ TailDesk는 내 컴퓨터의 화면을 Android, iPhone, iPad에 보여 주고 �
 
 한 번에 한 대의 컴퓨터만 보여 줍니다.
 
-**어디까지 시험했나:** 0.3.0은 실제 휴대폰 한 대(Galaxy Note9, Android 10)에서 실제 Mac 한 대에 연결해 써 보았습니다. 키보드, 마우스, 터치패드는 에뮬레이터에서 확인했습니다. 아직 시험하지 않은 것: Windows나 Linux 컴퓨터, 태블릿, 실제 키보드나 마우스, 실제 iPhone. 자세한 내용은 [docs/TESTED.md](docs/TESTED.md)(영어)에 있습니다.
+**어디까지 시험했나:** 0.3.0은 실제 휴대폰 한 대(Galaxy Note9, Android 10)에서 실제 Mac 한 대에 연결해 써 보았습니다. 키보드, 마우스, 터치패드는 에뮬레이터에서 확인했습니다. 0.3.1은 에뮬레이터에서만 시험했습니다. 아직 시험하지 않은 것: Windows나 Linux 컴퓨터, 태블릿, 실제 키보드나 마우스, 실제 iPhone. 자세한 내용은 [docs/TESTED.md](docs/TESTED.md)(영어)에 있습니다.
 
 ## 설치
 
-**Android 9 이상**, 64비트: 이 프로젝트의 Releases에서 `TailDesk-0.3.0.apk`를 내려받아 휴대폰에서 엽니다. Android가 설치 허용을 묻습니다. 스토어에는 없으며 자동으로 업데이트되지 않습니다. 0.3.0 이후의 릴리스에는 파일이 두 개 있습니다. `TailDesk-<버전>.apk`가 휴대폰과 태블릿용이고, `TailDesk-<버전>-x86_64.apk`는 에뮬레이터와 Intel 또는 AMD 프로세서 Chromebook 전용입니다. 파일이 진짜인지 확인하려면:
+**Android 9 이상**, 64비트: 이 프로젝트의 Releases에서 `TailDesk-0.3.2.apk`를 내려받아 휴대폰에서 엽니다. Android가 설치 허용을 묻습니다. 스토어에는 없으며 자동으로 업데이트되지 않습니다. 0.3.2 이후의 릴리스에는 파일이 두 개 있습니다. `TailDesk-<버전>.apk`가 휴대폰과 태블릿용이고, `TailDesk-<버전>-x86_64.apk`는 에뮬레이터와 Intel 또는 AMD 프로세서 Chromebook 전용입니다. 파일이 진짜인지 확인하려면:
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.0.apk
+apksigner verify --print-certs TailDesk-0.3.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

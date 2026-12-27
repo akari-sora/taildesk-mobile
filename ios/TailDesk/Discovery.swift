@@ -414,6 +414,7 @@ enum Discovery {
             while let (address, result) = await group.next() {
                 guard !Task.isCancelled else { return }
                 await onResult(address, result)
+                guard !Task.isCancelled else { return }
                 if let next = waiting.popFirst() {
                     guard group.addTaskUnlessCancelled(operation: { (next, await probe(next)) }) else { return }
                 }

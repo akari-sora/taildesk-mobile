@@ -30,14 +30,14 @@ TailDesk 是 Android、iPhone 和 iPad 上的应用，让你看到自己电脑�
 
 一次只显示一台电脑。
 
-**测试到什么程度：** 0.3.0 在一部实体手机（Galaxy Note9，Android 10）上连接过一台真实的 Mac，键盘、鼠标和触控板是在模拟器里测的。还没试过：Windows 或 Linux 电脑、平板、真实的键盘鼠标、真实的 iPhone。详情见 [docs/TESTED.md](docs/TESTED.md)（英文）。
+**测试到什么程度：** 0.3.0 在一部实体手机（Galaxy Note9，Android 10）上连接过一台真实的 Mac，键盘、鼠标和触控板是在模拟器里测的。0.3.1 只在模拟器里测过。还没试过：Windows 或 Linux 电脑、平板、真实的键盘鼠标、真实的 iPhone。详情见 [docs/TESTED.md](docs/TESTED.md)（英文）。
 
 ## 安装
 
-**Android 9 及以上**，64 位：从本项目的 Releases 下载 `TailDesk-0.3.0.apk`，在手机上打开，Android 会请你允许安装。这个应用没有上架商店，也不会自动更新。0.3.0 之后的每个版本有两个文件：`TailDesk-<版本>.apk` 给手机和平板用，`TailDesk-<版本>-x86_64.apk` 只给模拟器和 Intel、AMD 处理器的 Chromebook 用。要确认文件是真的：
+**Android 9 及以上**，64 位：从本项目的 Releases 下载 `TailDesk-0.3.2.apk`，在手机上打开，Android 会请你允许安装。这个应用没有上架商店，也不会自动更新。0.3.2 之后的每个版本有两个文件：`TailDesk-<版本>.apk` 给手机和平板用，`TailDesk-<版本>-x86_64.apk` 只给模拟器和 Intel、AMD 处理器的 Chromebook 用。要确认文件是真的：
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.0.apk
+apksigner verify --print-certs TailDesk-0.3.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

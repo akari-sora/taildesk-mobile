@@ -30,14 +30,14 @@ L'ordinateur doit exécuter [TailRemote](https://github.com/LewisOrton/tailremot
 
 Elle n'affiche qu'un ordinateur à la fois.
 
-**Jusqu'où elle est testée :** la version 0.3.0 a servi sur un vrai téléphone (Galaxy Note9, Android 10) avec un vrai Mac ; le clavier, la souris et le pavé tactile ont été vérifiés dans un émulateur. Pas encore essayés : un ordinateur sous Windows ou Linux, une tablette, un vrai clavier ou une vraie souris, un vrai iPhone. Les détails sont dans [docs/TESTED.md](docs/TESTED.md) (en anglais).
+**Jusqu'où elle est testée :** la version 0.3.0 a servi sur un vrai téléphone (Galaxy Note9, Android 10) avec un vrai Mac ; le clavier, la souris et le pavé tactile ont été vérifiés dans un émulateur. La version 0.3.1 a été testée uniquement dans un émulateur. Pas encore essayés : un ordinateur sous Windows ou Linux, une tablette, un vrai clavier ou une vraie souris, un vrai iPhone. Les détails sont dans [docs/TESTED.md](docs/TESTED.md) (en anglais).
 
 ## Installer
 
-**Android 9 ou version ultérieure**, 64 bits : téléchargez `TailDesk-0.3.0.apk` dans les publications (Releases) de ce projet et ouvrez-le sur le téléphone. Android vous demande d'autoriser l'installation. L'application n'est dans aucun magasin et ne se met pas à jour seule. Après la 0.3.0, chaque publication contient deux fichiers : `TailDesk-<version>.apk` est celui des téléphones et tablettes, `TailDesk-<version>-x86_64.apk` ne sert qu'aux émulateurs et aux Chromebooks à processeur Intel ou AMD. Pour vérifier que le fichier est authentique :
+**Android 9 ou version ultérieure**, 64 bits : téléchargez `TailDesk-0.3.2.apk` dans les publications (Releases) de ce projet et ouvrez-le sur le téléphone. Android vous demande d'autoriser l'installation. L'application n'est dans aucun magasin et ne se met pas à jour seule. Après la 0.3.2, chaque publication contient deux fichiers : `TailDesk-<version>.apk` est celui des téléphones et tablettes, `TailDesk-<version>-x86_64.apk` ne sert qu'aux émulateurs et aux Chromebooks à processeur Intel ou AMD. Pour vérifier que le fichier est authentique :
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.0.apk
+apksigner verify --print-certs TailDesk-0.3.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 
