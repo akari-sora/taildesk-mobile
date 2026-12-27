@@ -2,9 +2,9 @@
 
 This page says what was tried on what, so that you do not have to guess. "Not recorded" means: there is no record in this repository.
 
-## Next version, 25 December 2026 (not released)
+## Next version, 27 December 2026 (not released)
 
-**Automatic tests:** 166 for the core, 401 for the Android logic. The iOS logic was not run; no Swift file changed.
+**Automatic tests:** 171 for the core, 404 for the Android logic. The iOS logic was not run on this branch.
 
 **Nothing of this was tried on a real phone or with a real computer yet.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build. The test host notes the size and checksum of the files it receives and lists the input.
 
@@ -18,7 +18,11 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 
 **Compared with 0.3.0 in the same emulator** (eight cold starts each, twice): opening the app takes 4.4 to 4.5 s instead of 5.0 to 5.5 s, and it needs 23 MB of memory instead of 25.5 MB. A phone is many times faster than this emulator, so only the relation means something. Delay of the picture and battery were not measured.
 
-**Android 15 emulator:** the release build installs, and the system compiles the code of the start-up profile during the installation. The effect on opening the app was too small to measure in the emulator.
+**On 27 December**, after the larger network buffer, the low-delay setting for Android 9 and 10, the newer R8 and the smaller native library, the release build was tried again in the Android 11 emulator: connecting, coming back by itself after the host was gone, clicks, Esc, text, the menu, the key panel, sound switched on, one file in each direction. The app did not crash. The setting for Android 9 and 10 is for chips that no emulator has, so only its choice is tested, not its effect.
+
+**Big pictures** (loopback on a computer, 60 pictures per second of 50 KB, a key frame of 400 KB every second, client busy for 5 ms per picture): before, 60 to 180 of 600 pictures were lost in 6 of 7 runs; with the larger buffer none in 7 runs. Android limits the buffer (512 KB on that emulator); with that much, 1 of 4 runs lost 60.
+
+**Android 15 emulator** (25 December)**:** the release build installs, and the system compiles the code of the start-up profile during the installation. The effect on opening the app was too small to measure in the emulator.
 
 **Not tried:** a real phone, a real foldable, TailRemote itself on any system, sound that somebody hears, Android 9 (which needs the storage permission to save files), folding during a transfer, a slow or breaking mobile connection, delay and battery.
 

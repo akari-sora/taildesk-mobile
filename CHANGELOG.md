@@ -12,9 +12,10 @@
 
 ### Smaller and faster
 
-- The APK for phones has 3.6 MB instead of 10.5 MB. There is now one file per processor type: `TailDesk-<version>.apk` for phones and tablets, `TailDesk-<version>-x86_64.apk` for emulators and Chromebooks with an Intel or AMD processor.
+- The APK for phones has 3.4 MB instead of 10.5 MB. There is now one file per processor type: `TailDesk-<version>.apk` for phones and tablets, `TailDesk-<version>-x86_64.apk` for emulators and Chromebooks with an Intel or AMD processor.
 - Release builds leave out code that nothing uses, and the native library is built with a standard library compiled for size. The library and the code are stored so that Android runs them straight from the APK.
-
+- The network buffer of the app is larger, so that a big picture that arrives all at once fits much more often. Before, packets were lost when the phone was still busy with the picture before, and the picture stopped until the computer sent it again.
+- Phones with Android 9 or 10 now get the low-delay setting of their own chip (Qualcomm, Samsung Exynos, Huawei Kirin); the common setting exists only from Android 11 on. If a decoder refuses it, the app goes on without; after a fault it is not used again until the app starts anew. How much it helps depends on the phone and was not measured.
 - The phone keeps its Wi-Fi awake while you see the picture, so that packets do not wait for the radio. This takes some battery. How much it helps depends on the phone and was not measured.
 - From Android 15 on, the code that runs when the app opens is compiled during the installation.
 
