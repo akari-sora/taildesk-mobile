@@ -3,15 +3,16 @@
 //! 要怎麼做的判斷都在 `decoder_logic`（有單元測試），這裡只照結論去呼叫 NDK。
 
 use crate::decoder_logic::{
-    ConfigKey, DecodeStatus, DecoderGate, FrameDecision, INFO_OUTPUT_BUFFERS_CHANGED,
+    CONFIGURE_ATTEMPTS, ConfigKey, DecodeStatus, DecoderGate, FrameDecision, INFO_OUTPUT_BUFFERS_CHANGED,
     INFO_OUTPUT_FORMAT_CHANGED, INFO_TRY_AGAIN_LATER, INPUT_DEQUEUE_TIMEOUT_US, InputPlan, config_differs,
-    configure_size, input_size_hint, plan_input, pts_90khz_to_us,
+    configure_size, input_size_hint, low_latency_options, plan_input, pts_90khz_to_us,
 };
 use crate::android_output::{OutputShared, OutputThread};
 use ndk_sys::*;
-use std::ffi::CStr;
+use std::ffi::{CStr, c_char, c_int};
 use std::ptr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tr_proto::video::{ParsedAccessUnit, VideoCodecKind};
 
 // `decoder_logic` 裡寫死的數字要和 NDK 的一樣，不一樣就不讓它編過
@@ -20,6 +21,23 @@ const _: () = {
     assert!(AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED as isize == INFO_OUTPUT_FORMAT_CHANGED);
     assert!(AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED as isize == INFO_OUTPUT_BUFFERS_CHANGED);
 };
+
+/// 用了晶片廠的低延遲選項之後解碼器出過錯。整個程式共用：連線重來時是新的 `AndroidHardwareDecoder`
+static VENDOR_OPTIONS_FAILED: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "C" {
+    // bionic 的函式。桌面上的 libc 沒有，寫在這裡，桌面才能做型別檢查
+    fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
+}
+
+/// 手機的 API 等級；讀不出來是 0
+fn api_level() -> i32 {
+    // sys/system_properties.h 的 PROP_VALUE_MAX
+    let mut value = [0u8; 92];
+    // SAFETY：系統最多寫 PROP_VALUE_MAX 個位元組，包含結尾的 0
+    unsafe { __system_property_get(c"ro.build.version.sdk".as_ptr(), value.as_mut_ptr().cast()) };
+    CStr::from_bytes_until_nul(&value).ok().and_then(|v| v.to_str().ok()?.parse().ok()).unwrap_or(0)
+}
 
 pub struct AndroidHardwareDecoder {
     codec: *mut AMediaCodec,
@@ -33,6 +51,8 @@ pub struct AndroidHardwareDecoder {
     /// 解碼器跑著的時候才有。丟掉它會等輸出執行緒結束，一定要在 stop 之前
     output: Option<OutputThread>,
     shared: Arc<OutputShared>,
+    /// 現在這個解碼器是用晶片廠的低延遲選項設定的
+    vendor_options: bool,
     pub codec_name: String,
 }
 
@@ -58,6 +78,7 @@ impl AndroidHardwareDecoder {
             requested_viewport: None,
             output: None,
             shared: Arc::default(),
+            vendor_options: false,
             codec_name: String::new(),
         }
     }
@@ -106,7 +127,7 @@ impl AndroidHardwareDecoder {
         &mut self,
         key: &ConfigKey,
         (width, height): (u32, u32),
-        low_latency: bool,
+        attempt: u8,
     ) -> Result<*mut AMediaCodec, String> {
         let mime = match key.codec {
             VideoCodecKind::Hevc => c"video/hevc",
@@ -119,7 +140,7 @@ impl AndroidHardwareDecoder {
                 return Err(format!("AMediaCodec_createDecoderByType failed for {:?}", key.codec));
             }
 
-            let mut name_ptr: *mut std::os::raw::c_char = ptr::null_mut();
+            let mut name_ptr: *mut c_char = ptr::null_mut();
             if AMediaCodec_getName(codec, &mut name_ptr) == media_status_t::AMEDIA_OK && !name_ptr.is_null() {
                 self.codec_name = CStr::from_ptr(name_ptr).to_string_lossy().into_owned();
                 AMediaCodec_releaseName(codec, name_ptr);
@@ -133,9 +154,12 @@ impl AndroidHardwareDecoder {
             AMediaFormat_setString(fmt, c"mime".as_ptr(), mime.as_ptr());
             AMediaFormat_setInt32(fmt, c"width".as_ptr(), width as i32);
             AMediaFormat_setInt32(fmt, c"height".as_ptr(), height as i32);
-            // Android 11+ 硬體極低延遲旗標與即時排程優先級
-            if low_latency {
-                AMediaFormat_setInt32(fmt, c"low-latency".as_ptr(), 1);
+            // 解好一張就給一張，加上即時排程的優先級
+            self.vendor_options = false;
+            let failed = VENDOR_OPTIONS_FAILED.load(Ordering::Relaxed);
+            for (name, value) in low_latency_options(attempt, api_level(), &self.codec_name, failed) {
+                self.vendor_options |= name.to_bytes().starts_with(b"vendor.");
+                AMediaFormat_setInt32(fmt, name.as_ptr(), value);
             }
             AMediaFormat_setInt32(fmt, c"priority".as_ptr(), 0);
             if let Some(size) = self.max_input_size {
@@ -168,12 +192,15 @@ impl AndroidHardwareDecoder {
         self.release_codec();
         let size = configure_size(au.dimensions(), self.requested_viewport);
         unsafe {
-            // Android 11 有些解碼器不認得低延遲，不是略過而是整個不讓設定；那就不要這一項再試一次
-            let codec = match self.open_codec(&key, size, true) {
-                Ok(codec) => codec,
-                Err(_) => self.open_codec(&key, size, false)?,
-            };
-
+            // Android 11 有些解碼器不認得低延遲，不是略過而是整個不讓設定；那就少要求一點再試一次
+            let mut opened = self.open_codec(&key, size, 0);
+            for attempt in 1..CONFIGURE_ATTEMPTS {
+                if opened.is_ok() {
+                    break;
+                }
+                opened = self.open_codec(&key, size, attempt);
+            }
+            let codec = opened?;
             self.codec = codec;
             match OutputThread::start(codec, Arc::clone(&self.shared)) {
                 Ok(thread) => self.output = Some(thread),
@@ -289,6 +316,10 @@ impl AndroidHardwareDecoder {
 
     /// 解碼器不能用了：放掉它，之後的畫面都直接丟掉
     fn fail(&mut self, codec: VideoCodecKind, message: String) -> DecodeStatus {
+        if self.vendor_options {
+            // 不知道是不是它害的，但重新連線時不用它最安全
+            VENDOR_OPTIONS_FAILED.store(true, Ordering::Relaxed);
+        }
         self.release_codec();
         self.gate.mark_dead();
         DecodeStatus::Fatal { codec, message }

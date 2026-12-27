@@ -4,6 +4,7 @@
 //! 結論去呼叫 AMediaCodec。這裡通過測試不代表在真機上跑過。
 
 use std::collections::VecDeque;
+use std::ffi::CStr;
 use std::time::{Duration, Instant};
 use tr_proto::video::VideoCodecKind;
 
@@ -178,6 +179,53 @@ pub fn configure_size(sps: Option<(u32, u32)>, requested_viewport: Option<(u32, 
     sps.filter(usable)
         .or(requested_viewport.filter(usable))
         .unwrap_or(FALLBACK_CONFIGURE_SIZE)
+}
+
+/// Android 11 才有正式的低延遲選項，寫在這裡的就是它
+const LOW_LATENCY: (&CStr, i32) = (c"low-latency", 1);
+
+/// 設定解碼器最多試幾次，見 [`low_latency_options`]
+pub const CONFIGURE_ATTEMPTS: u8 = 3;
+
+/// 第 `attempt` 次（從 0 起）設定解碼器時，要它「解好一張就給一張、不要多留幾張」的選項。
+///
+/// 正式的 `low-latency` 從 Android 11（API 30）才有，更舊的系統不認得，解碼器會照平常的方式多壓一兩張。
+/// 那些手機要用晶片廠自己的選項，每一家不同，認不得的會被略過。Android 11 起一律只用正式的。
+/// 有的解碼器不是略過而是整個不讓設定，所以一次比一次少要求，最後什麼都不要求。
+/// `vendor_failed`：這次執行期間用過廠商的選項而解碼器出過錯，就不要再用。
+///
+/// 選項的名稱和 Moonlight 用的相同（它在這些手機上用了很多年）。聯發科的 `vdec-lowlatency` 沒有放：
+/// 它在一款小米電視上會讓解碼器不出畫面。
+pub fn low_latency_options(
+    attempt: u8,
+    api_level: i32,
+    codec_name: &str,
+    vendor_failed: bool,
+) -> impl Iterator<Item = (&'static CStr, i32)> {
+    let vendor = if attempt == 0 && (1..30).contains(&api_level) && !vendor_failed {
+        vendor_low_latency(codec_name)
+    } else {
+        &[]
+    };
+    (attempt < CONFIGURE_ATTEMPTS - 1).then_some(LOW_LATENCY).into_iter().chain(vendor.iter().copied())
+}
+
+fn vendor_low_latency(codec_name: &str) -> &'static [(&'static CStr, i32)] {
+    let made_by = |makers: [&str; 2]| {
+        makers.iter().any(|m| codec_name.get(..m.len()).is_some_and(|start| start.eq_ignore_ascii_case(m)))
+    };
+    if made_by(["omx.qcom.", "c2.qti."]) {
+        &[(c"vendor.qti-ext-dec-low-latency.enable", 1)]
+    } else if made_by(["omx.exynos.", "c2.exynos."]) {
+        &[(c"vendor.rtc-ext-dec-low-latency.enable", 1)]
+    } else if made_by(["omx.hisi.", "c2.hisi."]) {
+        &[
+            (c"vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", 1),
+            (c"vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", -1),
+        ]
+    } else {
+        &[]
+    }
 }
 
 /// 解碼器輸出格式換算成實際顯示的大小。
@@ -407,6 +455,44 @@ mod tests {
         assert_eq!(configure_size(Some((0, 1440)), Some((1920, 1080))), (1920, 1080));
         assert_eq!(configure_size(Some((0, 0)), Some((0, 5))), FALLBACK_CONFIGURE_SIZE);
         assert_eq!(configure_size(Some((u32::MAX, 10)), None), FALLBACK_CONFIGURE_SIZE);
+    }
+
+    fn asked_for(attempt: u8, api: i32, codec: &str, failed: bool) -> Vec<&'static str> {
+        low_latency_options(attempt, api, codec, failed).map(|(name, _)| name.to_str().unwrap()).collect()
+    }
+
+    #[test]
+    fn phones_before_android_11_get_the_option_of_their_chip() {
+        const QUALCOMM: &str = "vendor.qti-ext-dec-low-latency.enable";
+        const SAMSUNG: &str = "vendor.rtc-ext-dec-low-latency.enable";
+        assert_eq!(asked_for(0, 29, "OMX.qcom.video.decoder.avc", false), ["low-latency", QUALCOMM]);
+        assert_eq!(asked_for(0, 28, "c2.qti.hevc.decoder", false), ["low-latency", QUALCOMM]);
+        assert_eq!(asked_for(0, 29, "OMX.Exynos.avc.dec", false), ["low-latency", SAMSUNG]);
+        assert_eq!(asked_for(0, 29, "OMX.hisi.video.decoder.avc", false).len(), 3);
+        for unknown in ["OMX.google.h264.decoder", "OMX.MTK.VIDEO.DECODER.AVC", "", "解碼器"] {
+            assert_eq!(asked_for(0, 29, unknown, false), ["low-latency"], "{unknown}");
+        }
+    }
+
+    #[test]
+    fn from_android_11_on_only_the_official_option_is_used() {
+        for api in [30, 35, 37] {
+            assert_eq!(asked_for(0, api, "c2.qti.avc.decoder", false), ["low-latency"]);
+        }
+        // 版本讀不出來也一樣
+        assert_eq!(asked_for(0, 0, "c2.qti.avc.decoder", false), ["low-latency"]);
+    }
+
+    #[test]
+    fn a_decoder_that_refuses_is_asked_for_less_each_time() {
+        assert_eq!(asked_for(1, 29, "OMX.Exynos.avc.dec", false), ["low-latency"]);
+        assert!(asked_for(CONFIGURE_ATTEMPTS - 1, 29, "OMX.Exynos.avc.dec", false).is_empty());
+        assert!(asked_for(CONFIGURE_ATTEMPTS - 1, 35, "c2.qti.avc.decoder", false).is_empty());
+    }
+
+    #[test]
+    fn the_chip_option_is_not_used_again_after_a_fault() {
+        assert_eq!(asked_for(0, 29, "OMX.Exynos.avc.dec", true), ["low-latency"]);
     }
 
     #[test]
