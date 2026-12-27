@@ -44,11 +44,13 @@ class SideButtons(private val activity: Activity, private val row: LinearLayout,
         val across = next.side == SideKeys.Side.BOTTOM
         row.orientation = if (across) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         for (i in 1 until row.childCount) {
-            val params = row.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+            val button = row.getChildAt(i)
+            val params = button.layoutParams as LinearLayout.LayoutParams
             params.marginStart = if (across) gap else 0
             params.topMargin = if (across) 0 else gap
+            // 要指派回去才算數：只改 marginStart，實際用的左邊距還是舊的，手機轉向後間距會不見或多出來
+            button.layoutParams = params
         }
-        row.requestLayout()
         // 用絕對座標，不受從右到左的排版影響
         row.translationX = next.x.toFloat() - row.left
         row.translationY = next.y.toFloat() - row.top

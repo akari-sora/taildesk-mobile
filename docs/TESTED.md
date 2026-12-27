@@ -20,6 +20,8 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 
 **On 27 December**, after the larger network buffer, the low-delay setting for Android 9 and 10, the newer R8 and the smaller native library, the release build was tried again in the Android 11 emulator: connecting, coming back by itself after the host was gone, clicks, Esc, text, the menu, the key panel, sound switched on, one file in each direction. The app did not crash. The setting for Android 9 and 10 is for chips that no emulator has, so only its choice is tested, not its effect.
 
+**The steps of `ci.yml`, run on a computer from a fresh copy** (27 December, because GitHub started no machine for them): the core and Android jobs pass, up to and including the release APK, which was signed with a throwaway key. The walk through the emulator screens used Android 11 instead of 14: eight screens upright and two sideways, no crash. It showed that the buttons in the black edge lost their gaps, or got one too many, when the phone was turned. That is repaired, and turning it both ways was looked at again. The iOS job and `real-host.yml` were not run.
+
 **Big pictures** (loopback on a computer, 60 pictures per second of 50 KB, a key frame of 400 KB every second, client busy for 5 ms per picture): before, 60 to 180 of 600 pictures were lost in 6 of 7 runs; with the larger buffer none in 7 runs. Android limits the buffer (512 KB on that emulator); with that much, 1 of 4 runs lost 60.
 
 **Android 15 emulator** (25 December)**:** the release build installs, and the system compiles the code of the start-up profile during the installation. The effect on opening the app was too small to measure in the emulator.
