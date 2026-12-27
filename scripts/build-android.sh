@@ -71,6 +71,13 @@ native() {
   for flag in "$home/registry/src=/cargo" "$home/git=/cargo-git" "$sysroot=/rust" "$ROOT=/taildesk"; do
     flags+=${flags:+$sep}--remap-path-prefix=$flag
   done
+  # The crypto library's C code carries tables for unwinding the stack, which only a debugger or a crash report would use:
+  # a Rust panic never passes through C. A crash report still names the place, but not who called it from inside C
+  local target key no_tables="-fno-unwind-tables -fno-asynchronous-unwind-tables"
+  for target in aarch64_linux_android x86_64_linux_android; do
+    key=CFLAGS_$target
+    export "$key=${!key:+${!key} }$no_tables"
+  done
   # API 28 is the app's minSdk; the decoder uses NDK functions that exist from there on
   RUSTC_BOOTSTRAP=$bootstrap CARGO_ENCODED_RUSTFLAGS=$flags \
     cargo ndk "${args[@]}" --platform 28 -o "$JNI" build -p tr-ffi --release --locked ${std[@]+"${std[@]}"}

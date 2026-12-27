@@ -43,7 +43,7 @@
 | 套件名稱 | `namespace` 的 `com.taildesk.mobile` 是原生函式名稱的一部分，不能改；`applicationId` 可以改 |
 | Android 版本 | 9（API 28）以上，因為解碼用到的函式從那一版才有。目標是 API 35 |
 | 函式庫 | 只有 Kotlin 標準函式庫；測試另外用 JUnit 4 |
-| 縮減 | 正式版會拿掉沒有用到的 Kotlin 程式碼和資源（R8）。Rust 用名稱尋找 `NativeBridge` 和 `Listener` 的方法，所以 `proguard-rules.pro` 保留這兩個。名稱不混淆，錯誤紀錄才看得懂 |
+| 縮減 | 正式版會拿掉沒有用到的 Kotlin 程式碼和資源（R8）。Rust 用名稱尋找 `NativeBridge` 和 `Listener` 的方法，所以 `proguard-rules.pro` 保留這兩個。名稱不混淆，錯誤紀錄才看得懂。這個資料夾的 `build.gradle.kts` 指定了比 Android Gradle Plugin 內附更新的 R8，因為它拿掉的更多 |
 | 啟動設定檔 | `app/startup-profile.txt` 列出打開 App 時和每次觸控都會跑的程式，建置時變成 `assets/art-profile/baseline.prof`。Android 15 起，安裝 APK 時系統就先把這些編好；更舊的版本不看這個檔案 |
 | APK | 一種處理器一個。原生函式庫和程式碼在 APK 裡不壓縮：Android 直接從那裡執行，不會另外解開一份 |
 | 權限 | `INTERNET`、`ACCESS_NETWORK_STATE`；傳檔案用的 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`、`WAKE_LOCK`（看畫面時也用來不讓 Wi-Fi 睡著），以及只在 Android 9 用到的 `WRITE_EXTERNAL_STORAGE`；還有 Android 16.1 以上接收 Win 和 ⌘ 鍵用的 `CAPTURE_KEYBOARD` |

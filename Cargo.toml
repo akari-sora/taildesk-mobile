@@ -28,3 +28,15 @@ lto = "fat"
 codegen-units = 1
 panic = "unwind"      # 必須保留 unwind，讓 tr-ffi 的 catch_unwind 攔截錯誤不殺死 App
 strip = "debuginfo"   # 保留基礎符號表供真機 Crash 堆疊定位
+
+# 這三個不在每一張畫面都會走的路上，所以編得更小：交握（dimpl）、鍵盤滑鼠用的資料通道（sctp-proto）、
+# 加密庫的 C 程式（每個封包的加解密是組合語言，不受影響）。str0m 再改成 "z" 還能少 110 KB，
+# 但收每一個封包都要多算 7 %，不划算
+[profile.release.package.dimpl]
+opt-level = "z"
+
+[profile.release.package.sctp-proto]
+opt-level = "z"
+
+[profile.release.package.aws-lc-sys]
+opt-level = "z"
