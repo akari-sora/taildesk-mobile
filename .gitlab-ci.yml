@@ -92,7 +92,9 @@ android:
     - scripts/build-android.sh native test release
   artifacts:
     when: always
-    # Signed with a key that is made for this job and thrown away: good for trying out, never for publishing
+    # Signed with a key that is made for this job and thrown away: good for trying out, never for publishing.
+    # The project is public, so without the next line anybody could download it and take it for a release
+    access: developer
     name: "taildesk-test-only-$CI_COMMIT_SHORT_SHA"
     paths: [android/app/build/outputs/apk/release/*.apk]
     reports:
