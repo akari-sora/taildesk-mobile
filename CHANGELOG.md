@@ -1,6 +1,8 @@
 # Changelog
 
-## Next version (not released yet)
+## 0.4.0 (29 December 2026)
+
+Everything new here was tried only in an emulator so far; [docs/TESTED.md](docs/TESTED.md) says what exactly.
 
 ### New on Android
 
@@ -15,7 +17,7 @@
 - The APK for phones has 3.4 MB instead of 10.5 MB. There is now one file per processor type: `TailDesk-<version>.apk` for phones and tablets, `TailDesk-<version>-x86_64.apk` for emulators and Chromebooks with an Intel or AMD processor.
 - Release builds leave out code that nothing uses, and the native library is built with a standard library compiled for size. The library and the code are stored so that Android runs them straight from the APK.
 - The network buffer of the app is larger, so that a big picture that arrives all at once fits much more often. Before, packets were lost when the phone was still busy with the picture before, and the picture stopped until the computer sent it again.
-- Phones with Android 9 or 10 now get the low-delay setting of their own chip (Qualcomm, Samsung Exynos, Huawei Kirin); the common setting exists only from Android 11 on. If a decoder refuses it, the app goes on without; after a fault it is not used again until the app starts anew. How much it helps depends on the phone and was not measured.
+- Phones with Android 9 or 10 now get the low-delay setting of their own chip (Qualcomm, Samsung Exynos, Huawei Kirin); the common setting exists only from Android 11 on. After a fault it is not used again until the app starts anew. How much it helps depends on the phone and was not measured.
 - The phone keeps its Wi-Fi awake while you see the picture, so that packets do not wait for the radio. This takes some battery. How much it helps depends on the phone and was not measured.
 - From Android 15 on, the code that runs when the app opens is compiled during the installation.
 
@@ -23,10 +25,16 @@
 
 - Some decoders refuse the settings for low delay, and the picture never appeared: seen on a Huawei MatePad Pro 2021 with HarmonyOS 4.2 ([#17](https://github.com/akari-sora/taildesk-mobile/issues/17)). The app now tries again without them, and asks for no more than the decoder accepted for the rest of the connection.
 - The menu moved under your finger when a note appeared above it or went away. The notes are below the menu now.
+- A click with a real mouse on a button of the app, such as the floating bar, also clicked on the computer behind it. Now only the button gets it.
+
+### iPhone and iPad
+
+- No changes.
 
 ### Changed inside
 
 - `tools/test-host` takes and offers files, can switch sound on during a connection, and serves an emulator with `--ip 10.0.2.2`.
+- The automatic tests run on GitLab, on the maintainer's own runner. The workflow that connected the apps with a real TailRemote on GitHub's machines is gone.
 
 ## 0.3.2 (26 December 2026)
 

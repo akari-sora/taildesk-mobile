@@ -30,14 +30,14 @@ Auf dem Computer muss [TailRemote](https://github.com/LewisOrton/tailremote) lau
 
 Es zeigt immer nur einen Computer.
 
-**Wie weit es getestet ist:** Version 0.3.0 lief auf einem echten Telefon (Galaxy Note9, Android 10) mit einem echten Mac. Tastatur, Maus und Touchpad wurden im Emulator geprüft. Version 0.3.1 wurde nur im Emulator getestet. Damit noch nicht ausprobiert: ein Computer mit Windows oder Linux, ein Tablet, eine echte Tastatur oder Maus, ein echtes iPhone. Einzelheiten stehen in [docs/TESTED.md](docs/TESTED.md) (Englisch).
+**Wie weit es getestet ist:** Version 0.3.0 lief auf einem echten Telefon (Galaxy Note9, Android 10) mit einem echten Mac. Tastatur, Maus und Touchpad wurden im Emulator geprüft. Version 0.4.0 wurde mit allem, was darin neu ist, nur im Emulator getestet. Damit noch nicht ausprobiert: ein Computer mit Windows oder Linux, ein Tablet, eine echte Tastatur oder Maus, ein echtes iPhone. Einzelheiten stehen in [docs/TESTED.md](docs/TESTED.md) (Englisch).
 
 ## Installieren
 
-**Android 9 oder neuer**, 64 Bit: Lade `TailDesk-0.3.2.apk` aus den Releases dieses Projekts und öffne die Datei auf dem Telefon. Android fragt, ob du die Installation erlaubst. Die App ist in keinem Store und aktualisiert sich nicht selbst. Nach 0.3.2 hat jedes Release zwei Dateien: `TailDesk-<Version>.apk` ist die für Telefone und Tablets, `TailDesk-<Version>-x86_64.apk` nur für Emulatoren und Chromebooks mit Intel- oder AMD-Prozessor. So prüfst du, ob die Datei echt ist:
+**Android 9 oder neuer**, 64 Bit: Lade `TailDesk-0.4.0.apk` aus den Releases dieses Projekts und öffne die Datei auf dem Telefon. Android fragt, ob du die Installation erlaubst. Die App ist in keinem Store und aktualisiert sich nicht selbst. Nach 0.3.2 hat jedes Release zwei Dateien: `TailDesk-<Version>.apk` ist die für Telefone und Tablets, `TailDesk-<Version>-x86_64.apk` nur für Emulatoren und Chromebooks mit Intel- oder AMD-Prozessor. So prüfst du, ob die Datei echt ist:
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.2.apk
+apksigner verify --print-certs TailDesk-0.4.0.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

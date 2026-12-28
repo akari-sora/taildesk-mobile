@@ -30,14 +30,14 @@ TailDesk は、自分のコンピューターの画面を Android、iPhone、iPa
 
 一度に表示できるのは 1 台です。
 
-**テストの状況：** バージョン 0.3.0 は、実機 1 台（Galaxy Note9、Android 10）から本物の Mac 1 台に接続して使いました。キーボード、マウス、タッチパッドはエミュレーターで確認しました。バージョン 0.3.1 はエミュレーターでのみ確認しました。まだ試していないもの：Windows や Linux のコンピューター、タブレット、本物のキーボードやマウス、本物の iPhone。詳しくは [docs/TESTED.md](docs/TESTED.md)（英語）をご覧ください。
+**テストの状況：** バージョン 0.3.0 は、実機 1 台（Galaxy Note9、Android 10）から本物の Mac 1 台に接続して使いました。キーボード、マウス、タッチパッドはエミュレーターで確認しました。バージョン 0.4.0 とその新機能は、すべてエミュレーターでのみ確認しました。まだ試していないもの：Windows や Linux のコンピューター、タブレット、本物のキーボードやマウス、本物の iPhone。詳しくは [docs/TESTED.md](docs/TESTED.md)（英語）をご覧ください。
 
 ## インストール
 
-**Android 9 以降**、64 ビット：このプロジェクトの Releases から `TailDesk-0.3.2.apk` をダウンロードし、スマートフォンで開きます。Android がインストールの許可を求めます。ストアでは配布しておらず、自動更新もありません。0.3.2 より後のリリースにはファイルが 2 つあります。`TailDesk-<バージョン>.apk` がスマートフォンとタブレット用で、`TailDesk-<バージョン>-x86_64.apk` はエミュレーターと Intel／AMD プロセッサーの Chromebook 専用です。ファイルが本物か確かめるには：
+**Android 9 以降**、64 ビット：このプロジェクトの Releases から `TailDesk-0.4.0.apk` をダウンロードし、スマートフォンで開きます。Android がインストールの許可を求めます。ストアでは配布しておらず、自動更新もありません。0.3.2 より後のリリースにはファイルが 2 つあります。`TailDesk-<バージョン>.apk` がスマートフォンとタブレット用で、`TailDesk-<バージョン>-x86_64.apk` はエミュレーターと Intel／AMD プロセッサーの Chromebook 専用です。ファイルが本物か確かめるには：
 
 ```sh
-apksigner verify --print-certs TailDesk-0.3.2.apk
+apksigner verify --print-certs TailDesk-0.4.0.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

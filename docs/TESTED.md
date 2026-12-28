@@ -2,31 +2,34 @@
 
 This page says what was tried on what, so that you do not have to guess. "Not recorded" means: there is no record in this repository.
 
-## Next version, 27 December 2026 (not released)
+## Version 0.4.0, 29 December 2026
 
-**Automatic tests:** 171 for the core, 404 for the Android logic. The iOS logic was not run on this branch.
+**Automatic tests:** 173 for the core, 406 for the Android logic. On GitLab, `core` and `android` passed on 27 December for the state of that day (`9b5341e`). The iOS app has no changes and was neither built nor tested for this version.
 
-**Nothing of this was tried on a real phone or with a real computer yet.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build. The test host notes the size and checksum of the files it receives and lists the input.
+**Nothing of what is new was tried on a real phone or with a real computer.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build. The test host notes the size and checksum of the files it receives and lists the input.
 
 - Files to the computer: two files chosen in the app, and one through *Share → TailDesk*. The app was sent to the background in between, and the transfer went on. The files on the host are identical (checksum).
 - Files from the computer: two files, identical, in *Download/TailDesk*. Cancelling a running download leaves no half file behind.
-- Buttons in the black edge: portrait, landscape, and the size of the inner display of a foldable (1968 × 2184). *Show desktop* and *all windows* arrive as the right keys.
+- Buttons in the black edge: portrait, landscape, the size of the inner display of a foldable (1968 × 2184), and a screen of 1920 × 1080 with mouse and keyboard. *Show desktop* and *all windows* arrive as the right keys. Turning the phone both ways keeps their gaps.
 - The window changed from the outer to the inner size and back during a session, with the key panel open. The session went on.
 - Key panel: a shortcut with ⌘, the computer keyboard with held Ctrl, the Fn row, sorting the shortcuts and recording one of your own.
 - Direct touch, dragging with it, view only (nothing arrives), small window.
 - Sound switched on during a connection: the host answers the new offer and the connection stays. The emulator has no loudspeaker, so nobody heard it.
+- Eight screens of the demo mode upright and two sideways: no crash.
+
+**The decoder that refuses the settings for low delay** ([#17](https://github.com/akari-sora/taildesk-mobile/issues/17)): the decoder of this emulator refuses them too, with the same message as the tablet, `AMediaCodec_configure failed: media_status_t(-10000)`. The published 0.3.2 shows no picture there, 0.4.0 does. That was H.264. HEVC takes the same way through the code, but the test host does not send it. Nobody has confirmed the repair on the MatePad yet.
+
+**Update from 0.3.2:** two computers were saved in the published 0.3.2, signed again with a test key, because the real one is not on the computer that did this. After installing 0.4.0 over it both were still in the list, and the one that was online connected with its saved token.
+
+**Mouse and keyboard** (a virtual USB mouse and keyboard, screen 1920 × 1080 with black bars left and right): typing, Ctrl+C, clicks with five buttons, the wheel, dragging and the locked mouse arrive as they should. These are the cases of `tools/test-host/android/hardware_input.py`, brought to Android 11 for this; those for the corners, the touchpad and unplugging were left out. In the black bar the pointer of the computer stays at the edge of the picture, as before. A click on *Show desktop* sends only the shortcut; until it was repaired in this version, the computer got a click as well. Dragging from the picture onto a button does not press the button.
 
 **Compared with 0.3.0 in the same emulator** (eight cold starts each, twice): opening the app takes 4.4 to 4.5 s instead of 5.0 to 5.5 s, and it needs 23 MB of memory instead of 25.5 MB. A phone is many times faster than this emulator, so only the relation means something. Delay of the picture and battery were not measured.
 
-**On 27 December**, after the larger network buffer, the low-delay setting for Android 9 and 10, the newer R8 and the smaller native library, the release build was tried again in the Android 11 emulator: connecting, coming back by itself after the host was gone, clicks, Esc, text, the menu, the key panel, sound switched on, one file in each direction. The app did not crash. The setting for Android 9 and 10 is for chips that no emulator has, so only its choice is tested, not its effect.
-
-**The steps of `ci.yml`, run on a computer from a fresh copy** (27 December, because GitHub started no machine for them): the core and Android jobs pass, up to and including the release APK, which was signed with a throwaway key. The walk through the emulator screens used Android 11 instead of 14: eight screens upright and two sideways, no crash. It showed that the buttons in the black edge lost their gaps, or got one too many, when the phone was turned. That is repaired, and turning it both ways was looked at again. The iOS job was not run, nor anything with a real TailRemote computer. On the same day the jobs `core` and `android` of the new `.gitlab-ci.yml` were run in their images with 7 GB of memory, and the scripts of `emulator` outside of its image. On GitLab itself nothing has run yet.
-
 **Big pictures** (loopback on a computer, 60 pictures per second of 50 KB, a key frame of 400 KB every second, client busy for 5 ms per picture): before, 60 to 180 of 600 pictures were lost in 6 of 7 runs; with the larger buffer none in 7 runs. Android limits the buffer (512 KB on that emulator); with that much, 1 of 4 runs lost 60.
 
-**Android 15 emulator** (25 December)**:** the release build installs, and the system compiles the code of the start-up profile during the installation. The effect on opening the app was too small to measure in the emulator.
+**Android 15 emulator** (25 December): the release build installs, and the system compiles the code of the start-up profile during the installation. The effect on opening the app was too small to measure in the emulator.
 
-**Not tried:** a real phone, a real foldable, TailRemote itself on any system, sound that somebody hears, Android 9 (which needs the storage permission to save files), folding during a transfer, a slow or breaking mobile connection, delay and battery.
+**Not tried:** a real phone, a real foldable, TailRemote itself on any system, sound that somebody hears, Android 9 (which needs the storage permission to save files), the low-delay setting of the chips on Android 9 and 10 (no emulator has them, so only its choice is tested), folding during a transfer, a slow or breaking mobile connection, delay and battery.
 
 ## Version 0.3.2, 26 December 2026
 

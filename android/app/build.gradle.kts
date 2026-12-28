@@ -22,8 +22,8 @@ android {
         // 28：原生解碼那一層用到的 NDK 函式（AMediaCodec_getName、AMediaFormat_getRect）從 API 28 才有
         minSdk = 28
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.3.2"
+        versionCode = 13
+        versionName = "0.4.0"
     }
 
     // 簽章的金鑰放在版控外，用 TAILDESK_KEYSTORE 指過來。發佈過的 APK 都是同一張憑證，
