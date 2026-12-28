@@ -159,6 +159,7 @@ class HardwareInput(private val view: RemoteSessionView) {
             MotionEvent.ACTION_SCROLL -> scroll(event)
             // 離開時沒有新的位置；按下和放開只看 buttonState
             MotionEvent.ACTION_HOVER_EXIT -> return true
+            MotionEvent.ACTION_BUTTON_PRESS -> if (buttons.isPressElsewhere(event.actionButton)) return true
             else -> Unit
         }
         updateButtons(event)
@@ -169,6 +170,7 @@ class HardwareInput(private val view: RemoteSessionView) {
     /** 按著滑鼠鍵拖曳，或觸控板的假手指（沒有按任何鍵） */
     fun onMouseTouch(event: MotionEvent): Boolean {
         val action = event.actionMasked
+        buttons.onTouch(action)
         if (action == MotionEvent.ACTION_DOWN && event.buttonState == 0 && !buttons.anyHeld) {
             // 指標已經在這裡，不用移動；接下來的移動是捲動，不是拖曳
             touchpad.down(event.x, event.y)

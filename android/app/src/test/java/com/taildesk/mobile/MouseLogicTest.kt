@@ -54,6 +54,33 @@ class MouseLogicTest {
     }
 
     @Test
+    fun aClickOnAButtonOverThePictureIsNotAClickOnTheComputer() {
+        val buttons = MouseButtons()
+        // 黑邊上的按鈕收走了 ACTION_DOWN，只有 BUTTON_PRESS 漏下來
+        assertTrue(buttons.isPressElsewhere(MotionEvent.BUTTON_PRIMARY))
+        assertTrue(buttons.isPressElsewhere(MotionEvent.BUTTON_SECONDARY))
+        assertTrue(buttons.isPressElsewhere(MotionEvent.BUTTON_TERTIARY))
+
+        buttons.onTouch(MotionEvent.ACTION_DOWN)
+        assertFalse(buttons.isPressElsewhere(MotionEvent.BUTTON_PRIMARY))
+        // 拖曳中再按右鍵，沒有新的 ACTION_DOWN
+        buttons.onTouch(MotionEvent.ACTION_MOVE)
+        assertFalse(buttons.isPressElsewhere(MotionEvent.BUTTON_SECONDARY))
+        buttons.onTouch(MotionEvent.ACTION_UP)
+        assertTrue(buttons.isPressElsewhere(MotionEvent.BUTTON_PRIMARY))
+
+        buttons.onTouch(MotionEvent.ACTION_DOWN)
+        buttons.onTouch(MotionEvent.ACTION_CANCEL)
+        assertTrue(buttons.isPressElsewhere(MotionEvent.BUTTON_PRIMARY))
+    }
+
+    @Test
+    fun sideButtonsHaveNoTouchAndStillCount() {
+        assertFalse(MouseButtons().isPressElsewhere(MotionEvent.BUTTON_BACK))
+        assertFalse(MouseButtons().isPressElsewhere(MotionEvent.BUTTON_FORWARD))
+    }
+
+    @Test
     fun stylusButtonsAreNotMouseButtons() {
         assertEquals(
             emptyList<MouseButtons.Change>(),

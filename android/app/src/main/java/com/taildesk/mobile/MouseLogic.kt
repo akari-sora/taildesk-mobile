@@ -13,6 +13,9 @@ class MouseButtons {
 
     private var state = 0
 
+    /** 遠端畫面收到了這一次按下的 ACTION_DOWN，還沒放開 */
+    private var touching = false
+
     val anyHeld: Boolean get() = state != 0
 
     /** [now] 是 MotionEvent.getButtonState。先放開、後按下 */
@@ -34,6 +37,21 @@ class MouseButtons {
 
     fun releaseAll(): List<Change> = update(0)
 
+    /** 遠端畫面收到滑鼠的觸控事件（getActionMasked） */
+    fun onTouch(action: Int) {
+        when (action) {
+            MotionEvent.ACTION_DOWN -> touching = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false
+        }
+    }
+
+    /**
+     * ACTION_BUTTON_PRESS 是不是點在蓋在畫面上的東西（黑邊上的按鈕、控制列、鍵盤面板）。
+     * 那些東西收走了 ACTION_DOWN，Android 卻還是把 BUTTON_PRESS 傳給底下的遠端畫面，照做就會連電腦也點一下。
+     * 左、右、中鍵按下一定先有 ACTION_DOWN，沒收到就不是點這裡；側鍵沒有 ACTION_DOWN，照樣送。
+     */
+    fun isPressElsewhere(button: Int): Boolean = !touching && button and WITH_TOUCH != 0
+
     fun forget() {
         state = 0
     }
@@ -46,6 +64,7 @@ class MouseButtons {
             MotionEvent.BUTTON_BACK to NativeBridge.BUTTON_BACK,
             MotionEvent.BUTTON_FORWARD to NativeBridge.BUTTON_FORWARD
         )
+        const val WITH_TOUCH = MotionEvent.BUTTON_PRIMARY or MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY
         val KNOWN = BUTTONS.fold(0) { bits, (bit, _) -> bits or bit }
     }
 }
