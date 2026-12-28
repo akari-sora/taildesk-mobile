@@ -3,9 +3,9 @@
 //! 要怎麼做的判斷都在 `decoder_logic`（有單元測試），這裡只照結論去呼叫 NDK。
 
 use crate::decoder_logic::{
-    CONFIGURE_ATTEMPTS, ConfigKey, DecodeStatus, DecoderGate, FrameDecision, INFO_OUTPUT_BUFFERS_CHANGED,
+    ConfigKey, DecodeStatus, DecoderGate, FrameDecision, INFO_OUTPUT_BUFFERS_CHANGED,
     INFO_OUTPUT_FORMAT_CHANGED, INFO_TRY_AGAIN_LATER, INPUT_DEQUEUE_TIMEOUT_US, InputPlan, config_differs,
-    configure_size, input_size_hint, low_latency_options, plan_input, pts_90khz_to_us,
+    configure_size, input_size_hint, low_latency_options, next_configure_attempt, plan_input, pts_90khz_to_us,
 };
 use crate::android_output::{OutputShared, OutputThread};
 use ndk_sys::*;
@@ -47,6 +47,8 @@ pub struct AndroidHardwareDecoder {
     /// 下一張關鍵幀一定要重設解碼器（輸入緩衝區太小之後）
     force_reconfigure: bool,
     max_input_size: Option<i32>,
+    /// 解碼器肯接受的是第幾次嘗試的選項。之後重新設定從這裡開始，不要每張關鍵幀都先被拒絕一次
+    configure_attempt: u8,
     requested_viewport: Option<(u32, u32)>,
     /// 解碼器跑著的時候才有。丟掉它會等輸出執行緒結束，一定要在 stop 之前
     output: Option<OutputThread>,
@@ -75,6 +77,7 @@ impl AndroidHardwareDecoder {
             gate: DecoderGate::new(),
             force_reconfigure: false,
             max_input_size: None,
+            configure_attempt: 0,
             requested_viewport: None,
             output: None,
             shared: Arc::default(),
@@ -133,6 +136,7 @@ impl AndroidHardwareDecoder {
             VideoCodecKind::Hevc => c"video/hevc",
             VideoCodecKind::H264 => c"video/avc",
         };
+        self.vendor_options = false;
 
         unsafe {
             let codec = AMediaCodec_createDecoderByType(mime.as_ptr());
@@ -154,14 +158,12 @@ impl AndroidHardwareDecoder {
             AMediaFormat_setString(fmt, c"mime".as_ptr(), mime.as_ptr());
             AMediaFormat_setInt32(fmt, c"width".as_ptr(), width as i32);
             AMediaFormat_setInt32(fmt, c"height".as_ptr(), height as i32);
-            // 解好一張就給一張，加上即時排程的優先級
-            self.vendor_options = false;
+            // 解好一張就給一張，加上即時排程的優先級。解碼器不讓這樣設定的話，下一次會少要求一點
             let failed = VENDOR_OPTIONS_FAILED.load(Ordering::Relaxed);
             for (name, value) in low_latency_options(attempt, api_level(), &self.codec_name, failed) {
                 self.vendor_options |= name.to_bytes().starts_with(b"vendor.");
                 AMediaFormat_setInt32(fmt, name.as_ptr(), value);
             }
-            AMediaFormat_setInt32(fmt, c"priority".as_ptr(), 0);
             if let Some(size) = self.max_input_size {
                 AMediaFormat_setInt32(fmt, c"max-input-size".as_ptr(), size);
             }
@@ -192,15 +194,19 @@ impl AndroidHardwareDecoder {
         self.release_codec();
         let size = configure_size(au.dimensions(), self.requested_viewport);
         unsafe {
-            // Android 11 有些解碼器不認得低延遲，不是略過而是整個不讓設定；那就少要求一點再試一次
-            let mut opened = self.open_codec(&key, size, 0);
-            for attempt in 1..CONFIGURE_ATTEMPTS {
-                if opened.is_ok() {
-                    break;
+            // 有些解碼器不認得低延遲的選項，不是略過而是整個不讓設定；那就用新的解碼器、少要求一點再試一次
+            let codec = loop {
+                match self.open_codec(&key, size, self.configure_attempt) {
+                    Ok(codec) => break codec,
+                    Err(message) => match next_configure_attempt(self.configure_attempt, self.vendor_options) {
+                        Some(next) => self.configure_attempt = next,
+                        None => {
+                            self.configure_attempt = 0;
+                            return Err(message);
+                        }
+                    },
                 }
-                opened = self.open_codec(&key, size, attempt);
-            }
-            let codec = opened?;
+            };
             self.codec = codec;
             match OutputThread::start(codec, Arc::clone(&self.shared)) {
                 Ok(thread) => self.output = Some(thread),

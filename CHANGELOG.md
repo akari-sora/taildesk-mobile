@@ -21,8 +21,7 @@
 
 ### Faults repaired
 
-- Some decoders on Android 11 refuse the setting for low delay, and the picture never appeared. The app now tries again without it.
-
+- Some decoders refuse the settings for low delay, and the picture never appeared: seen on a Huawei MatePad Pro 2021 with HarmonyOS 4.2 ([#17](https://github.com/akari-sora/taildesk-mobile/issues/17)). The app now tries again without them, and asks for no more than the decoder accepted for the rest of the connection.
 - The menu moved under your finger when a note appeared above it or went away. The notes are below the menu now.
 
 ### Changed inside

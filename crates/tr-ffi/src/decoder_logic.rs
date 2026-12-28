@@ -184,14 +184,28 @@ pub fn configure_size(sps: Option<(u32, u32)>, requested_viewport: Option<(u32, 
 /// Android 11 才有正式的低延遲選項，寫在這裡的就是它
 const LOW_LATENCY: (&CStr, i32) = (c"low-latency", 1);
 
-/// 設定解碼器最多試幾次，見 [`low_latency_options`]
-pub const CONFIGURE_ATTEMPTS: u8 = 3;
+/// 即時排程的優先級
+const REALTIME: (&CStr, i32) = (c"priority", 0);
+
+/// 設定解碼器的最後一次嘗試：什麼都不要求，見 [`low_latency_options`]
+const LAST_ATTEMPT: u8 = 2;
+
+/// 第 `failed` 次設定不成，接著試第幾次；沒有下一次就是 None。
+/// 第 0 次沒用到晶片廠的選項的話，第 1 次要求的會一模一樣，直接跳到最後一次。
+pub fn next_configure_attempt(failed: u8, used_vendor_options: bool) -> Option<u8> {
+    match failed {
+        0 if used_vendor_options => Some(1),
+        0 | 1 => Some(LAST_ATTEMPT),
+        _ => None,
+    }
+}
 
 /// 第 `attempt` 次（從 0 起）設定解碼器時，要它「解好一張就給一張、不要多留幾張」的選項。
 ///
 /// 正式的 `low-latency` 從 Android 11（API 30）才有，更舊的系統不認得，解碼器會照平常的方式多壓一兩張。
 /// 那些手機要用晶片廠自己的選項，每一家不同，認不得的會被略過。Android 11 起一律只用正式的。
-/// 有的解碼器不是略過而是整個不讓設定，所以一次比一次少要求，最後什麼都不要求。
+/// 有的解碼器不是略過而是整個不讓設定（例如華為 MatePad Pro 的海思解碼器，`AMediaCodec_configure` 回 -10000），
+/// 所以一次比一次少要求，最後什麼都不要求，連 `priority` 也不帶。
 /// `vendor_failed`：這次執行期間用過廠商的選項而解碼器出過錯，就不要再用。
 ///
 /// 選項的名稱和 Moonlight 用的相同（它在這些手機上用了很多年）。聯發科的 `vdec-lowlatency` 沒有放：
@@ -207,7 +221,8 @@ pub fn low_latency_options(
     } else {
         &[]
     };
-    (attempt < CONFIGURE_ATTEMPTS - 1).then_some(LOW_LATENCY).into_iter().chain(vendor.iter().copied())
+    let official: &[(&'static CStr, i32)] = if attempt < LAST_ATTEMPT { &[LOW_LATENCY, REALTIME] } else { &[] };
+    official.iter().chain(vendor).copied()
 }
 
 fn vendor_low_latency(codec_name: &str) -> &'static [(&'static CStr, i32)] {
@@ -461,38 +476,72 @@ mod tests {
         low_latency_options(attempt, api, codec, failed).map(|(name, _)| name.to_str().unwrap()).collect()
     }
 
+    /// 解碼器只要看到 `refused` 裡的選項就不讓設定，總共要求過哪些
+    fn until_it_accepts(api: i32, codec: &str, refused: &[&str]) -> Vec<Vec<&'static str>> {
+        let mut asked = Vec::new();
+        let mut attempt = Some(0);
+        while let Some(now) = attempt {
+            let options = asked_for(now, api, codec, false);
+            let accepted = !options.iter().any(|o| refused.contains(o));
+            let vendor = options.iter().any(|o| o.starts_with("vendor."));
+            asked.push(options);
+            attempt = if accepted { None } else { next_configure_attempt(now, vendor) };
+        }
+        asked
+    }
+
     #[test]
     fn phones_before_android_11_get_the_option_of_their_chip() {
         const QUALCOMM: &str = "vendor.qti-ext-dec-low-latency.enable";
         const SAMSUNG: &str = "vendor.rtc-ext-dec-low-latency.enable";
-        assert_eq!(asked_for(0, 29, "OMX.qcom.video.decoder.avc", false), ["low-latency", QUALCOMM]);
-        assert_eq!(asked_for(0, 28, "c2.qti.hevc.decoder", false), ["low-latency", QUALCOMM]);
-        assert_eq!(asked_for(0, 29, "OMX.Exynos.avc.dec", false), ["low-latency", SAMSUNG]);
-        assert_eq!(asked_for(0, 29, "OMX.hisi.video.decoder.avc", false).len(), 3);
+        assert_eq!(asked_for(0, 29, "OMX.qcom.video.decoder.avc", false), ["low-latency", "priority", QUALCOMM]);
+        assert_eq!(asked_for(0, 28, "c2.qti.hevc.decoder", false), ["low-latency", "priority", QUALCOMM]);
+        assert_eq!(asked_for(0, 29, "OMX.Exynos.avc.dec", false), ["low-latency", "priority", SAMSUNG]);
+        assert_eq!(asked_for(0, 29, "OMX.hisi.video.decoder.avc", false).len(), 4);
         for unknown in ["OMX.google.h264.decoder", "OMX.MTK.VIDEO.DECODER.AVC", "", "解碼器"] {
-            assert_eq!(asked_for(0, 29, unknown, false), ["low-latency"], "{unknown}");
+            assert_eq!(asked_for(0, 29, unknown, false), ["low-latency", "priority"], "{unknown}");
         }
     }
 
     #[test]
     fn from_android_11_on_only_the_official_option_is_used() {
         for api in [30, 35, 37] {
-            assert_eq!(asked_for(0, api, "c2.qti.avc.decoder", false), ["low-latency"]);
+            assert_eq!(asked_for(0, api, "c2.qti.avc.decoder", false), ["low-latency", "priority"]);
         }
         // 版本讀不出來也一樣
-        assert_eq!(asked_for(0, 0, "c2.qti.avc.decoder", false), ["low-latency"]);
+        assert_eq!(asked_for(0, 0, "c2.qti.avc.decoder", false), ["low-latency", "priority"]);
     }
 
     #[test]
     fn a_decoder_that_refuses_is_asked_for_less_each_time() {
-        assert_eq!(asked_for(1, 29, "OMX.Exynos.avc.dec", false), ["low-latency"]);
-        assert!(asked_for(CONFIGURE_ATTEMPTS - 1, 29, "OMX.Exynos.avc.dec", false).is_empty());
-        assert!(asked_for(CONFIGURE_ATTEMPTS - 1, 35, "c2.qti.avc.decoder", false).is_empty());
+        const SAMSUNG: &str = "vendor.rtc-ext-dec-low-latency.enable";
+        let exynos = |refused: &[&str]| until_it_accepts(29, "OMX.Exynos.avc.dec", refused);
+        assert_eq!(exynos(&[]), [vec!["low-latency", "priority", SAMSUNG]]);
+        assert_eq!(exynos(&[SAMSUNG]), [vec!["low-latency", "priority", SAMSUNG], vec!["low-latency", "priority"]]);
+        assert_eq!(
+            exynos(&["low-latency"]),
+            [vec!["low-latency", "priority", SAMSUNG], vec!["low-latency", "priority"], vec![]]
+        );
+    }
+
+    #[test]
+    fn a_huawei_tablet_that_refuses_either_key_gets_a_second_try_with_none() {
+        // #17：MatePad Pro 2021，鴻蒙 4.2。同樣的要求不會重複兩次
+        for refused in ["low-latency", "priority"] {
+            let asked = until_it_accepts(31, "OMX.hisi.video.decoder.hevc", &[refused]);
+            assert_eq!(asked, [vec!["low-latency", "priority"], vec![]], "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_decoder_that_refuses_everything_is_not_asked_for_ever() {
+        assert_eq!(next_configure_attempt(LAST_ATTEMPT, false), None);
+        assert_eq!(next_configure_attempt(LAST_ATTEMPT, true), None);
     }
 
     #[test]
     fn the_chip_option_is_not_used_again_after_a_fault() {
-        assert_eq!(asked_for(0, 29, "OMX.Exynos.avc.dec", true), ["low-latency"]);
+        assert_eq!(asked_for(0, 29, "OMX.Exynos.avc.dec", true), ["low-latency", "priority"]);
     }
 
     #[test]
