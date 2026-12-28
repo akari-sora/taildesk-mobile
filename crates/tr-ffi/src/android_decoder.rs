@@ -4,8 +4,9 @@
 
 use crate::decoder_logic::{
     ConfigKey, DecodeStatus, DecoderGate, FrameDecision, INFO_OUTPUT_BUFFERS_CHANGED,
-    INFO_OUTPUT_FORMAT_CHANGED, INFO_TRY_AGAIN_LATER, INPUT_DEQUEUE_TIMEOUT_US, InputPlan, config_differs,
-    configure_size, input_size_hint, plan_input, pts_90khz_to_us,
+    INFO_OUTPUT_FORMAT_CHANGED, INFO_TRY_AGAIN_LATER, INPUT_DEQUEUE_TIMEOUT_US, InputPlan,
+    config_differs, configure_low_latency_attempts, configure_size, input_size_hint, plan_input,
+    pts_90khz_to_us,
 };
 use crate::android_output::{OutputShared, OutputThread};
 use ndk_sys::*;
@@ -29,6 +30,8 @@ pub struct AndroidHardwareDecoder {
     /// 下一張關鍵幀一定要重設解碼器（輸入緩衝區太小之後）
     force_reconfigure: bool,
     max_input_size: Option<i32>,
+    /// 這台裝置的解碼器拒過 `low-latency`/`priority` 格式鍵，之後設定都不要帶
+    low_latency_rejected: bool,
     requested_viewport: Option<(u32, u32)>,
     /// 解碼器跑著的時候才有。丟掉它會等輸出執行緒結束，一定要在 stop 之前
     output: Option<OutputThread>,
@@ -55,6 +58,7 @@ impl AndroidHardwareDecoder {
             gate: DecoderGate::new(),
             force_reconfigure: false,
             max_input_size: None,
+            low_latency_rejected: false,
             requested_viewport: None,
             output: None,
             shared: Arc::default(),
@@ -110,6 +114,37 @@ impl AndroidHardwareDecoder {
         };
         let (width, height) = configure_size(au.dimensions(), self.requested_viewport);
 
+        // 有些廠商解碼器不支援 low-latency/priority 格式鍵，configure 會直接失敗；
+        // 帶鍵失敗就去掉這兩個鍵、用新的解碼器實例再試一次（見 decoder_logic）。
+        let mut last_error = String::new();
+        for &with_low_latency in configure_low_latency_attempts(self.low_latency_rejected) {
+            match unsafe { self.try_configure(mime, width, height, &key, with_low_latency) } {
+                Ok(()) => {
+                    if !with_low_latency {
+                        self.low_latency_rejected = true;
+                    }
+                    self.config = Some(key);
+                    self.force_reconfigure = false;
+                    return Ok(());
+                }
+                Err(message) => last_error = message,
+            }
+        }
+        Err(last_error)
+    }
+
+    /// 用一組格式鍵設定並啟動解碼器；失敗時不留下半成品，呼叫端可以換一組再試。
+    ///
+    /// # Safety
+    /// 只能在持有這個解碼器的鎖時呼叫；Surface 在呼叫期間必須有效。
+    unsafe fn try_configure(
+        &mut self,
+        mime: &std::ffi::CStr,
+        width: u32,
+        height: u32,
+        key: &ConfigKey,
+        with_low_latency: bool,
+    ) -> Result<(), String> {
         unsafe {
             let codec = AMediaCodec_createDecoderByType(mime.as_ptr());
             if codec.is_null() {
@@ -130,9 +165,11 @@ impl AndroidHardwareDecoder {
             AMediaFormat_setString(fmt, c"mime".as_ptr(), mime.as_ptr());
             AMediaFormat_setInt32(fmt, c"width".as_ptr(), width as i32);
             AMediaFormat_setInt32(fmt, c"height".as_ptr(), height as i32);
-            // Android 11+ 硬體極低延遲旗標與即時排程優先級
-            AMediaFormat_setInt32(fmt, c"low-latency".as_ptr(), 1);
-            AMediaFormat_setInt32(fmt, c"priority".as_ptr(), 0);
+            if with_low_latency {
+                // Android 11+ 硬體極低延遲旗標與即時排程優先級
+                AMediaFormat_setInt32(fmt, c"low-latency".as_ptr(), 1);
+                AMediaFormat_setInt32(fmt, c"priority".as_ptr(), 0);
+            }
             if let Some(size) = self.max_input_size {
                 AMediaFormat_setInt32(fmt, c"max-input-size".as_ptr(), size);
             }
@@ -165,8 +202,6 @@ impl AndroidHardwareDecoder {
                 }
             }
         }
-        self.config = Some(key);
-        self.force_reconfigure = false;
         Ok(())
     }
 
