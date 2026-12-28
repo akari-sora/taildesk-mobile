@@ -172,6 +172,13 @@ pub fn config_differs(current: Option<&ConfigKey>, next: &ConfigKey, force: bool
     force || current != Some(next)
 }
 
+/// 設定解碼器時要不要帶 Android 11+ 的 `low-latency`/`priority` 格式鍵，依序試哪幾種。
+/// 有些廠商解碼器不支援這兩個鍵，`AMediaCodec_configure` 會直接失敗（例如海思 OMX
+/// 回 -10000），所以第一次帶鍵失敗要去掉再試；這台裝置被拒過一次之後就不要再帶了。
+pub fn configure_low_latency_attempts(rejected_before: bool) -> &'static [bool] {
+    if rejected_before { &[false] } else { &[true, false] }
+}
+
 /// 設定解碼器用的畫面大小：先用 SPS 讀到的，再用 App 要求的大小，最後才是備援值
 pub fn configure_size(sps: Option<(u32, u32)>, requested_viewport: Option<(u32, u32)>) -> (u32, u32) {
     let usable = |size: &(u32, u32)| size.0 > 0 && size.1 > 0 && size.0 <= i32::MAX as u32 && size.1 <= i32::MAX as u32;
@@ -325,6 +332,13 @@ mod tests {
 
     fn key(codec: VideoCodecKind, csd0: &[u8], csd1: Option<&[u8]>) -> ConfigKey {
         ConfigKey { codec, csd0: csd0.to_vec(), csd1: csd1.map(<[u8]>::to_vec) }
+    }
+
+    #[test]
+    fn configure_tries_low_latency_first_then_without_the_keys() {
+        assert_eq!(configure_low_latency_attempts(false), [true, false]);
+        // 這台裝置的解碼器拒過一次，之後直接不帶鍵，不要每張關鍵幀都先失敗一次
+        assert_eq!(configure_low_latency_attempts(true), [false]);
     }
 
     #[test]
