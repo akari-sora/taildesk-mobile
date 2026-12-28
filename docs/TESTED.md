@@ -2,6 +2,14 @@
 
 This page says what was tried on what, so that you do not have to guess. "Not recorded" means: there is no record in this repository.
 
+## Version 0.3.3, 28 December 2026
+
+- All 160 core tests and 330 Android unit tests passed.
+- The video decoder of an Android 11 emulator refuses the setting for low delay, with the same message as the tablet in [#17](https://github.com/akari-sora/taildesk-mobile/issues/17): `AMediaCodec_configure failed: media_status_t(-10000)`. The published 0.3.2 showed no picture there. 0.3.3, signed with a test key, showed the picture of the test host and passed a click on. Over a test build of 0.3.2 it installed as an update, and the saved computer stayed in the list.
+- That was H.264. HEVC takes the same way through the code, but the test host does not send it, so it was not tried.
+- No real phone or tablet was used. Nobody has confirmed the repair on the MatePad yet.
+- The iOS app has no changes and was not built for this version.
+
 ## Version 0.3.2, 26 December 2026
 
 - All 159 core tests and 330 Android unit tests passed. The wake tests cover returning before or after the original two-minute deadline and a wake request sent while the app was away. The signed APK was installed over 0.3.1 in emulators with Android 10 and Android 16; it opened, went to the home screen and came back without a crash. No real phone was used, and no computer was really woken.

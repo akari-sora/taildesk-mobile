@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3 (28 December 2026)
+
+- **Android**: the picture now also appears when the video decoder of a device refuses the settings for low delay. Until now TailDesk said that the device can't decode the video and went back to the list. This was reported for a Huawei MatePad Pro 2021 with HarmonyOS 4.2 ([#17](https://github.com/akari-sora/taildesk-mobile/issues/17)). The app now sets the decoder up again without these settings.
+- **iPhone and iPad**: no changes.
+
 ## 0.3.2 (26 December 2026)
 
 - **Android** resumes checking whether a computer has woken up when you return to the app. The two minutes still count from when you sent the wake request.
