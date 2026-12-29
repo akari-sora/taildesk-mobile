@@ -343,6 +343,40 @@ class Run:
         self.received(toggle)
         self.check("released again", self.captured(), False)
 
+    def case_unlock_first_action(self):
+        """After capture, click/wheel at the restored system pointer without moving it first."""
+        def toggle():
+            self.keyboard.press("LEFTCTRL", "LEFTALT", "LEFTSHIFT", "Z")
+
+        def near_center(x, y):
+            return abs(x - 0.5) < 0.06 and abs(y - 0.5) < 0.06
+
+        # Exercise the two first-event paths separately. A hover from the first
+        # click must not make the later scroll test pass accidentally.
+        for kind, action in [("right click", lambda: self.mouse.click("RIGHT")),
+                             ("wheel", lambda: self.mouse.wheel(-1))]:
+            self.go_to(0.5, 0.5)
+            self.received(toggle)
+            self.check(f"{kind}: locked", self.captured(), True)
+            log = self.received(lambda: self.mouse.move(-60, -60, steps=80))
+            moves = [e for e in log if e["op"] == "move"]
+            self.check(f"{kind}: moved far while locked",
+                       bool(moves) and moves[-1]["x"] < 0.15 and moves[-1]["y"] < 0.15, True)
+            self.received(toggle)
+            self.check(f"{kind}: released", self.captured(), False)
+            # Deliberately no mouse.move() between unlock and the action.
+            log = self.received(action)
+            if kind == "right click":
+                self.check("first unlocked right click: once", self.buttons(log), [("down", 2), ("up", 2)])
+                events = [e for e in log if e["op"] == "button-down"]
+                self.check("first unlocked right click: restored position",
+                           bool(events) and near_center(events[0]["x"], events[0]["y"]), True)
+            else:
+                events = [e for e in log if e["op"] == "wheel"]
+                self.check("first unlocked wheel: once", [round(e["dy"]) for e in events], [120])
+                self.check("first unlocked wheel: restored position",
+                           bool(events) and events[0]["at"] is not None and near_center(*events[0]["at"]), True)
+
     def captured(self):
         """Android captures the pointer a moment after the app asks, and lets go a moment after"""
         time.sleep(0.5)

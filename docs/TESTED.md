@@ -7,6 +7,10 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 - All 159 core tests and 330 Android unit tests passed. The wake tests cover returning before or after the original two-minute deadline and a wake request sent while the app was away. The signed APK was installed over 0.3.1 in emulators with Android 10 and Android 16; it opened, went to the home screen and came back without a crash. No real phone was used, and no computer was really woken.
 - The iOS logic tests passed on an iPhone 17e simulator running iOS 27.1 before the version bump. The cancellation test that failed on iOS 18.5 in 0.3.1 has not been rerun on 18.5.
 
+**Independent field report, 28 December 2026 ([issue #16](https://github.com/akari-sora/taildesk-mobile/issues/16#issuecomment-8153392436)).** A Sunniwell Z96A (RK3568, Android 11, 1920×1080, no touchscreen), USB keyboard/mouse and TailRemote 2.5.0: the reporter upgraded from 0.2.1 to the published 0.3.2 APK and injected relative mouse and keyboard events through the device's input path. Both ordinary mouse pointing and pointer capture (Ctrl+Alt+Shift+Z) worked; no TailDesk exception was reported. This is independent user evidence, not a maintainer-run full compatibility test. Aspect-fit margins were expected for the 1512×982 stream; the system pointer returned on the first movement after unlocking. The 2.5.0 warning remains until broader compatibility is checked.
+
+**Follow-up acceptance (not yet run on the device):** move into each margin and back; confirm exactly one cursor at the clamped host position and that controls outside the remote view still have a system pointer. Lock, move away from the original position, unlock without moving, then separately click and scroll; verify the host receives the restored absolute position before the action. Also verify pointer capture, zoom/pan and embedded host cursors. The test-host harness has an additional `unlock_first_action` case.
+
 ## Version 0.3.1, 26 December 2026
 
 - All 159 core tests passed on rerun. The first run missed the sound timing limit (5.22 ms median, limit 5 ms). All 327 Android unit tests passed.

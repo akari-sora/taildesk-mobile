@@ -90,6 +90,53 @@ class MouseLogicTest {
     }
 
     @Test
+    fun reportedZ96ALetterboxSwitchesToTheRemoteEdgeCursor() {
+        // 1920x1080 display, 1663x1080 aspect-fit picture from issue #16.
+        assertTrue(MouseMath.isInLetterbox(127f, 1920f, 128f, 1663f))
+        assertFalse(MouseMath.isInLetterbox(128f, 1920f, 128f, 1663f))
+        assertFalse(MouseMath.isInLetterbox(1088f, 1920f, 128f, 1663f))
+        assertFalse(MouseMath.isInLetterbox(1791f, 1920f, 128f, 1663f))
+        assertTrue(MouseMath.isInLetterbox(1792f, 1920f, 128f, 1663f))
+        assertEquals(0f, MouseMath.hostFraction(127f, 1920f, 128f, 1663f), 0f)
+        assertEquals(1f, MouseMath.hostFraction(1792f, 1920f, 128f, 1663f), 0f)
+        // No letterbox along the height, or along a zoomed (cropped) axis.
+        assertFalse(MouseMath.isInLetterbox(1080f, 1080f, 0f, 1080f))
+        assertFalse(MouseMath.isInLetterbox(1919f, 1920f, -400f, 2500f))
+        assertFalse(MouseMath.isInLetterbox(0f, 1920f, 0f, 0f))
+    }
+
+    private fun absoluteEvents(action: Int): List<String> {
+        val events = mutableListOf<String>()
+        MouseMath.absoluteMotion(
+            action,
+            point = { events += "point" },
+            scroll = { events += "scroll" },
+            buttons = { events += "buttons" },
+            mouseUsed = { events += "mouse-used" },
+            leave = { events += "leave" }
+        )
+        return events
+    }
+
+    @Test
+    fun stationaryFirstClickAfterUnlockUsesAbsolutePositionBeforeButton() {
+        assertEquals(listOf("point", "buttons", "mouse-used"), absoluteEvents(MotionEvent.ACTION_BUTTON_PRESS))
+        assertEquals(listOf("point", "buttons", "mouse-used"), absoluteEvents(MotionEvent.ACTION_BUTTON_RELEASE))
+    }
+
+    @Test
+    fun stationaryFirstScrollAfterUnlockUsesAbsolutePositionBeforeWheel() {
+        assertEquals(listOf("point", "scroll", "buttons", "mouse-used"), absoluteEvents(MotionEvent.ACTION_SCROLL))
+    }
+
+    @Test
+    fun hoverExitRestoresTheIconWithoutMovingOrSendingButtons() {
+        assertEquals(listOf("leave"), absoluteEvents(MotionEvent.ACTION_HOVER_EXIT))
+        assertEquals(listOf("point", "buttons", "mouse-used"), absoluteEvents(MotionEvent.ACTION_HOVER_ENTER))
+        assertEquals(listOf("point", "buttons", "mouse-used"), absoluteEvents(MotionEvent.ACTION_HOVER_MOVE))
+    }
+
+    @Test
     fun withBarsTheZoomedPictureStillLandsUnderTheMouse() {
         // View 1000，沒放大的畫面 600，放大 3 倍成 1800
         val room = ZoomMath.room(1000f, 600f)

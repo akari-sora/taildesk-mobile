@@ -61,6 +61,45 @@ object MouseMath {
     fun wheelDx(horizontalScroll: Float): Float = horizontalScroll * PIXELS_PER_NOTCH
 
     /**
+     * A fitted picture can have blank margins. Absolute pointing still clamps to
+     * the remote edge there; draw that actual position instead of the OS arrow
+     * in the blank area. A zoomed axis uses the entire viewport.
+     */
+    fun isInLetterbox(viewPx: Float, viewSizePx: Float, pictureStartPx: Float, pictureSizePx: Float): Boolean =
+        viewSizePx > 0f && pictureSizePx > 0f && pictureSizePx <= viewSizePx &&
+            (viewPx < pictureStartPx || viewPx > pictureStartPx + pictureSizePx)
+
+    /**
+     * The first absolute event after capture is not necessarily a hover.
+     * Move (and switch the cursor presentation) before the action so a stationary
+     * click or wheel targets the restored OS pointer, not the old locked position.
+     * Captured/relative events never use this path.
+     */
+    inline fun absoluteMotion(
+        action: Int,
+        point: () -> Unit,
+        scroll: () -> Unit,
+        buttons: () -> Unit,
+        mouseUsed: () -> Unit,
+        leave: () -> Unit
+    ) {
+        when (action) {
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                leave()
+                return
+            }
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE,
+            MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> point()
+            MotionEvent.ACTION_SCROLL -> {
+                point()
+                scroll()
+            }
+        }
+        buttons()
+        mouseUsed()
+    }
+
+    /**
      * 滑鼠在 View 的這個位置，指的是遠端畫面的哪裡（0 到 1，一個軸）。
      * 畫面比 View 小（有黑邊）時照實際位置，黑邊上夾到邊緣；放大到比 View 大時，
      * 滑鼠從 View 的一邊移到另一邊就走完整個遠端畫面，畫面跟著平移（[panForPointer]），不必先拖。

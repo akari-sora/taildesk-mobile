@@ -152,15 +152,14 @@ class HardwareInput(private val view: RemoteSessionView) {
 
     /** 移動、滾輪、按鍵：onHoverEvent 和 onGenericMotionEvent 都到這裡 */
     fun onMouseMotion(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> view.pointAt(event.x, event.y)
-            MotionEvent.ACTION_SCROLL -> scroll(event)
-            // 離開時沒有新的位置；按下和放開只看 buttonState
-            MotionEvent.ACTION_HOVER_EXIT -> return true
-            else -> Unit
-        }
-        updateButtons(event)
-        listener?.onMouseUsed()
+        MouseMath.absoluteMotion(
+            event.actionMasked,
+            point = { view.pointAt(event.x, event.y) },
+            scroll = { scroll(event) },
+            buttons = { updateButtons(event) },
+            mouseUsed = { listener?.onMouseUsed() },
+            leave = { view.leaveAbsoluteMouse() }
+        )
         return true
     }
 
