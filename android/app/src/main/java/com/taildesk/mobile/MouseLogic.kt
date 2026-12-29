@@ -61,6 +61,55 @@ object MouseMath {
     fun wheelDx(horizontalScroll: Float): Float = horizontalScroll * PIXELS_PER_NOTCH
 
     /**
+     * A fitted picture can have blank margins. Absolute pointing still clamps to
+     * the remote edge there; draw that actual position instead of the OS arrow
+     * in the blank area. A zoomed axis uses the entire viewport.
+     */
+    fun isInLetterbox(viewPx: Float, viewSizePx: Float, pictureStartPx: Float, pictureSizePx: Float): Boolean =
+        viewSizePx > 0f && pictureSizePx > 0f && pictureSizePx <= viewSizePx &&
+            (viewPx < pictureStartPx || viewPx > pictureStartPx + pictureSizePx)
+
+    /** A fallback scroll must target a visible blank margin, never a control-covered or outside point. */
+    fun isVisibleLetterboxTarget(
+        x: Float, y: Float, width: Float, height: Float, coveredBottom: Float,
+        pictureLeft: Float, pictureTop: Float, pictureWidth: Float, pictureHeight: Float
+    ): Boolean =
+        x.isFinite() && y.isFinite() && pictureWidth > 0f && pictureHeight > 0f &&
+            x >= 0f && x < width && y >= 0f && y < height - coveredBottom.coerceAtLeast(0f) &&
+            (isInLetterbox(x, width, pictureLeft, pictureWidth) ||
+                isInLetterbox(y, height, pictureTop, pictureHeight))
+
+    /**
+     * The first absolute event after capture is not necessarily a hover.
+     * Move (and switch the cursor presentation) before the action so a stationary
+     * click or wheel targets the restored OS pointer, not the old locked position.
+     * Captured/relative events never use this path.
+     */
+    inline fun absoluteMotion(
+        action: Int,
+        point: () -> Unit,
+        scroll: () -> Unit,
+        buttons: () -> Unit,
+        mouseUsed: () -> Unit,
+        leave: () -> Unit
+    ) {
+        when (action) {
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                leave()
+                return
+            }
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE,
+            MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> point()
+            MotionEvent.ACTION_SCROLL -> {
+                point()
+                scroll()
+            }
+        }
+        buttons()
+        mouseUsed()
+    }
+
+    /**
      * 滑鼠在 View 的這個位置，指的是遠端畫面的哪裡（0 到 1，一個軸）。
      * 畫面比 View 小（有黑邊）時照實際位置，黑邊上夾到邊緣；放大到比 View 大時，
      * 滑鼠從 View 的一邊移到另一邊就走完整個遠端畫面，畫面跟著平移（[panForPointer]），不必先拖。
@@ -154,6 +203,27 @@ class TouchpadGestures {
         private const val MIN_MAGNIFY = 0.001f
 
         fun span(x0: Float, y0: Float, x1: Float, y1: Float): Float = hypot(x1 - x0, y1 - y0)
+    }
+}
+
+/**
+ * Cursor drawing is independent of the input mapping. A fitted black margin
+ * shows the edge position locally, while in the picture the OS pointer is the
+ * only local arrow. During capture (and the restoration gap) keep the local arrow.
+ */
+enum class CursorPresentation {
+    FINGER, MOUSE, MOUSE_EDGE, LOCKED_MOUSE;
+
+    fun systemIcon(hostIcon: Int, embedded: Boolean): Int =
+        if (embedded || this == MOUSE_EDGE) CursorShapes.TYPE_NULL else hostIcon
+
+    fun drawsLocal(hostIcon: Int, embedded: Boolean): Boolean =
+        !embedded && this != MOUSE && (this != MOUSE_EDGE || hostIcon != CursorShapes.TYPE_NULL)
+
+    fun mouseExit(): CursorPresentation = if (this == MOUSE_EDGE) MOUSE else this
+
+    companion object {
+        fun absolute(inLetterbox: Boolean): CursorPresentation = if (inLetterbox) MOUSE_EDGE else MOUSE
     }
 }
 

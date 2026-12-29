@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Android:** the virtual cursor shows the clamped remote position when an unlocked mouse enters the aspect-fit black margins instead of leaving an unrelated system arrow there. The picture keeps its original aspect ratio. After pointer capture, a stationary click or scroll synchronizes the restored absolute pointer before sending the action. The local cursor bridges the brief OS-managed restoration period. An otherwise unhandled wheel event over a visible fitted margin is forwarded exactly once without taking events from the app controls.
+
 ## 0.3.2 (26 December 2026)
 
 - **Android** resumes checking whether a computer has woken up when you return to the app. The two minutes still count from when you sent the wake request.

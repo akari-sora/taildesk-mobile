@@ -1128,6 +1128,25 @@ class SessionScreen(
         }
     }
 
+    /** Android can leave a mouse scroll in the fitted margin unhandled after normal dispatch.
+     * Do not send it through any local control or modal overlay, and never send a handled scroll twice.
+     */
+    fun onUnhandledMouseScroll(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_SCROLL ||
+            overlay.visibility == View.VISIBLE || menu.visibility == View.VISIBLE) return false
+        val x = event.x
+        val y = event.y
+        fun over(control: View): Boolean {
+            if (!control.isShown || control.alpha <= 0f) return false
+            val location = IntArray(2)
+            control.getLocationInWindow(location)
+            return x >= location[0] && x < location[0] + control.width &&
+                y >= location[1] && y < location[1] + control.height
+        }
+        if (over(bar) || over(handle) || over(notice) || over(connection) || over(keyPanel)) return false
+        return view.forwardUnhandledEdgeScroll(event)
+    }
+
     /** 焦點不在遠端畫面上（選單、輸入框）時的實體鍵盤。回 true 代表用掉了 */
     fun onKeyElsewhere(event: KeyEvent): Boolean {
         if (view.isFocused) return false
