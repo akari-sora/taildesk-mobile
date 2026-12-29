@@ -196,6 +196,27 @@ class TouchpadGestures {
     }
 }
 
+/**
+ * Cursor drawing is independent of the input mapping. A fitted black margin
+ * shows the edge position locally, while in the picture the OS pointer is the
+ * only local arrow. During capture (and the restoration gap) keep the local arrow.
+ */
+enum class CursorPresentation {
+    FINGER, MOUSE, MOUSE_EDGE, LOCKED_MOUSE;
+
+    fun systemIcon(hostIcon: Int, embedded: Boolean): Int =
+        if (embedded || this == MOUSE_EDGE) CursorShapes.TYPE_NULL else hostIcon
+
+    fun drawsLocal(hostIcon: Int, embedded: Boolean): Boolean =
+        !embedded && this != MOUSE && (this != MOUSE_EDGE || hostIcon != CursorShapes.TYPE_NULL)
+
+    fun mouseExit(): CursorPresentation = if (this == MOUSE_EDGE) MOUSE else this
+
+    companion object {
+        fun absolute(inLetterbox: Boolean): CursorPresentation = if (inLetterbox) MOUSE_EDGE else MOUSE
+    }
+}
+
 /** 主機的游標形狀（CSS 名稱）換成系統指標的形狀（android.view.PointerIcon.TYPE_*） */
 object CursorShapes {
     const val TYPE_NULL = 0

@@ -119,6 +119,32 @@ class MouseLogicTest {
     }
 
     @Test
+    fun marginAndPictureUseOneCursorAndNeverOverrideAnEmbeddedCursor() {
+        val arrow = CursorShapes.TYPE_ARROW
+        val hidden = CursorShapes.TYPE_NULL
+        val inside = CursorPresentation.absolute(false)
+        val edge = CursorPresentation.absolute(true)
+        assertEquals(arrow, inside.systemIcon(arrow, false))
+        assertFalse(inside.drawsLocal(arrow, false))
+        assertEquals(hidden, edge.systemIcon(arrow, false))
+        assertTrue(edge.drawsLocal(arrow, false))
+        assertFalse(edge.drawsLocal(hidden, false))
+        for (mode in CursorPresentation.entries) {
+            assertEquals(hidden, mode.systemIcon(arrow, true))
+            assertFalse(mode.drawsLocal(arrow, true))
+        }
+    }
+
+    @Test
+    fun mouseExitRestoresSystemCursorButDoesNotDiscardTheLockedOrRestorationCursor() {
+        assertEquals(CursorPresentation.MOUSE, CursorPresentation.MOUSE_EDGE.mouseExit())
+        assertEquals(CursorPresentation.MOUSE, CursorPresentation.MOUSE.mouseExit())
+        assertEquals(CursorPresentation.LOCKED_MOUSE, CursorPresentation.LOCKED_MOUSE.mouseExit())
+        assertEquals(CursorPresentation.FINGER, CursorPresentation.FINGER.mouseExit())
+        assertTrue(CursorPresentation.FINGER.drawsLocal(CursorShapes.TYPE_ARROW, false))
+    }
+
+    @Test
     fun stationaryFirstClickAfterUnlockUsesAbsolutePositionBeforeButton() {
         assertEquals(listOf("point", "buttons", "mouse-used"), absoluteEvents(MotionEvent.ACTION_BUTTON_PRESS))
         assertEquals(listOf("point", "buttons", "mouse-used"), absoluteEvents(MotionEvent.ACTION_BUTTON_RELEASE))
