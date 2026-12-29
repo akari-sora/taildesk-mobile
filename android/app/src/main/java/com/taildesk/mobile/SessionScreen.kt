@@ -364,7 +364,7 @@ class SessionScreen(
         controller?.stop()
         controller = null
         // 被接手之後沒有人在看這支手機：讓螢幕照系統的時間關。拿回來時 open() 會再設一次
-        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        keepScreenOn(false)
         stopCountdown()
         closeMenu()
         keys.close()
@@ -1321,11 +1321,17 @@ class SessionScreen(
         keys.refreshTextMode()
         placeSideButtons()
         if (controller == null) return
-        if (settings.keepScreenOn) {
-            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+        keepScreenOn(settings.keepScreenOn)
+    }
+
+    private fun keepScreenOn(on: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val window = activity.window
+        if (on == (window.attributes.flags and flag != 0)) return
+        window.setFlags(if (on) flag else 0, flag)
+        // Android 11 改視窗設定時會忘掉「滑一下系統列才出來」：下一次點擊會被系統拿去叫出導覽列，
+        // 而且導覽列不會自己收，蓋住底下黑邊的按鈕。所以改完再要一次
+        applySystemBars()
     }
 
     // ---- 鍵盤面板和黑邊按鈕 ----

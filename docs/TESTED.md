@@ -8,14 +8,15 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 
 **Nothing of what is new was tried on a real phone or with a real computer.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build. The test host notes the size and checksum of the files it receives and lists the input.
 
-- Files to the computer: two files chosen in the app, and one through *Share → TailDesk*. The app was sent to the background in between, and the transfer went on. The files on the host are identical (checksum).
+- Files to the computer: two files chosen in the app, and one through *Share → TailDesk*. The app was sent to the background in between, and the transfer went on. The files on the host are identical (checksum). The network of this emulator sometimes stands still for ten seconds, also for other programs while TailDesk is closed. The test host gives up by then, and the app says that the connection broke off; *Retry* sent the file.
 - Files from the computer: two files, identical, in *Download/TailDesk*. Cancelling a running download leaves no half file behind.
 - Buttons in the black edge: portrait, landscape, the size of the inner display of a foldable (1968 × 2184), and a screen of 1920 × 1080 with mouse and keyboard. *Show desktop* and *all windows* arrive as the right keys. Turning the phone both ways keeps their gaps.
 - The window changed from the outer to the inner size and back during a session, with the key panel open. The session went on.
 - Key panel: a shortcut with ⌘, the computer keyboard with held Ctrl, the Fn row, sorting the shortcuts and recording one of your own.
 - Direct touch, dragging with it, view only (nothing arrives), small window.
 - Sound switched on during a connection: the host answers the new offer and the connection stays. The emulator has no loudspeaker, so nobody heard it.
-- Eight screens of the demo mode upright and two sideways: no crash.
+- Ten screens of the demo mode, eight upright and two sideways, and one of them turned back upright: no crash.
+- The first tap after connecting goes to the button that was tapped, and the navigation bar stays away. Until it was repaired in this version, Android 11 took that tap for itself and showed the bar, right over the buttons in the black edge. Seen and repaired only in this emulator; no other version of Android was tried.
 
 **The decoder that refuses the settings for low delay** ([#17](https://github.com/akari-sora/taildesk-mobile/issues/17)): the decoder of this emulator refuses them too, with the same message as the tablet, `AMediaCodec_configure failed: media_status_t(-10000)`. The published 0.3.2 shows no picture there, 0.4.0 does. That was H.264. HEVC takes the same way through the code, but the test host does not send it. Nobody has confirmed the repair on the MatePad yet.
 
