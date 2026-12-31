@@ -3,6 +3,7 @@ package com.taildesk.mobile
 import com.taildesk.mobile.SideKeys.Edges
 import com.taildesk.mobile.SideKeys.Side
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,5 +100,30 @@ class SideKeysTest {
             val (a, b) = SmallWindow.ratio(w, h)
             assertTrue("$w x $h", a / b.toFloat() in 1 / 2.39f..2.39f)
         }
+    }
+
+    @Test
+    fun `the way from the picture to the buttons belongs to the buttons`() {
+        // 回報 #16 的那台：1920 x 1080，兩邊各 128 的黑邊
+        val picture = Edges(128, 0, 1791, 1080)
+        fun beside(x: Float, y: Float, spot: SideKeys.Spot?) = SideKeys.isBeside(x, y, spot, picture, 216, 24)
+        val right = SideKeys.Spot(Side.RIGHT, 1864, 432)
+        assertTrue(beside(1800f, 540f, right))
+        assertTrue(beside(1919f, 410f, right))
+        assertFalse(beside(1800f, 400f, right))
+        assertFalse(beside(1800f, 680f, right))
+        assertFalse(beside(1700f, 540f, right))
+        assertFalse("the other edge", beside(60f, 540f, right))
+        val left = SideKeys.Spot(Side.LEFT, 8, 432)
+        assertTrue(beside(60f, 540f, left))
+        assertFalse(beside(1800f, 540f, left))
+        assertFalse("no buttons", beside(1800f, 540f, null))
+        assertFalse(SideKeys.isBeside(1800f, 540f, right, null, 216, 24))
+
+        val upright = Edges(0, 700, 1080, 1400)
+        val below = SideKeys.Spot(Side.BOTTOM, 432, 2100)
+        assertTrue(SideKeys.isBeside(500f, 1500f, below, upright, 216, 24))
+        assertFalse(SideKeys.isBeside(300f, 1500f, below, upright, 216, 24))
+        assertFalse(SideKeys.isBeside(500f, 600f, below, upright, 216, 24))
     }
 }

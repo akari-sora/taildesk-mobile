@@ -1287,6 +1287,37 @@ class SessionScreen(
         }
     }
 
+    /** Android 有時不把黑邊上的滾輪交給遠端畫面，補送一次。已經有人收的不會到這裡 */
+    fun onUnhandledMouseScroll(event: MotionEvent): Boolean = view.forwardUnhandledEdgeScroll(event)
+
+    /** 滑鼠在 App 自己的東西上時，點擊和滾輪不給電腦 */
+    private val appControls = object : RemoteSessionView.Controls {
+        private val content: View = activity.findViewById(android.R.id.content)
+        private val onTop = OnTop(object : OnTop.Views<View> {
+            override fun children(of: View): List<View> = (of as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty()
+            override fun isShown(view: View): Boolean = view.visibility == View.VISIBLE && view.alpha > 0f
+            override fun isRemotePicture(view: View): Boolean = view === this@SessionScreen.view
+            override fun takesClicks(view: View): Boolean = view.isClickable || view.isLongClickable
+            override fun x(view: View): Float = view.x
+            override fun y(view: View): Float = view.y
+            override fun width(view: View): Int = view.width
+            override fun height(view: View): Int = view.height
+        })
+        private val from = IntArray(2)
+        private val to = IntArray(2)
+
+        private fun isControl(x: Float, y: Float, slop: Float): Boolean {
+            view.getLocationInWindow(from)
+            content.getLocationInWindow(to)
+            return onTop.find(content, x + from[0] - to[0], y + from[1] - to[1], slop) == OnTop.Found.CONTROL
+        }
+
+        override fun isOver(x: Float, y: Float): Boolean = isControl(x, y, 0f)
+
+        override fun isNear(x: Float, y: Float): Boolean =
+            sideButtons.isBeside(x, y, view.pictureEdges, dp(NEAR_DP)) || isControl(x, y, dp(NEAR_DP).toFloat())
+    }
+
     /** 焦點不在遠端畫面上（選單、輸入框）時的實體鍵盤。回 true 代表用掉了 */
     fun onKeyElsewhere(event: KeyEvent): Boolean {
         if (view.isFocused) return false
@@ -1473,6 +1504,7 @@ class SessionScreen(
             updateCovered()
         }
         view.onPictureChanged = { placeSideButtons() }
+        view.controls = appControls
         applySettings()
     }
 
@@ -1481,6 +1513,9 @@ class SessionScreen(
         const val HANDLE_ALPHA = 0.6f
         const val HANDLE_ALPHA_WITH_MOUSE = 0.35f
         const val NOTICE_MS = 8000L
+
+        /** 黑邊裡離 App 的按鈕多近時，系統的滑鼠指標就留著 */
+        const val NEAR_DP = 24
         const val NAME_SP = 15f
         const val NAME_MIN_SCALE = 0.72f
 

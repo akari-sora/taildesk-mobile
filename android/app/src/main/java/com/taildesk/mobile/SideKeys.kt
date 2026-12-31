@@ -48,6 +48,20 @@ object SideKeys {
         }
         return null
     }
+
+    /**
+     * (x, y) 是不是在按鈕那一段的黑邊裡，從畫面的邊一直到按鈕。滑鼠要走過這一段才點得到按鈕，指標不能藏起來。
+     * [slop] 是兩頭各多算多少。
+     */
+    fun isBeside(x: Float, y: Float, spot: Spot?, picture: Edges?, length: Int, slop: Int): Boolean {
+        if (spot == null || picture == null) return false
+        fun along(at: Float, start: Int) = at >= start - slop && at < start + length + slop
+        return when (spot.side) {
+            Side.LEFT -> x < picture.left && along(y, spot.y)
+            Side.RIGHT -> x >= picture.right && along(y, spot.y)
+            Side.BOTTOM -> y >= picture.bottom && along(x, spot.x)
+        }
+    }
 }
 
 /** 小窗（子母畫面）的長寬比 */

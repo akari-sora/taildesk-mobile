@@ -7,12 +7,18 @@ shows a session with the test host, and compares the host's log with what was pr
     hardware_input.py --serial emulator-5554 --host http://localhost:18443 [--platform windows|macos] [CASE ...]
 
 The app has to be connected to the test host already, and --host has to reach the host's /test/ pages.
+The cases letterbox and margin_buttons run only when named: use a full-screen landscape
+1920x1080 emulator and the test host --size 1512x982, with its default cursor.
+It verifies real mouse motion, pointer icon state, buttons and scrolling on both
+margins; --screenshots records the actual rendered cursor for visual inspection.
 The case japanese runs only when it is named. It needs Gboard with Japanese (QWERTY) next to English, English chosen,
 and "Type through this device's input method" switched on in the app.
 Exit code 0: every case passed.
 """
 import argparse
 import json
+import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -168,7 +174,9 @@ class Run:
     def go_to(self, x, y):
         """Moves the mouse to a place on the host's screen. Android accelerates the pointer, so look where it is"""
         self.mouse.move(-2, 2, steps=3)
-        for _ in range(60):
+        # Large letterboxes and low emulator pointer acceleration can take
+        # more than 60 corrections to return from the screen edge.
+        for _ in range(180):
             time.sleep(0.03)
             moves = [e for e in map(json.loads, self.get(f"/test/log?from={max(0, self.state()['log'] - 5)}").splitlines())
                      if e["op"] == "move"]
@@ -275,6 +283,69 @@ class Run:
             self.check(f"corner {name}", moves[-1] if moves else None, wanted)
             self.check(f"corner {name}: no button", self.buttons(log), [])
 
+    def case_letterbox(self):
+        """The reported 1920x1080 / 1512x982 mismatch, including an unhandled right-edge wheel."""
+        host_size = self.state()["size"]
+        display = re.search(r"cur=(\d+)x(\d+)", self.adb("dumpsys", "window", "displays"))
+        if not display or tuple(map(int, display.groups())) != (1920, 1080) or host_size != [1512, 982]:
+            raise RuntimeError("letterbox requires fullscreen 1920x1080 and test-host --size 1512x982")
+
+        def icon():
+            match = re.search(r"mPointerIconType=(\w+)", self.adb("dumpsys", "input"))
+            if not match:
+                raise RuntimeError("device does not expose mPointerIconType; cannot verify cursor")
+            return match.group(1)
+
+        def at_edge(side, position):
+            return abs(position[0] - side) < .002 and abs(position[1] - height) < .06
+
+        def screenshot(name):
+            if self.args.screenshots:
+                folder = pathlib.Path(self.args.screenshots)
+                folder.mkdir(parents=True, exist_ok=True)
+                raw = subprocess.check_output(["adb", "-s", self.args.serial, "exec-out", "screencap", "-p"])
+                (folder / (name + ".png")).write_bytes(raw)
+
+        # The app has its own buttons in the middle of the right margin
+        height = .15
+        for name, dx, edge in [("left", -90, 0.0), ("right", 90, 1.0)]:
+            self.go_to(.5, height)
+            self.check(f"{name}: system pointer visible in picture", icon(), "ARROW")
+            log = self.received(lambda: self.mouse.move(dx, 0, steps=30))
+            moves = [e for e in log if e["op"] == "move"]
+            self.check(f"{name}: hover clamps to edge",
+                       bool(moves) and at_edge(edge, (moves[-1]["x"], moves[-1]["y"])), True)
+            self.check(f"{name}: system pointer hidden in margin", icon(), "NULL")
+            self.check(f"{name}: hovering presses nothing", self.buttons(log), [])
+            screenshot("letterbox-" + name)
+            log = self.received(lambda: self.mouse.click("RIGHT"))
+            self.check(f"{name}: exactly one right-click", self.buttons(log), [("down", 2), ("up", 2)])
+            clicks = [e for e in log if e["op"] == "button-down"]
+            self.check(f"{name}: click stays on clamped edge",
+                       len(clicks) == 1 and at_edge(edge, (clicks[0]["x"], clicks[0]["y"])), True)
+            log = self.received(lambda: self.mouse.wheel(-1), wait=1)
+            wheels = [e for e in log if e["op"] == "wheel"]
+            self.check(f"{name}: exactly one wheel notch", [round(e["dy"]) for e in wheels], [120])
+            self.check(f"{name}: wheel stays on clamped edge",
+                       len(wheels) == 1 and wheels[0]["at"] is not None and
+                       at_edge(edge, wheels[0]["at"]), True)
+        self.go_to(.5, .5)
+        self.check("after returning to picture: system pointer restored", icon(), "ARROW")
+        screenshot("letterbox-restored")
+
+    def case_margin_buttons(self):
+        """The buttons of the app in the right margin: pointer visible on the way there, nothing but the shortcut for the host"""
+        icon = lambda: re.search(r"mPointerIconType=(\w+)", self.adb("dumpsys", "input")).group(1)
+        self.go_to(.5, .5)
+        self.received(lambda: self.mouse.move(90, 0, steps=30))
+        # At the edge of the screen, next to the column of buttons
+        self.check("system pointer visible beside the buttons", icon() == "NULL", False)
+        self.received(lambda: self.mouse.move(-6, 0, steps=8))
+        log = self.received(lambda: self.mouse.wheel(-1), wait=1)
+        self.check("wheel over a button: nothing", [e["op"] for e in log if e["op"] in ("wheel", "move")], [])
+        log = self.received(lambda: self.mouse.click("RIGHT"))
+        self.check("right click on a button: nothing", (self.buttons(log), [e for e in log if e["op"] == "move"]), ([], []))
+
     def case_buttons(self):
         self.go_to(0.5, 0.5)
         for name, number in [("LEFT", 0), ("MIDDLE", 1), ("RIGHT", 2), ("SIDE", 3), ("EXTRA", 4)]:
@@ -343,6 +414,63 @@ class Run:
         self.received(toggle)
         self.check("released again", self.captured(), False)
 
+    def case_unlock_first_action(self):
+        """After capture, click/wheel at the restored system pointer without moving it first."""
+        def toggle():
+            self.keyboard.press("LEFTCTRL", "LEFTALT", "LEFTSHIFT", "Z")
+
+        def near_center(x, y):
+            return abs(x - 0.5) < 0.06 and abs(y - 0.5) < 0.06
+
+        # Exercise the two first-event paths separately. A hover from the first
+        # click must not make the later scroll test pass accidentally.
+        for kind, action in [("right click", lambda: self.mouse.click("RIGHT")),
+                             ("wheel", lambda: self.mouse.wheel(-1))]:
+            self.go_to(0.5, 0.5)
+            self.received(toggle)
+            self.check(f"{kind}: locked", self.captured(), True)
+            log = self.received(lambda: self.mouse.move(-60, -60, steps=80))
+            moves = [e for e in log if e["op"] == "move"]
+            self.check(f"{kind}: moved far while locked",
+                       bool(moves) and moves[-1]["x"] < 0.15 and moves[-1]["y"] < 0.15, True)
+            self.received(toggle)
+            self.check(f"{kind}: released", self.captured(), False)
+            # Deliberately no mouse.move() between unlock and the action.
+            log = self.received(action)
+            if kind == "right click":
+                self.check("first unlocked right click: once", self.buttons(log), [("down", 2), ("up", 2)])
+                events = [e for e in log if e["op"] == "button-down"]
+                self.check("first unlocked right click: restored position",
+                           bool(events) and near_center(events[0]["x"], events[0]["y"]), True)
+            else:
+                events = [e for e in log if e["op"] == "wheel"]
+                self.check("first unlocked wheel: once", [round(e["dy"]) for e in events], [120])
+                self.check("first unlocked wheel: restored position",
+                           bool(events) and events[0]["at"] is not None and near_center(*events[0]["at"]), True)
+
+    def case_unlock_touchpad(self):
+        """After capture, a two-finger scroll without moving the pointer first scrolls where the pointer is"""
+        pad = Touchpad(self.args.serial)
+        time.sleep(1.5)
+        try:
+            self.go_to(0.5, 0.5)
+            self.received(lambda: self.keyboard.press("LEFTCTRL", "LEFTALT", "LEFTSHIFT", "Z"))
+            self.check("touchpad after unlock: locked", self.captured(), True)
+            moves = [e for e in self.received(lambda: self.mouse.move(-60, -60, steps=80)) if e["op"] == "move"]
+            self.check("touchpad after unlock: moved far while locked",
+                       bool(moves) and moves[-1]["x"] < 0.15 and moves[-1]["y"] < 0.15, True)
+            self.received(lambda: self.keyboard.press("LEFTCTRL", "LEFTALT", "LEFTSHIFT", "Z"))
+            self.check("touchpad after unlock: released", self.captured(), False)
+            log = self.received(lambda: pad.fingers([(45, 45), (60, 45)], [(45, 25), (60, 25)]), wait=1.0)
+            wheels = [e for e in log if e["op"] == "wheel"]
+            self.check("touchpad after unlock: scrolls", sum(e["dy"] for e in wheels) > 60, True)
+            self.check("touchpad after unlock: where the pointer is",
+                       bool(wheels) and wheels[0]["at"] is not None and
+                       all(abs(v - 0.5) < 0.06 for v in wheels[0]["at"]), True)
+            self.check("touchpad after unlock: presses nothing", self.buttons(log), [])
+        finally:
+            pad.close()
+
     def captured(self):
         """Android captures the pointer a moment after the app asks, and lets go a moment after"""
         time.sleep(0.5)
@@ -409,6 +537,7 @@ def main():
     parser.add_argument("--serial", required=True)
     parser.add_argument("--host", default="http://localhost:18443")
     parser.add_argument("--platform", default="windows", choices=["windows", "macos", "linux"])
+    parser.add_argument("--screenshots", help="directory for letterbox visual proof PNGs")
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
     names = [n[5:] for n in Run.__dict__ if n.startswith("case_")]
@@ -417,7 +546,7 @@ def main():
         parser.error(f"unknown case {', '.join(sorted(unknown))}; there are {', '.join(names)}")
     run = Run(args)
     try:
-        for name in args.cases or [n for n in names if n != "japanese"]:
+        for name in args.cases or [n for n in names if n not in {"japanese", "letterbox", "margin_buttons"}]:
             getattr(run, "case_" + name)()
     finally:
         run.close()

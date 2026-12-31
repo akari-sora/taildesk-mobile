@@ -29,6 +29,10 @@ class SideButtons(private val activity: Activity, private val row: LinearLayout,
 
     val isShown: Boolean get() = spot != null
 
+    /** 滑鼠在按鈕那一段的黑邊裡：從畫面的邊到按鈕都算 */
+    fun isBeside(x: Float, y: Float, picture: SideKeys.Edges?, slop: Int): Boolean =
+        SideKeys.isBeside(x, y, spot, picture, COUNT * size + (COUNT - 1) * gap, slop)
+
     /** 重新決定放哪裡；[allowed] 是 false 就收起來。回傳有沒有變 */
     fun update(allowed: Boolean, width: Int, height: Int, picture: SideKeys.Edges?, safe: SideKeys.Edges): Boolean {
         val length = COUNT * size + (COUNT - 1) * gap

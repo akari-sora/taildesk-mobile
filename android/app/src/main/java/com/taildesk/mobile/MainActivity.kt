@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -166,6 +167,9 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         (session.isOpen && !files.isOpen && session.onKeyElsewhere(event)) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        super.dispatchGenericMotionEvent(event) || (session.isOpen && session.onUnhandledMouseScroll(event))
 
     /** 返回鍵：設定頁關掉；工作階段裡一層一層退，見 [SessionScreen.onBack]；連線頁先收表單；其他照系統原本的行為 */
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")

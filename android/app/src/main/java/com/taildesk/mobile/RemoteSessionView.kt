@@ -89,6 +89,11 @@ class RemoteSessionView @JvmOverloads constructor(
      * 打開之前先 [releaseHeldInput]，按著的東西才放得開。
      */
     var viewOnly = false
+        set(value) {
+            field = value
+            // 之後收不到滑鼠，藏在黑邊的系統指標要先還回來
+            if (value) leaveAbsoluteMouse()
+        }
 
     /** 要送輸入時用的工作階段 */
     private val input: SessionHandle? get() = if (viewOnly) null else session
@@ -113,10 +118,7 @@ class RemoteSessionView @JvmOverloads constructor(
     private var streamFrameRate = 0
     private var cursorEmbedded = false
 
-    /** 游標由誰指：手指和鎖住的滑鼠看我們畫的箭頭，沒鎖住的滑鼠看系統的指標。同一時間只有一個 */
-    private enum class Pointing { FINGER, MOUSE, LOCKED_MOUSE }
-
-    private var pointing = Pointing.FINGER
+    private var pointing = CursorPresentation.FINGER
 
     /** 主機的游標形狀，換成系統指標的種類 */
     private var hostCursorType = CursorShapes.TYPE_ARROW
@@ -341,6 +343,7 @@ class RemoteSessionView @JvmOverloads constructor(
             // 影像大小留著：最後一張畫面還在後面，歸零會把它拉滿整頁。下一個工作階段的第一張會換掉
             cursorEmbedded = false
             hostCursorType = CursorShapes.TYPE_ARROW
+            pointWith(CursorPresentation.FINGER)
             updatePointerIcon()
             resetPosition()
             wantEveryPointerEvent(false)
@@ -408,11 +411,12 @@ class RemoteSessionView @JvmOverloads constructor(
     fun setCursorShape(name: String) {
         hostCursorType = CursorShapes.iconType(name)
         updatePointerIcon()
+        if (pointing == CursorPresentation.MOUSE_EDGE) invalidate()
     }
 
     private fun updatePointerIcon() {
-        // 主機已經把游標畫進影像：系統的指標藏起來，不然會有兩個
-        val type = if (cursorEmbedded) CursorShapes.TYPE_NULL else hostCursorType
+        // 主機已畫游標或絕對滑鼠在黑邊：藏起系統指標，顯示主機的實際位置。
+        val type = pointing.systemIcon(hostCursorType, cursorEmbedded)
         pointerIcon = PointerIcon.getSystemIcon(context, type)
     }
 
@@ -476,6 +480,8 @@ class RemoteSessionView @JvmOverloads constructor(
             videoHeight = if (on) DEMO_VIDEO_HEIGHT else 0
         }
         cursorEmbedded = false
+        pointWith(CursorPresentation.FINGER)
+        updatePointerIcon()
         cursorX = 0.5f
         cursorY = 0.5f
         rippleKind = RIPPLE_NONE
@@ -569,6 +575,8 @@ class RemoteSessionView @JvmOverloads constructor(
     private fun onZoomChanged() {
         applyZoomTransform()
         applyChildTransform()
+        // 滑鼠沒動，畫面也可能變大到蓋住黑邊，或縮回去露出黑邊
+        if (followsMouse) presentMouse()
         postInvalidateOnAnimation()
     }
 
@@ -654,8 +662,8 @@ class RemoteSessionView @JvmOverloads constructor(
         }
 
         // 本地畫游標，不用等影像（offer 裡 showCursor = false）。主機自己畫進影像時不畫，
-        // 滑鼠沒鎖住時系統已經有一個指標，也不畫
-        if (!cursorEmbedded && pointing != Pointing.MOUSE) {
+        // 絕對滑鼠在影像內用系統指標；黑邊則顯示遠端實際夾住的位置，不多畫一個箭頭。
+        if (pointing.drawsLocal(hostCursorType, cursorEmbedded)) {
             canvas.save()
             canvas.translate(px, py)
             canvas.drawPath(cursorPath, cursorOutlinePaint)
@@ -904,7 +912,7 @@ class RemoteSessionView @JvmOverloads constructor(
         if (!acceptsInput) return false
         if (hardware.isMouse(event)) return hardware.onMouseMotion(event)
         if (!StylusLogic.isStylus(event.getToolType(0))) return super.onHoverEvent(event)
-        pointWith(Pointing.FINGER)
+        pointWith(CursorPresentation.FINGER)
         // 手指拖曳中懸停不搶游標；ENTER 和 MOVE 都移，進場第一點就跟上
         if (StylusLogic.hoverShouldMove(stylusButton >= 0, gesture.isGestureActive) &&
             (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE ||
@@ -1029,7 +1037,7 @@ class RemoteSessionView @JvmOverloads constructor(
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) takeFocus()
         if (hardware.isMouse(event)) return viewOnly || hardware.onMouseTouch(event)
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) pointWith(Pointing.FINGER)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) pointWith(CursorPresentation.FINGER)
         // 只看不動時，筆和手指一樣用來縮放和平移
         if (!viewOnly && handleStylusEvent(event)) return true
         if (swallowFingersUntilAllLifted) {
@@ -1130,11 +1138,37 @@ class RemoteSessionView @JvmOverloads constructor(
         return super.onGenericMotionEvent(event)
     }
 
+    /**
+     * Recover only an unhandled absolute mouse wheel over a real letterbox.
+     * [HardwareInput.onMouseMotion] leaves out the controls of the app, as it does for every other wheel event.
+     */
+    fun forwardUnhandledEdgeScroll(event: MotionEvent): Boolean {
+        if (!acceptsInput || !isShown || !hasWindowFocus() || hasPointerCapture() ||
+            event.actionMasked != MotionEvent.ACTION_SCROLL || !hardware.isMouse(event) || picture.isEmpty) return false
+        val location = IntArray(2)
+        getLocationInWindow(location)
+        val x = event.x - location[0]
+        val y = event.y - location[1]
+        if (!MouseMath.isVisibleLetterboxTarget(
+                x, y, width.toFloat(), height.toFloat(), coveredBottom.toFloat(),
+                picture.left.toFloat(), picture.top.toFloat(), picture.width().toFloat(), picture.height().toFloat()
+            )) return false
+        val local = MotionEvent.obtain(event)
+        return try {
+            local.offsetLocation(-location[0].toFloat(), -location[1].toFloat())
+            hardware.onMouseMotion(local)
+        } finally {
+            local.recycle()
+        }
+    }
+
     override fun onCapturedPointerEvent(event: MotionEvent): Boolean = hardware.onLockedPointer(event)
 
     override fun onPointerCaptureChange(hasCapture: Boolean) {
         super.onPointerCaptureChange(hasCapture)
-        pointWith(if (hasCapture) Pointing.LOCKED_MOUSE else Pointing.FINGER)
+        // Android may keep its system pointer hidden after release until the
+        // first absolute event. Keep drawing our last position during that gap.
+        pointWith(if (hasCapture) CursorPresentation.LOCKED_MOUSE else CursorPresentation.FINGER)
         hardware.onLockChanged(hasCapture)
     }
 
@@ -1151,6 +1185,7 @@ class RemoteSessionView @JvmOverloads constructor(
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) leaveAbsoluteMouse()
         hardware.onWindowFocus(hasWindowFocus)
     }
 
@@ -1163,15 +1198,22 @@ class RemoteSessionView @JvmOverloads constructor(
     /** 有工作階段（或示範）時才收實體鍵盤和滑鼠 */
     val acceptsInput: Boolean get() = (session != null || demoMode) && !viewOnly
 
-    private fun pointWith(what: Pointing) {
+    private fun pointWith(what: CursorPresentation) {
         if (pointing == what) return
         pointing = what
+        updatePointerIcon()
         invalidate()
+    }
+
+    /** 離開 View 時不用藏住本機指標；若正在鎖定，不讓遲到的 hover exit 改變模式。 */
+    fun leaveAbsoluteMouse() {
+        mouseX = Float.NaN
+        pointWith(pointing.mouseExit())
     }
 
     /** 滑鼠在 View 的 ([viewX], [viewY])：主機的游標直接到那裡，放大時畫面跟著平移 */
     fun pointAt(viewX: Float, viewY: Float) {
-        pointWith(Pointing.MOUSE)
+        if (!viewX.isFinite() || !viewY.isFinite() || picture.isEmpty || width <= 0 || height <= 0) return
         val x = MouseMath.hostFraction(viewX, width.toFloat(), picture.left.toFloat(), picture.width().toFloat())
         val y = MouseMath.hostFraction(viewY, height.toFloat(), picture.top.toFloat(), picture.height().toFloat())
         cursorX = x
@@ -1181,8 +1223,36 @@ class RemoteSessionView @JvmOverloads constructor(
             panFractionY = MouseMath.panForPointer(y, zoomScale, roomY)
             onZoomChanged()
         }
+        mouseX = viewX
+        mouseY = viewY
+        presentMouse()
         input?.use { NativeBridge.pointerMove(it, cursorX, cursorY) }
+        if (pointing == CursorPresentation.MOUSE_EDGE) postInvalidateOnAnimation()
     }
+
+    /** 沒鎖住的滑鼠在這個 View 的哪裡；離開了是 NaN */
+    private var mouseX = Float.NaN
+    private var mouseY = Float.NaN
+
+    val followsMouse: Boolean get() = pointing.followsMouse
+
+    /** 滑鼠在黑邊就換成我們畫的箭頭，停在電腦的游標真正的位置。旁邊有 App 的按鈕時留著系統的，才看得到自己指著哪裡 */
+    private fun presentMouse() {
+        if (mouseX.isNaN()) return
+        val inLetterbox = MouseMath.isInLetterbox(mouseX, width.toFloat(), picture.left.toFloat(), picture.width().toFloat()) ||
+            MouseMath.isInLetterbox(mouseY, height.toFloat(), picture.top.toFloat(), picture.height().toFloat())
+        pointWith(CursorPresentation.absolute(inLetterbox && controls?.isNear(mouseX, mouseY) != true))
+    }
+
+    /** 蓋在畫面上的 App 按鈕；座標是這個 View 裡的 */
+    interface Controls {
+        fun isOver(x: Float, y: Float): Boolean
+        fun isNear(x: Float, y: Float): Boolean
+    }
+
+    var controls: Controls? = null
+
+    fun isOverControl(x: Float, y: Float): Boolean = controls?.isOver(x, y) == true
 
     /** 鎖住的滑鼠移動了幾個像素 */
     fun nudge(dxPx: Float, dyPx: Float) {
@@ -1210,7 +1280,7 @@ class RemoteSessionView @JvmOverloads constructor(
         val px = picture.left + cursorX * picture.width()
         val py = picture.top + cursorY * picture.height()
         applyPinch(GestureLogic.Action.Pinch(px, py, px, py, span = factor, lastSpan = 1f))
-        if (pointing == Pointing.MOUSE) {
+        if (followsMouse) {
             panFractionX = MouseMath.panForPointer(cursorX, zoomScale, roomX)
             panFractionY = MouseMath.panForPointer(cursorY, zoomScale, roomY)
             onZoomChanged()

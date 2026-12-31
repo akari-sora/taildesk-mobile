@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (29 December 2026)
+## 0.4.0 (31 December 2026)
 
 Everything new here was tried only in an emulator so far; [docs/TESTED.md](docs/TESTED.md) says what exactly.
 
@@ -25,7 +25,9 @@ Everything new here was tried only in an emulator so far; [docs/TESTED.md](docs/
 
 - Some decoders refuse the settings for low delay, and the picture never appeared: seen on a Huawei MatePad Pro 2021 with HarmonyOS 4.2 ([#17](https://github.com/akari-sora/taildesk-mobile/issues/17)). The app now tries again without them, and asks for no more than the decoder accepted for the rest of the connection.
 - The menu moved under your finger when a note appeared above it or went away. The notes are below the menu now.
-- A click with a real mouse on a button of the app, such as the floating bar, also clicked on the computer behind it. Now only the button gets it.
+- A click with a real mouse on a button of the app, such as the floating bar, also clicked on the computer behind it, and the wheel over it scrolled there. Now both stay in the app.
+- With a real mouse in the black edge there was an arrow in the edge, while the cursor of the computer stood at the edge of the picture. Now the arrow is where the cursor of the computer is ([#16](https://github.com/akari-sora/taildesk-mobile/issues/16)). Near a button of the app the usual pointer stays, so that you see what you point at.
+- After you let go of the locked mouse, a click, the wheel or a two-finger scroll went to where the cursor had been while it was locked, until you moved the mouse. Now it goes to where the pointer is.
 - On Android 11 the first tap after connecting did nothing but bring back the navigation bar, which then stayed and covered the lower edge.
 
 ### iPhone and iPad

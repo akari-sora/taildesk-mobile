@@ -154,16 +154,20 @@ class HardwareInput(private val view: RemoteSessionView) {
 
     /** 移動、滾輪、按鍵：onHoverEvent 和 onGenericMotionEvent 都到這裡 */
     fun onMouseMotion(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> view.pointAt(event.x, event.y)
-            MotionEvent.ACTION_SCROLL -> scroll(event)
-            // 離開時沒有新的位置；按下和放開只看 buttonState
-            MotionEvent.ACTION_HOVER_EXIT -> return true
-            MotionEvent.ACTION_BUTTON_PRESS -> if (buttons.isPressElsewhere(event.actionButton)) return true
-            else -> Unit
-        }
-        updateButtons(event)
-        listener?.onMouseUsed()
+        val action = event.actionMasked
+        // App 自己的按鈕不收這兩種，Android 就往下傳到這裡；那不是在點電腦、捲電腦
+        if ((action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) &&
+            buttons.isElsewhere(event.actionButton)
+        ) return true
+        if (action == MotionEvent.ACTION_SCROLL && view.isOverControl(event.x, event.y)) return true
+        MouseMath.absoluteMotion(
+            action,
+            point = { view.pointAt(event.x, event.y) },
+            scroll = { scroll(event) },
+            buttons = { updateButtons(event) },
+            mouseUsed = { listener?.onMouseUsed() },
+            leave = { view.leaveAbsoluteMouse() }
+        )
         return true
     }
 
@@ -172,8 +176,12 @@ class HardwareInput(private val view: RemoteSessionView) {
         val action = event.actionMasked
         buttons.onTouch(action)
         if (action == MotionEvent.ACTION_DOWN && event.buttonState == 0 && !buttons.anyHeld) {
-            // 指標已經在這裡，不用移動；接下來的移動是捲動，不是拖曳
-            touchpad.down(event.x, event.y)
+            // 接下來的移動是捲動，不是拖曳
+            MouseMath.touchpadDown(
+                view.followsMouse,
+                point = { view.pointAt(event.x, event.y) },
+                start = { touchpad.down(event.x, event.y) }
+            )
             return true
         }
         if (touchpad.isActive) {

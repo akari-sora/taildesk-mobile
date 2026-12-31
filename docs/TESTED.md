@@ -2,9 +2,9 @@
 
 This page says what was tried on what, so that you do not have to guess. "Not recorded" means: there is no record in this repository.
 
-## Version 0.4.0, 29 December 2026
+## Version 0.4.0, 31 December 2026
 
-**Automatic tests:** 173 for the core, 406 for the Android logic. On GitLab, `core` and `android` passed on 27 December for the state of that day (`9b5341e`). The iOS app has no changes and was neither built nor tested for this version.
+**Automatic tests:** 173 for the core, 418 for the Android logic. On GitLab, `core` and `android` passed on 29 December for the state before the last changes to the mouse (`b909563`). The iOS app has no changes and was neither built nor tested for this version.
 
 **Nothing of what is new was tried on a real phone or with a real computer.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build. The test host notes the size and checksum of the files it receives and lists the input.
 
@@ -22,7 +22,17 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 
 **Update from 0.3.2:** two computers were saved in the published 0.3.2, signed again with a test key, because the real one is not on the computer that did this. After installing 0.4.0 over it both were still in the list, and the one that was online connected with its saved token.
 
-**Mouse and keyboard** (a virtual USB mouse and keyboard, screen 1920 × 1080 with black bars left and right): typing, Ctrl+C, clicks with five buttons, the wheel, dragging and the locked mouse arrive as they should. These are the cases of `tools/test-host/android/hardware_input.py`, brought to Android 11 for this; those for the corners, the touchpad and unplugging were left out. In the black bar the pointer of the computer stays at the edge of the picture, as before. A click on *Show desktop* sends only the shortcut; until it was repaired in this version, the computer got a click as well. Dragging from the picture onto a button does not press the button.
+**Mouse and keyboard** (a virtual USB mouse and keyboard, screen 1920 × 1080 with black bars left and right): typing, Ctrl+C, clicks with five buttons, the wheel, dragging and the locked mouse arrive as they should. These are the cases of `tools/test-host/android/hardware_input.py`, brought to Android 11 for this; those for the corners, the touchpad and unplugging were left out. A click on *Show desktop* sends only the shortcut; until it was repaired in this version, the computer got a click as well. Dragging from the picture onto a button does not press the button.
+
+**The mouse in the black edges and after unlocking** ([#16](https://github.com/akari-sora/taildesk-mobile/issues/16)): the screen of the reporter, 1920 × 1080 with a picture of 1512 × 982, on Android 11, with a virtual USB mouse, keyboard and touchpad.
+
+- In the edge the arrow stands where the cursor of the computer is, at the edge of the picture. A right click and one notch of the wheel arrive there, once each.
+- Beside the four buttons in the edge the usual pointer stays visible. The wheel over a button, or over the note about something copied on the computer, sends nothing.
+- Lock the mouse, move far away, unlock, and then without moving: a right click, the wheel and a two-finger scroll of the touchpad arrive where the pointer is, not where the cursor was while locked.
+
+The repair without the rest of this version, on top of 0.3.2, passed 27 checks of the edges and of the first click and wheel after unlocking on 29 December, in an Android 14 emulator (ARM64) with the test host as Windows. Of the larger set in `tools/test-host/android`, 56 of 58 passed there; the two that failed, taps on a touchpad, fail with 0.3.2 as well.
+
+**Not tried with the mouse:** the device of the reporter, zoom together with the edges, a cursor that the computer draws into the picture, and TailRemote itself.
 
 **Compared with 0.3.0 in the same emulator** (eight cold starts each, twice): opening the app takes 4.4 to 4.5 s instead of 5.0 to 5.5 s, and it needs 23 MB of memory instead of 25.5 MB. A phone is many times faster than this emulator, so only the relation means something. Delay of the picture and battery were not measured.
 
@@ -36,6 +46,8 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 
 - All 159 core tests and 330 Android unit tests passed. The wake tests cover returning before or after the original two-minute deadline and a wake request sent while the app was away. The signed APK was installed over 0.3.1 in emulators with Android 10 and Android 16; it opened, went to the home screen and came back without a crash. No real phone was used, and no computer was really woken.
 - The iOS logic tests passed on an iPhone 17e simulator running iOS 27.1 before the version bump. The cancellation test that failed on iOS 18.5 in 0.3.1 has not been rerun on 18.5.
+
+**Independent field report, 28 December 2026 ([issue #16](https://github.com/akari-sora/taildesk-mobile/issues/16#issuecomment-8153392436)).** A Sunniwell Z96A (RK3568, Android 11, 1920×1080, no touchscreen), USB keyboard/mouse and TailRemote 2.5.0: the reporter upgraded from 0.2.1 to the published 0.3.2 APK and injected relative mouse and keyboard events through the device's input path. Both ordinary mouse pointing and pointer capture (Ctrl+Alt+Shift+Z) worked; no TailDesk exception was reported. This is independent user evidence, not a maintainer-run full compatibility test. Aspect-fit margins were expected for the 1512×982 stream; the system pointer returned on the first movement after unlocking. The 2.5.0 warning remains until broader compatibility is checked.
 
 ## Version 0.3.1, 26 December 2026
 
