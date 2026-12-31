@@ -167,8 +167,12 @@ class HardwareInput(private val view: RemoteSessionView) {
     fun onMouseTouch(event: MotionEvent): Boolean {
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN && event.buttonState == 0 && !buttons.anyHeld) {
-            // 指標已經在這裡，不用移動；接下來的移動是捲動，不是拖曳
-            touchpad.down(event.x, event.y)
+            // 接下來的移動是捲動，不是拖曳。先同步絕對位置：解鎖後第一個
+            // 事件可能就是這個手勢，不同步捲動會落在舊的鎖定位置
+            MouseMath.beginTouchpadGesture(
+                point = { view.pointAt(event.x, event.y) },
+                down = { touchpad.down(event.x, event.y) }
+            )
             return true
         }
         if (touchpad.isActive) {

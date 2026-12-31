@@ -106,6 +106,16 @@ class MouseLogicTest {
     }
 
     @Test
+    fun aTouchpadGestureAfterUnlockSyncsThePointerBeforeScrolling() {
+        val order = mutableListOf<String>()
+        MouseMath.beginTouchpadGesture(
+            point = { order += "point" },
+            down = { order += "down" }
+        )
+        assertEquals(listOf("point", "down"), order)
+    }
+
+    @Test
     fun unhandledWheelFallbackTargetsOnlyVisibleLetterbox() {
         fun target(x: Float, y: Float, covered: Float = 0f, pictureWidth: Float = 1663f) =
             MouseMath.isVisibleLetterboxTarget(x, y, 1920f, 1080f, covered, 128f, 0f, pictureWidth, 1080f)

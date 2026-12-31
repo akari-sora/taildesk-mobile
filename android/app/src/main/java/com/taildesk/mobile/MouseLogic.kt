@@ -110,6 +110,16 @@ object MouseMath {
     }
 
     /**
+     * A touchpad gesture can be the first absolute event after pointer
+     * capture ends. Synchronize the restored pointer position before the
+     * gesture starts so its scroll does not land at the old locked position.
+     */
+    inline fun beginTouchpadGesture(point: () -> Unit, down: () -> Unit) {
+        point()
+        down()
+    }
+
+    /**
      * 滑鼠在 View 的這個位置，指的是遠端畫面的哪裡（0 到 1，一個軸）。
      * 畫面比 View 小（有黑邊）時照實際位置，黑邊上夾到邊緣；放大到比 View 大時，
      * 滑鼠從 View 的一邊移到另一邊就走完整個遠端畫面，畫面跟著平移（[panForPointer]），不必先拖。

@@ -31,6 +31,9 @@ class ClipboardPanel(
 
     val hasHostText: Boolean get() = hostClipboard.hasText
 
+    /** The host-copied notice bar, for hit testing by the session screen. */
+    val copiedBar: View get() = bar
+
     init {
         page.findViewById<View>(R.id.paste_button).setOnClickListener { paste() }
         page.findViewById<View>(R.id.host_copied_button).setOnClickListener { copyToPhone() }

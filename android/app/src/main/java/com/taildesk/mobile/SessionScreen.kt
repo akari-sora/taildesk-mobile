@@ -1143,7 +1143,8 @@ class SessionScreen(
             return x >= location[0] && x < location[0] + control.width &&
                 y >= location[1] && y < location[1] + control.height
         }
-        if (over(bar) || over(handle) || over(notice) || over(connection) || over(keyPanel)) return false
+        if (over(bar) || over(handle) || over(notice) || over(connection) || over(keyPanel) ||
+            over(clipboard.copiedBar)) return false
         return view.forwardUnhandledEdgeScroll(event)
     }
 
