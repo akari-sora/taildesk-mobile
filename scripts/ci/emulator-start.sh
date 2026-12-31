@@ -16,6 +16,9 @@ export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
 mkdir -p "$ANDROID_AVD_HOME"
 sdkmanager --sdk_root="$ANDROID_HOME" --install emulator platform-tools "$image" < /dev/null > /tmp/sdkmanager.log || { tail -n 20 /tmp/sdkmanager.log; exit 1; }
 avdmanager create avd --force -n ci -k "$image" -d pixel_6 < /dev/null
+# Where the command-line tools are not in cmdline-tools/latest, avdmanager writes this path from the folder above the SDK,
+# and the emulator does not find its system
+sed -i "s#^image\.sysdir\.1 *=.*#image.sysdir.1=${image//;//}/#" "$ANDROID_AVD_HOME/ci.avd/config.ini"
 
 # Its own session, so that it outlives this script
 setsid nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -accel "$accel" \
