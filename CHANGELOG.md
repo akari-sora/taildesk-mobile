@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (1 January 2027)
+
+- **Direct mode works against TailRemote 2.6.0 again.** The host changed how Direct authentication is asked for; the app now asks the host which methods it offers and answers in the new form, and still works with older hosts ([#20](https://github.com/akari-sora/taildesk-mobile/issues/20)). Tailscale connections were not affected.
+
 ## 0.4.0 (31 December 2026)
 
 Everything new here was tried only in an emulator so far; [docs/TESTED.md](docs/TESTED.md) says what exactly.
