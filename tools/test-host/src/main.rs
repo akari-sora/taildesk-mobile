@@ -264,8 +264,12 @@ fn respond(o: &Options, state: &Shared, r: &Request, stream: &TcpStream) -> Resp
     let route = (r.method.as_str(), r.path.as_str());
 
     match route {
+        ("GET", "/api/auth-info") => {
+            return json(json!({"methods": ["code", "credential"]}));
+        }
         ("POST", "/api/auth") => {
-            return if o.token.is_empty() || body["token"] == o.token.as_str() {
+            let presented = if body["method"] == "code" { &body["code"] } else { &body["token"] };
+            return if o.token.is_empty() || *presented == o.token.as_str() {
                 (200, vec![("Set-Cookie", format!("tailremote_token={}; HttpOnly; Path=/", o.token))], vec![])
             } else {
                 status(401)

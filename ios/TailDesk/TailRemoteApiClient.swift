@@ -111,7 +111,16 @@ final class TailRemoteApiClient {
     /// 成功與否只看 HTTP 200，不解析內文（三個平台的內文不一樣）。
     func authenticateIfNeeded(token: String? = nil) async throws {
         guard !isTailscaleServe, let secret = token ?? extractedToken, !secret.isEmpty else { return }
-        let req = try makeRequest(path: "/api/auth", method: "POST", jsonBody: ["token": secret])
+        // TailRemote 2.6+ Direct：/api/auth 依 method 分派，先問 /api/auth-info；
+        // 有 methods 送 {"method":"code","code":...}，舊 host fallback 舊 body。
+        var body: [String: Any] = ["token": secret]
+        if let infoReq = try? makeRequest(path: "/api/auth-info", method: "GET"),
+           let data = try? await send(infoReq),
+           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let methods = json["methods"] as? [Any], !methods.isEmpty {
+            body = ["method": "code", "code": secret]
+        }
+        let req = try makeRequest(path: "/api/auth", method: "POST", jsonBody: body)
         _ = try await send(req)
     }
 

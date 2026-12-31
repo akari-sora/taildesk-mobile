@@ -207,11 +207,27 @@ class TailRemoteApiClient(rawUrl: String) {
         }
     }
 
+    /** TailRemote 2.6+ Direct：/api/auth 依 method 分派，先問 /api/auth-info。
+     *  有 methods 就送 {"method":"code","code":...}；舊 host 無此端點，fallback 舊 body。 */
+    private fun authBody(savedToken: String): JSONObject {
+        val methods = runCatching {
+            val conn = openWithOrigin("/api/auth-info", "GET")
+            try {
+                if (conn.responseCode != 200) return@runCatching null
+                collectCookies(conn)
+                JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).optJSONArray("methods")
+            } finally { conn.disconnect() }
+        }.getOrNull()
+        val hasMethods = methods != null && methods.length() > 0
+        return if (hasMethods) JSONObject().put("method", "code").put("code", savedToken)
+               else JSONObject().put("token", savedToken)
+    }
+
     fun authenticateIfNeeded(savedToken: String? = extractedToken) {
         if (isTailscaleServe || savedToken.isNullOrBlank()) return
         val conn = openWithOrigin("/api/auth", "POST")
         try {
-            val body = JSONObject().put("token", savedToken).toString()
+            val body = authBody(savedToken).toString()
             conn.outputStream.use { it.write(body.toByteArray()) }
             // 成功與否只看 200，不解析內文；Set-Cookie 自己收下，之後這個 client 的請求自己帶回去
             val code = conn.responseCode
