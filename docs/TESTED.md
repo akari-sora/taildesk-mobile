@@ -6,7 +6,7 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 
 **Automatic tests:** 173 for the core, 418 for the Android logic. On GitLab, `core` and `android` passed on 29 December for the state before the last changes to the mouse (`b909563`). The iOS app has no changes and was neither built nor tested for this version.
 
-**Nothing of what is new was tried on a real phone or with a real computer.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build. The test host notes the size and checksum of the files it receives and lists the input.
+**Nothing of what is new was tried on a real phone or with a real computer.** Everything below happened in an Android 11 emulator (x86_64, no hardware acceleration) with the test host as a Mac, in the release build, unless it says otherwise. The test host notes the size and checksum of the files it receives and lists the input.
 
 - Files to the computer: two files chosen in the app, and one through *Share → TailDesk*. The app was sent to the background in between, and the transfer went on. The files on the host are identical (checksum). The network of this emulator sometimes stands still for ten seconds, also for other programs while TailDesk is closed. The test host gives up by then, and the app says that the connection broke off; *Retry* sent the file.
 - Files from the computer: two files, identical, in *Download/TailDesk*. Cancelling a running download leaves no half file behind.
@@ -16,7 +16,7 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 - Direct touch, dragging with it, view only (nothing arrives), small window.
 - Sound switched on during a connection: the host answers the new offer and the connection stays. The emulator has no loudspeaker, so nobody heard it.
 - Ten screens of the demo mode, eight upright and two sideways, and one of them turned back upright: no crash.
-- The first tap after connecting goes to the button that was tapped, and the navigation bar stays away. Until it was repaired in this version, Android 11 took that tap for itself and showed the bar, right over the buttons in the black edge. Seen and repaired only in this emulator; no other version of Android was tried.
+- The first tap after connecting goes to the button that was tapped, and the navigation bar stays away. Until it was repaired in this version, Android 11 took that tap for itself and showed the bar, right over the buttons in the black edge. Seen and repaired only in this emulator; no other version of Android was tried for this.
 
 **The decoder that refuses the settings for low delay** ([#17](https://github.com/akari-sora/taildesk-mobile/issues/17)): the decoder of this emulator refuses them too, with the same message as the tablet, `AMediaCodec_configure failed: media_status_t(-10000)`. The published 0.3.2 shows no picture there, 0.4.0 does. That was H.264. HEVC takes the same way through the code, but the test host does not send it. Nobody has confirmed the repair on the MatePad yet.
 
@@ -29,6 +29,8 @@ This page says what was tried on what, so that you do not have to guess. "Not re
 - In the edge the arrow stands where the cursor of the computer is, at the edge of the picture. A right click and one notch of the wheel arrive there, once each.
 - Beside the four buttons in the edge the usual pointer stays visible. The wheel over a button, or over the note about something copied on the computer, sends nothing.
 - Lock the mouse, move far away, unlock, and then without moving: a right click, the wheel and a two-finger scroll of the touchpad arrive where the pointer is, not where the cursor was while locked.
+
+The same three points hold in an Android 14 emulator (x86_64, no hardware acceleration) with the test host as Windows. It is so slow that keys got lost and a crash of its Bluetooth took the focus away from the app, so the first run failed in 10 places. With Bluetooth off and long waits between the steps, and after two repairs in the test script itself, every one of them passed.
 
 The repair without the rest of this version, on top of 0.3.2, passed 27 checks of the edges and of the first click and wheel after unlocking on 29 December, in an Android 14 emulator (ARM64) with the test host as Windows. Of the larger set in `tools/test-host/android`, 56 of 58 passed there; the two that failed, taps on a touchpad, fail with 0.3.2 as well.
 

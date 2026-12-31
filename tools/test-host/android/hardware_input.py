@@ -336,11 +336,14 @@ class Run:
     def case_margin_buttons(self):
         """The buttons of the app in the right margin: pointer visible on the way there, nothing but the shortcut for the host"""
         icon = lambda: re.search(r"mPointerIconType=(\w+)", self.adb("dumpsys", "input")).group(1)
-        self.go_to(.5, .5)
+        # The middle of the second of four buttons; half way down is the gap between two
+        self.go_to(.5, .47)
         self.received(lambda: self.mouse.move(90, 0, steps=30))
         # At the edge of the screen, next to the column of buttons
         self.check("system pointer visible beside the buttons", icon() == "NULL", False)
-        self.received(lambda: self.mouse.move(-6, 0, steps=8))
+        # In short moves: Android speeds up one long move, and the pointer would end up past the button
+        for _ in range(3):
+            self.received(lambda: self.mouse.move(-5, 0, steps=3))
         log = self.received(lambda: self.mouse.wheel(-1), wait=1)
         self.check("wheel over a button: nothing", [e["op"] for e in log if e["op"] in ("wheel", "move")], [])
         log = self.received(lambda: self.mouse.click("RIGHT"))
@@ -474,7 +477,9 @@ class Run:
     def captured(self):
         """Android captures the pointer a moment after the app asks, and lets go a moment after"""
         time.sleep(0.5)
-        return "Pointer Capture Requested: true" in self.adb("dumpsys", "input")
+        # After an app stopped answering, the dump repeats the state of that moment further down
+        now = re.search(r"Pointer Capture Requested: (\w+)", self.adb("dumpsys", "input"))
+        return now is not None and now.group(1) == "true"
 
     # ---- touchpad ----
 
