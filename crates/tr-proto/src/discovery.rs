@@ -517,18 +517,40 @@ pub fn normalize_origin(address: &str) -> Option<String> {
     Some(format!("{scheme}://{host}{port_part}"))
 }
 
-/// 從位址的 query 取 token：參數名不分大小寫、必須整段等於 `token`
-/// （`xtoken=` 不算），值做 percent-decode（`+` 當空白）。
+/// 從位址取 token：先看 query 的 `token`（不分大小寫、`xtoken=` 不算），
+/// 沒有再看 TailRemote 2.6+ Direct 分享／QR 路徑 `/t/<code>` 或 `/T/<code>`
+/// （排除無短碼配對保留字 `pair` 與多段路徑）。值做 percent-decode（`+` 當空白）。
 pub fn extract_token(address: &str) -> Option<String> {
-    let query = address.split_once('?')?.1.split('#').next().unwrap_or("");
-    for pair in query.split('&') {
-        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if name.eq_ignore_ascii_case("token") {
-            let decoded = percent_decode(value);
-            return if decoded.is_empty() { None } else { Some(decoded) };
+    let trimmed = address.trim();
+    let without_frag = trimmed.split('#').next().unwrap_or("");
+    if let Some((_, query)) = without_frag.split_once('?') {
+        for pair in query.split('&') {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            if name.eq_ignore_ascii_case("token") {
+                let decoded = percent_decode(value);
+                return if decoded.is_empty() { None } else { Some(decoded) };
+            }
         }
     }
-    None
+    let before_query = without_frag.split('?').next().unwrap_or("");
+    let rest = match before_query.split_once("://") {
+        Some((_, after_scheme)) => after_scheme,
+        None => before_query,
+    };
+    let (authority, path) = rest.split_once('/')?;
+    if authority.is_empty() {
+        return None;
+    }
+    let raw = path.strip_prefix("t/").or_else(|| path.strip_prefix("T/"))?;
+    if raw.is_empty() || raw.contains('/') {
+        return None;
+    }
+    let decoded = percent_decode(raw);
+    if decoded.is_empty() || decoded.eq_ignore_ascii_case("pair") {
+        None
+    } else {
+        Some(decoded)
+    }
 }
 
 fn percent_decode(text: &str) -> String {
@@ -833,6 +855,24 @@ mod tests {
         );
         assert_eq!(extract_token("https://desk1.tail1234.ts.net:7443"), None);
         assert_eq!(extract_token("http://192.168.1.10:7444/?token="), None);
+        assert_eq!(
+            extract_token("http://192.168.1.10:7444/t/A3K9M7").as_deref(),
+            Some("A3K9M7")
+        );
+        assert_eq!(
+            extract_token("http://192.168.1.10:7444/T/A3K9M7?id=test#frag").as_deref(),
+            Some("A3K9M7")
+        );
+        assert_eq!(
+            extract_token("192.168.1.10:7444/t/ao-klm7").as_deref(),
+            Some("ao-klm7")
+        );
+        assert_eq!(extract_token("http://192.168.1.10:7444/t/pair"), None);
+        assert_eq!(extract_token("http://192.168.1.10:7444/T/pair"), None);
+        assert_eq!(extract_token("http://192.168.1.10:7444/t/"), None);
+        assert_eq!(extract_token("http://192.168.1.10:7444/t/A3K9M7/"), None);
+        assert_eq!(extract_token("http://192.168.1.10:7444/T/A3K9M7/extra"), None);
+        assert_eq!(extract_token("/t/A3K9M7"), None);
     }
 
     #[test]

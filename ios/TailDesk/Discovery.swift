@@ -327,24 +327,50 @@ enum Discovery {
     }
 
     /**
-     從位址 query 取 token：參數名不分大小寫、必須整段等於 `token`
-     （`xtoken=` 不算），值做 URL 解碼。沒有或空的回 nil。
+     從位址取 token：先看 query 的 `token`（不分大小寫、`xtoken=` 不算），
+     沒有再看 TailRemote 2.6+ Direct 分享／QR 路徑 `/t/<code>` 或 `/T/<code>`
+     （排除無短碼配對保留字 `pair` 與多段路徑）。值做 URL 解碼，沒有或空的回 nil。
      */
     static func extractToken(_ address: String) -> String? {
-        guard let queryStart = address.firstIndex(of: "?") else { return nil }
-        let query = address[address.index(after: queryStart)...]
-            .split(separator: "#").first.map(String.init) ?? ""
-        for pair in query.split(separator: "&") {
-            let name = pair.split(separator: "=", maxSplits: 1).first.map(String.init) ?? ""
-            if name.caseInsensitiveCompare("token") == .orderedSame {
-                let raw = pair.split(separator: "=", maxSplits: 1).dropFirst()
-                    .first.map(String.init) ?? ""
-                let decoded = raw.replacingOccurrences(of: "+", with: " ")
-                    .removingPercentEncoding ?? raw
-                return decoded.isEmpty ? nil : decoded
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let withoutFrag = trimmed.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+            .first.map(String.init) ?? ""
+        if let queryStart = withoutFrag.firstIndex(of: "?") {
+            let query = String(withoutFrag[withoutFrag.index(after: queryStart)...])
+            for pair in query.split(separator: "&") {
+                let name = pair.split(separator: "=", maxSplits: 1).first.map(String.init) ?? ""
+                if name.caseInsensitiveCompare("token") == .orderedSame {
+                    let raw = pair.split(separator: "=", maxSplits: 1).dropFirst()
+                        .first.map(String.init) ?? ""
+                    let decoded = raw.replacingOccurrences(of: "+", with: " ")
+                        .removingPercentEncoding ?? raw
+                    return decoded.isEmpty ? nil : decoded
+                }
             }
         }
-        return nil
+        let beforeQuery = withoutFrag.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+            .first.map(String.init) ?? ""
+        let rest: String
+        if let schemeRange = beforeQuery.range(of: "://") {
+            rest = String(beforeQuery[schemeRange.upperBound...])
+        } else {
+            rest = beforeQuery
+        }
+        guard let slash = rest.firstIndex(of: "/"), slash > rest.startIndex else { return nil }
+        let path = String(rest[slash...])
+        let raw: String
+        if path.hasPrefix("/t/") || path.hasPrefix("/T/") {
+            raw = String(path.dropFirst(3))
+        } else {
+            return nil
+        }
+        guard !raw.isEmpty, !raw.contains("/") else { return nil }
+        let decoded = raw.replacingOccurrences(of: "+", with: " ")
+            .removingPercentEncoding ?? raw
+        if decoded.isEmpty || decoded.caseInsensitiveCompare("pair") == .orderedSame {
+            return nil
+        }
+        return decoded
     }
 
     /// The connection screen uses hostText. Only the session needs the token.
@@ -487,18 +513,42 @@ enum SavedDevices {
         set { UserDefaults.standard.set(newValue, forKey: suffixKey) }
     }
 
-    /// 位址拿掉 token 參數；存下來的只能是沒有 token 的版本
+    /// 位址拿掉 token 參數與 `/t/<code>`、`/T/<code>` 路徑；存下來的只能是沒有 token 的版本
     static func stripToken(_ address: String) -> String {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let queryStart = text.firstIndex(of: "?") else { return text }
-        let base = String(text[..<queryStart])
-        let kept = text[text.index(after: queryStart)...]
+        let withoutFrag: String
+        let frag: String
+        if let fragIdx = text.firstIndex(of: "#") {
+            withoutFrag = String(text[..<fragIdx])
+            frag = String(text[fragIdx...])
+        } else {
+            withoutFrag = text
+            frag = ""
+        }
+        guard let queryStart = withoutFrag.firstIndex(of: "?") else {
+            return stripPathToken(withoutFrag) + frag
+        }
+        let base = stripPathToken(String(withoutFrag[..<queryStart]))
+        let kept = withoutFrag[withoutFrag.index(after: queryStart)...]
             .split(separator: "&")
             .filter { part in
                 let name = part.split(separator: "=").first.map(String.init) ?? ""
                 return name.caseInsensitiveCompare("token") != .orderedSame
             }
-        return kept.isEmpty ? base : base + "?" + kept.joined(separator: "&")
+        return (kept.isEmpty ? base : base + "?" + kept.joined(separator: "&")) + frag
+    }
+
+    private static func stripPathToken(_ beforeQuery: String) -> String {
+        let authorityStart = beforeQuery.range(of: "://")?.upperBound ?? beforeQuery.startIndex
+        guard let slash = beforeQuery[authorityStart...].firstIndex(of: "/"),
+              slash > authorityStart else { return beforeQuery }
+        let path = String(beforeQuery[slash...])
+        guard path.hasPrefix("/t/") || path.hasPrefix("/T/") else { return beforeQuery }
+        let seg = String(path.dropFirst(3))
+        if seg.isEmpty || seg.contains("/") || seg.caseInsensitiveCompare("pair") == .orderedSame {
+            return beforeQuery
+        }
+        return String(beforeQuery[..<slash])
     }
 
     static func defaultName(for address: String) -> String {

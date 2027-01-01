@@ -29,13 +29,29 @@ object SavedHosts {
      */
     fun stripToken(address: String): String {
         val text = address.trim()
-        val queryStart = text.indexOf('?')
-        if (queryStart < 0) return text
-        val base = text.substring(0, queryStart)
-        val kept = text.substring(queryStart + 1)
+        val fragStart = text.indexOf('#')
+        val withoutFrag = if (fragStart < 0) text else text.substring(0, fragStart)
+        val frag = if (fragStart < 0) "" else text.substring(fragStart)
+        val queryStart = withoutFrag.indexOf('?')
+        val beforeQuery = if (queryStart < 0) withoutFrag else withoutFrag.substring(0, queryStart)
+        val base = stripPathToken(beforeQuery)
+        if (queryStart < 0) return base + frag
+        val kept = withoutFrag.substring(queryStart + 1)
             .split('&')
             .filter { it.isNotEmpty() && !it.substringBefore('=').equals("token", ignoreCase = true) }
-        return if (kept.isEmpty()) base else base + "?" + kept.joinToString("&")
+        return (if (kept.isEmpty()) base else base + "?" + kept.joinToString("&")) + frag
+    }
+
+    private fun stripPathToken(beforeQuery: String): String {
+        val schemeEnd = beforeQuery.indexOf("://")
+        val authorityStart = if (schemeEnd >= 0) schemeEnd + 3 else 0
+        val slash = beforeQuery.indexOf('/', authorityStart)
+        if (slash <= authorityStart) return beforeQuery
+        val path = beforeQuery.substring(slash)
+        if (!path.startsWith("/t/") && !path.startsWith("/T/")) return beforeQuery
+        val seg = path.substring(3)
+        if (seg.isEmpty() || seg.contains('/') || seg.equals("pair", ignoreCase = true)) return beforeQuery
+        return beforeQuery.substring(0, slash)
     }
 
     /** 沒給名稱時，從位址猜一個：主機部分（去掉協定、埠和路徑） */
