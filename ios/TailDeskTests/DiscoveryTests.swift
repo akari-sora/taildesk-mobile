@@ -260,7 +260,7 @@ final class DiscoveryTests: XCTestCase {
 
     func testNormalizeMacAcceptsColonAndDash() {
         XCTAssertEqual(Discovery.normalizeMac("aa:bb:cc:dd:ee:01"), "AA:BB:CC:DD:EE:01")
-        XCTAssertEqual(Discovery.normalizeMac("AA-BB-CC-DD-EE-01"), "AA:BB:CC:DD:EE:01")
+        XCTAssertEqual(Discovery.normalizeMac("AA-BB-CC-DD-EE-01"), "AA:BB:CC-DD:EE:01".replacingOccurrences(of: "-", with: ":"))
         XCTAssertNil(Discovery.normalizeMac("00:00:00:00:00:00"))
         XCTAssertNil(Discovery.normalizeMac("FF:FF:FF:FF:FF:FF"))
         XCTAssertNil(Discovery.normalizeMac("aa:bb:cc"))
@@ -279,7 +279,7 @@ final class DiscoveryTests: XCTestCase {
             ),
             Discovery.LanInterface(
                 mac: "3c:22:fb:aa:bb:02", ip: "10.0.0.8",
-                broadcast: "192.168.1.255".isEmpty ? "" : "10.0.0.255", subnet: "10.0.0.0/24"
+                broadcast: "10.0.0.255", subnet: "10.0.0.0/24"
             ),
         ]
         XCTAssertEqual(
