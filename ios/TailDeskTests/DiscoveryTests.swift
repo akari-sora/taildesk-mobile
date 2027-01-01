@@ -260,7 +260,7 @@ final class DiscoveryTests: XCTestCase {
 
     func testNormalizeMacAcceptsColonAndDash() {
         XCTAssertEqual(Discovery.normalizeMac("aa:bb:cc:dd:ee:01"), "AA:BB:CC:DD:EE:01")
-        XCTAssertEqual(Discovery.normalizeMac("AA-BB-CC-DD-EE-01"), "AA:BB:CC-DD:EE:01".replacingOccurrences(of: "-", with: ":"))
+        XCTAssertEqual(Discovery.normalizeMac("AA-BB-CC-DD-EE-01"), "AA:BB:CC:DD:EE:01")
         XCTAssertNil(Discovery.normalizeMac("00:00:00:00:00:00"))
         XCTAssertNil(Discovery.normalizeMac("FF:FF:FF:FF:FF:FF"))
         XCTAssertNil(Discovery.normalizeMac("aa:bb:cc"))
