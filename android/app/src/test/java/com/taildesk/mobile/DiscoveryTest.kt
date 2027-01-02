@@ -77,6 +77,24 @@ class DiscoveryTest {
         )
         assertNull(Discovery.extractToken("https://desk1.tail1234.ts.net:7443"))
         assertNull(Discovery.extractToken("http://192.168.1.10:7444/?token="))
+        assertEquals(
+            "A3K9M7",
+            Discovery.extractToken("http://192.168.1.10:7444/t/A3K9M7")
+        )
+        assertEquals(
+            "A3K9M7",
+            Discovery.extractToken("http://192.168.1.10:7444/T/A3K9M7?id=test#frag")
+        )
+        assertEquals(
+            "ao-klm7",
+            Discovery.extractToken("192.168.1.10:7444/t/ao-klm7")
+        )
+        assertNull(Discovery.extractToken("http://192.168.1.10:7444/t/pair"))
+        assertNull(Discovery.extractToken("http://192.168.1.10:7444/T/pair"))
+        assertNull(Discovery.extractToken("http://192.168.1.10:7444/t/"))
+        assertNull(Discovery.extractToken("http://192.168.1.10:7444/t/A3K9M7/"))
+        assertNull(Discovery.extractToken("http://192.168.1.10:7444/T/A3K9M7/extra"))
+        assertNull(Discovery.extractToken("/t/A3K9M7"))
     }
 
     @Test

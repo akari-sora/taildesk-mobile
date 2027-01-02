@@ -57,6 +57,21 @@ final class DiscoveryTests: XCTestCase {
         )
         XCTAssertNil(Discovery.extractToken("https://desk1.tail1234.ts.net:7443"))
         XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/?token="))
+        XCTAssertEqual(
+            Discovery.extractToken("http://192.168.1.10:7444/t/A3K9M7"), "A3K9M7"
+        )
+        XCTAssertEqual(
+            Discovery.extractToken("http://192.168.1.10:7444/T/A3K9M7?id=test#frag"), "A3K9M7"
+        )
+        XCTAssertEqual(
+            Discovery.extractToken("192.168.1.10:7444/t/ao-klm7"), "ao-klm7"
+        )
+        XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/t/pair"))
+        XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/T/pair"))
+        XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/t/"))
+        XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/t/A3K9M7/"))
+        XCTAssertNil(Discovery.extractToken("http://192.168.1.10:7444/T/A3K9M7/extra"))
+        XCTAssertNil(Discovery.extractToken("/t/A3K9M7"))
     }
 
     func testConnectionLabelOmitsThePairingQueryAndKeepsTokenPriority() {
@@ -232,6 +247,14 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(
             SavedDevices.stripToken("http://192.168.1.10:7444/?x=1&token=secret"),
             "http://192.168.1.10:7444/?x=1"
+        )
+        XCTAssertEqual(
+            SavedDevices.stripToken("http://192.168.1.10:7444/t/A3K9M7"),
+            "http://192.168.1.10:7444"
+        )
+        XCTAssertEqual(
+            SavedDevices.stripToken("http://192.168.1.10:7444/T/A3K9M7?x=1"),
+            "http://192.168.1.10:7444?x=1"
         )
     }
 

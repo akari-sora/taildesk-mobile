@@ -21,14 +21,14 @@ for what in "$@"; do
 done
 
 if [[ -z "${ANDROID_HOME:-}" ]]; then
-  for dir in "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
-    [[ -d $dir ]] && export ANDROID_HOME=$dir && break
+  for dir in "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" /usr/local/lib/android/sdk /opt/android-sdk; do
+    [[ -n $dir && -d $dir ]] && export ANDROID_HOME=$dir && break
   done
 fi
 [[ -d "${ANDROID_HOME:-}" ]] || die "no Android SDK at ${ANDROID_HOME:-ANDROID_HOME, ~/Library/Android/sdk or ~/Android/Sdk}; docs/BUILDING.md says how to install it"
 export ANDROID_HOME
 ndk=$(sed -n 's/^ *ndkVersion = "\(.*\)"/\1/p' android/app/build.gradle.kts)
-export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/$ndk}
+export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${NDK_HOME:-$ANDROID_HOME/ndk/$ndk}}}
 if [[ -z "${JAVA_HOME:-}" && -x /usr/libexec/java_home ]]; then
   JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || true)
   [[ -n $JAVA_HOME ]] && export JAVA_HOME || unset JAVA_HOME
@@ -82,12 +82,16 @@ native() {
   RUSTC_BOOTSTRAP=$bootstrap CARGO_ENCODED_RUSTFLAGS=$flags \
     cargo ndk "${args[@]}" --platform 28 -o "$JNI" build -p tr-ffi --release --locked ${std[@]+"${std[@]}"}
 
-  local bin declared exported align
+  local bin declared exported bad_und align
   bin=$(echo "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)
   declared=$(grep -c 'external fun' "$BRIDGE")
   for abi in $abis; do
     exported=$("$bin/llvm-nm" -D --defined-only "$JNI/$abi/libtr_ffi.so" | grep -c ' Java_com_taildesk_mobile_NativeBridge_')
     [[ $exported == "$declared" ]] || die "$abi exports $exported JNI functions, NativeBridge.kt declares $declared"
+    # Every strong undefined symbol must come from Bionic (@LIBC*) or Android NDK (ANativeWindow_*, AMedia*);
+    # compiler builtins like __aarch64_cas4_acq_rel are not in libc.so and would fail dlopen on phones
+    bad_und=$("$bin/llvm-readelf" -W --dyn-syms "$JNI/$abi/libtr_ffi.so" | awk '$7 == "UND" && $5 == "GLOBAL" && $8 !~ /@LIBC/ && $8 !~ /^(ANativeWindow|AMediaCodec|AMediaFormat)_/ { print $8 }')
+    [[ -z $bad_und ]] || die "$abi has unresolved non-NDK symbols: $bad_und"
     # Android 15 and later may use 16 KB pages: every LOAD segment has to be aligned to at least 0x4000
     align=$("$bin/llvm-readelf" -lW "$JNI/$abi/libtr_ffi.so" | awk '$1 == "LOAD" { print $NF }' | sort -u | tr '\n' ' ')
     for a in $align; do (( a >= 0x4000 )) || die "$abi has a LOAD segment aligned to $a, 16 KB pages need 0x4000"; done

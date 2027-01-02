@@ -303,24 +303,40 @@ object Discovery {
     }
 
     /**
-     * 從位址 query 取 token：參數名不分大小寫、必須整段等於 `token`
-     * （`xtoken=` 不算），值做 URL 解碼。沒有或空的回 null。
+     * 從位址取 token：先看 query 的 `token`（不分大小寫、`xtoken=` 不算），
+     * 沒有再看 TailRemote 2.6+ Direct 分享／QR 路徑 `/t/<code>` 或 `/T/<code>`
+     * （排除無短碼配對保留字 `pair` 與多段路徑）。值做 URL 解碼，沒有或空的回 null。
      */
     fun extractToken(address: String): String? {
-        val queryStart = address.indexOf('?')
-        if (queryStart < 0) return null
-        val query = address.substring(queryStart + 1).substringBefore('#')
-        for (pair in query.split('&')) {
-            val name = pair.substringBefore('=')
-            if (name.equals("token", ignoreCase = true)) {
-                val raw = pair.substringAfter('=', "")
-                val decoded = runCatching {
-                    java.net.URLDecoder.decode(raw, "UTF-8")
-                }.getOrDefault(raw)
-                return decoded.ifEmpty { null }
+        val withoutFrag = address.trim().substringBefore('#')
+        val queryStart = withoutFrag.indexOf('?')
+        if (queryStart >= 0) {
+            val query = withoutFrag.substring(queryStart + 1)
+            for (pair in query.split('&')) {
+                val name = pair.substringBefore('=')
+                if (name.equals("token", ignoreCase = true)) {
+                    val raw = pair.substringAfter('=', "")
+                    val decoded = runCatching {
+                        java.net.URLDecoder.decode(raw, "UTF-8")
+                    }.getOrDefault(raw)
+                    return decoded.ifEmpty { null }
+                }
             }
         }
-        return null
+        val beforeQuery = if (queryStart >= 0) withoutFrag.substring(0, queryStart) else withoutFrag
+        val rest = beforeQuery.substringAfter("://", beforeQuery)
+        val slash = rest.indexOf('/')
+        if (slash <= 0) return null
+        val path = rest.substring(slash)
+        val raw = when {
+            path.startsWith("/t/") || path.startsWith("/T/") -> path.substring(3)
+            else -> return null
+        }
+        if (raw.isEmpty() || raw.contains('/')) return null
+        val decoded = runCatching {
+            java.net.URLDecoder.decode(raw, "UTF-8")
+        }.getOrDefault(raw)
+        return decoded.takeIf { it.isNotEmpty() && !it.equals("pair", ignoreCase = true) }
     }
 
     /** Tailscale API 回的一台裝置（只取發現需要的欄位） */

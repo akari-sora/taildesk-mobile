@@ -43,6 +43,14 @@ class SavedHostsTest {
             "https://host.example.ts.net:7443",
             SavedHosts.stripToken("  https://host.example.ts.net:7443  ")
         )
+        assertEquals(
+            "http://192.168.1.10:7444",
+            SavedHosts.stripToken("http://192.168.1.10:7444/t/A3K9M7")
+        )
+        assertEquals(
+            "http://192.168.1.10:7444?foo=1",
+            SavedHosts.stripToken("http://192.168.1.10:7444/T/A3K9M7?foo=1")
+        )
     }
 
     @Test

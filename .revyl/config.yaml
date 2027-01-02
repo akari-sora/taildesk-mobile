@@ -22,7 +22,7 @@ build:
                     - command -v cargo >/dev/null || curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
                     - export PATH="$HOME/.cargo/bin:$PATH" && rustup target add aarch64-linux-android x86_64-linux-android && (command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked)
                 build_commands:
-                    - export PATH="$HOME/.cargo/bin:$PATH" && cargo ndk -t arm64-v8a --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release && cargo ndk -t x86_64 --platform 28 -o android/app/src/main/jniLibs build -p tr-ffi --release
+                    - export PATH="$HOME/.cargo/bin:$PATH" && if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -z "${ANDROID_NDK_ROOT:-}" ] && [ -z "${NDK_HOME:-}" ]; then pinned="$(sed -n 's/^ *ndkVersion = "\(.*\)"/\1/p' android/app/build.gradle.kts)"; for dir in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" /usr/local/lib/android/sdk /opt/android-sdk; do if [ -n "$dir" ] && [ -d "$dir" ]; then if [ ! -d "$dir/ndk/$pinned" ]; then ndk_dir="$(ls -d "$dir"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"; if [ -n "$ndk_dir" ]; then export ANDROID_NDK_HOME="$ndk_dir"; fi; fi; break; fi; done; fi && bash scripts/build-android.sh native
                     - mkdir -p /tmp/wrapper && cd /tmp/wrapper && touch settings.gradle && gradle wrapper --gradle-version 8.9 --distribution-type bin && cp -r gradlew gradle "$OLDPWD/android/" && cd "$OLDPWD/android" && ./gradlew --no-daemon --console=plain -PoneApk assembleDebug
                 output_path: android/app/build/outputs/apk/debug/app-debug.apk
 pr_review:
