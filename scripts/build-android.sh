@@ -90,7 +90,7 @@ native() {
     [[ $exported == "$declared" ]] || die "$abi exports $exported JNI functions, NativeBridge.kt declares $declared"
     # Every strong undefined symbol must come from Bionic (@LIBC*) or Android NDK (ANativeWindow_*, AMedia*);
     # compiler builtins like __aarch64_cas4_acq_rel are not in libc.so and would fail dlopen on phones
-    bad_und=$("$bin/llvm-readelf" -Ws "$JNI/$abi/libtr_ffi.so" | awk '$7 == "UND" && $5 == "GLOBAL" && $8 !~ /@LIBC/ && $8 !~ /^(ANativeWindow|AMediaCodec|AMediaFormat)_/ { print $8 }')
+    bad_und=$("$bin/llvm-readelf" -W --dyn-syms "$JNI/$abi/libtr_ffi.so" | awk '$7 == "UND" && $5 == "GLOBAL" && $8 !~ /@LIBC/ && $8 !~ /^(ANativeWindow|AMediaCodec|AMediaFormat)_/ { print $8 }')
     [[ -z $bad_und ]] || die "$abi has unresolved non-NDK symbols: $bad_und"
     # Android 15 and later may use 16 KB pages: every LOAD segment has to be aligned to at least 0x4000
     align=$("$bin/llvm-readelf" -lW "$JNI/$abi/libtr_ffi.so" | awk '$1 == "LOAD" { print $NF }' | sort -u | tr '\n' ' ')
