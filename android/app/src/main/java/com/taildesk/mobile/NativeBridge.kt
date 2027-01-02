@@ -21,6 +21,7 @@ object NativeBridge {
     }
 
     /** 只用來觸發上面的 loadLibrary；函式庫不在時會丟 [LinkageError] */
+    @JvmStatic
     fun ensureLoaded() = Unit
 
     // ---- startAndroidSession 的回傳值（Rust 的 start_status）----

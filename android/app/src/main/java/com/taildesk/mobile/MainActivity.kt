@@ -53,6 +53,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NativeBridge.ensureLoaded()
         setContentView(R.layout.activity_main)
         settings = AppSettings(this)
 
