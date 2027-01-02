@@ -34,10 +34,10 @@ Es zeigt immer nur einen Computer.
 
 ## Installieren
 
-**Android 9 oder neuer**, 64 Bit: Lade `TailDesk-0.4.1.apk` aus den Releases dieses Projekts und öffne die Datei auf dem Telefon. Android fragt, ob du die Installation erlaubst. Die App ist in keinem Store und aktualisiert sich nicht selbst. Nach 0.3.2 hat jedes Release zwei Dateien: `TailDesk-<Version>.apk` ist die für Telefone und Tablets, `TailDesk-<Version>-x86_64.apk` nur für Emulatoren und Chromebooks mit Intel- oder AMD-Prozessor. So prüfst du, ob die Datei echt ist:
+**Android 9 oder neuer**, 64 Bit: Lade `TailDesk-0.4.2.apk` aus den Releases dieses Projekts und öffne die Datei auf dem Telefon. Android fragt, ob du die Installation erlaubst. Die App ist in keinem Store und aktualisiert sich nicht selbst. Nach 0.3.2 hat jedes Release zwei Dateien: `TailDesk-<Version>.apk` ist die für Telefone und Tablets, `TailDesk-<Version>-x86_64.apk` nur für Emulatoren und Chromebooks mit Intel- oder AMD-Prozessor. So prüfst du, ob die Datei echt ist:
 
 ```sh
-apksigner verify --print-certs TailDesk-0.4.1.apk
+apksigner verify --print-certs TailDesk-0.4.2.apk
 # SHA-256 digest: 3f3bdac2471019fb8cf19ffe87b9f0ae409ba05d69f94382d0f4ced4883a571c
 ```
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 (2 January 2027)
+
+- **Direct share links from TailRemote 2.6 work.** Pasting or opening a Direct link of the form `http://<address>:7444/t/<code>` (or `/T/`) now reads the short code from the link and signs in with it, on Android and on iPhone/iPad. A saved computer no longer keeps a stale code from such a link. The build also now refuses to ship a native library with unresolved symbols, which is what made Direct mode fail to connect for some 0.4.x installs ([#22](https://github.com/akari-sora/taildesk-mobile/issues/22)); the smaller package size itself is the per-processor split and release slimming, and the native library is in the APK.
+
 ## 0.4.1 (1 January 2027)
 
 - **Direct mode works against TailRemote 2.6.0 again.** The host changed how Direct authentication is asked for; the app now asks the host which methods it offers and answers in the new form, and still works with older hosts ([#20](https://github.com/akari-sora/taildesk-mobile/issues/20)). Tailscale connections were not affected.
